@@ -89,7 +89,7 @@ namespace Semiodesk.Trinity
             {typeof(decimal), Xsd._decimal},
             {typeof(double), Xsd._double},
             {typeof(float), Xsd._float},
-            {typeof(Uri), Xsd.anyUri},
+            {typeof(AnyUri), Xsd.anyUri},
 #if NET6_0_OR_GREATER
             {typeof(DateOnly), Xsd.date},
 #endif
@@ -116,7 +116,7 @@ namespace Semiodesk.Trinity
             {Xsd._double.AbsoluteUri, typeof(double)},
             {Xsd._float.AbsoluteUri, typeof(float)},
             {Xsd.base64Binary.AbsoluteUri, typeof(byte[])},
-            {Xsd.anyUri.AbsoluteUri, typeof(Uri)},
+            {Xsd.anyUri.AbsoluteUri, typeof(AnyUri)},
 #if NET6_0_OR_GREATER
             {Xsd.date.AbsoluteUri, typeof(DateOnly)},
 #endif
@@ -144,6 +144,7 @@ namespace Semiodesk.Trinity
             {typeof(string), SerializeString},
             {typeof(LangString), SerializeLangString},
             {typeof(Uri), SerializeUri},
+            {typeof(AnyUri), SerializeAnyUri},
             {typeof(byte[]), SerializeByteArray},
 #if NET6_0_OR_GREATER
             {typeof(DateOnly), SerializeDate},
@@ -173,7 +174,7 @@ namespace Semiodesk.Trinity
             {Xsd._float.AbsoluteUri, DeserializeSingle},
             {"http://www.w3.org/1999/02/22-rdf-syntax-ns#resource", DeserializeResource},
             {Xsd.base64Binary.AbsoluteUri, DeserializeByteArray},
-            {Xsd.anyUri.AbsoluteUri, DeserializeUri},
+            {Xsd.anyUri.AbsoluteUri, DeserializeAnyUri},
         };
 
         #endregion
@@ -793,6 +794,37 @@ namespace Semiodesk.Trinity
         public static object DeserializeUri(string str)
         {
             return new Uri(str);
+        }
+
+        /// <summary>
+        /// Deserialize an <c>xsd:anyURI</c> literal.
+        /// </summary>
+        /// <remarks>
+        /// Not a <see cref="Uri"/>, which is written back as an IRI: the literal became a link to a
+        /// resource (ADR-0053).
+        /// </remarks>
+        /// <param name="str">The lexical form.</param>
+        /// <returns>An <see cref="AnyUri"/>.</returns>
+        public static object DeserializeAnyUri(string str)
+        {
+            return new AnyUri(str);
+        }
+
+        /// <summary>
+        /// Serialize an <see cref="AnyUri"/> to its lexical form.
+        /// </summary>
+        /// <param name="obj">An <see cref="AnyUri"/>.</param>
+        /// <returns>The lexical form.</returns>
+        public static string SerializeAnyUri(object obj)
+        {
+            if (obj is AnyUri anyUri)
+            {
+                return anyUri.Value;
+            }
+            else
+            {
+                throw new ArgumentException("Argument 1 must be of type Semiodesk.Trinity.AnyUri");
+            }
         }
 
         /// <summary>

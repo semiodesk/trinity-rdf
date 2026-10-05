@@ -120,5 +120,38 @@ namespace Semiodesk.Trinity.Tests
         }
 
         #endregion
+
+        #region xsd:anyURI
+
+        [TestCase("https://example.org/ds.pdf")]
+        [TestCase("ds.pdf")]
+        [TestCase("HTTPS://Example.org/a%20b")]
+        public void AnAnyUriReadsAsItsLexicalForm(string lexical)
+        {
+            var value = Read(lexical, "anyURI");
+
+            Assert.IsInstanceOf<AnyUri>(value);
+            Assert.AreEqual(lexical, ((AnyUri)value).Value, "Kept verbatim, never normalized through Uri.");
+        }
+
+        [Test]
+        public void AnAnyUriWritesBackAsALiteralAndAUriAsAnIri()
+        {
+            Assert.AreEqual("\"https://x/a\"^^<" + Xsd + "anyURI>", SparqlSerializer.SerializeValue(new AnyUri("https://x/a")));
+            Assert.AreEqual("<https://x/a>", SparqlSerializer.SerializeValue(new Uri("https://x/a")));
+        }
+
+        [Test]
+        public void AnAnyUriComparesByItsLexicalForm()
+        {
+            Assert.IsTrue(new AnyUri("https://x/a#f") == new AnyUri("https://x/a#f"));
+            Assert.IsTrue(new AnyUri("https://x/a#f") != new AnyUri("https://x/a#g"));
+            Assert.IsTrue(new AnyUri("https://x/a") != new AnyUri("HTTPS://X/a"));
+            Assert.IsFalse(new AnyUri("https://x/a").Equals(new Uri("https://x/a")));
+            Assert.AreEqual(new AnyUri("a").GetHashCode(), new AnyUri("a").GetHashCode());
+            Assert.Throws<ArgumentNullException>(() => new AnyUri(null));
+        }
+
+        #endregion
     }
 }

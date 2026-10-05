@@ -230,7 +230,7 @@ namespace Semiodesk.Trinity
                                                  typeof(UInt64), typeof(UInt64?),
                                                  typeof(DateTime), typeof(DateTime?),
                                                  typeof(TimeSpan), typeof(TimeSpan?),
-                                                 typeof(System.Uri), typeof(LangString)};
+                                                 typeof(System.Uri), typeof(LangString), typeof(AnyUri)};
 #if NET6_0_OR_GREATER
             allowed.Add(typeof(DateOnly));
             allowed.Add(typeof(DateOnly?));

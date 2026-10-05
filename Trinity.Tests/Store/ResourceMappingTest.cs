@@ -917,13 +917,75 @@ namespace Semiodesk.Trinity.Tests.Store
             Assert.AreEqual(expected, Model1.GetResource<DatedThing>(_r2).Stamp);
         }
 
-        private void SeedLiteral(Uri subject, string predicate, string literal)
+        /// <summary>
+        /// An <c>xsd:anyURI</c> literal reads as an <see cref="AnyUri"/> and stays a literal when written
+        /// back.
+        /// </summary>
+        /// <remarks>
+        /// It read as a <see cref="Uri"/>, which is written as an IRI, so a URL read and written back
+        /// became a link to a resource, and the in-memory store's bindings could not tell it from an IRI
+        /// (ADR-0053).
+        /// </remarks>
+        [Test]
+        public virtual void AnAnyUriStaysALiteral()
+        {
+            var location = new AnyUri("https://example.org/ds.pdf");
+
+            SeedLiteral(_r1, "semio:test:location", "\"https://example.org/ds.pdf\"^^<http://www.w3.org/2001/XMLSchema#anyURI>", "semio:test:Datasheet");
+
+            Assert.AreEqual(location, Model1.GetResource<Datasheet>(_r1).Location, "mapped");
+            Assert.AreEqual(location, Model1.GetResource(_r1).ListValues(new Property(new Uri("semio:test:location"))).Single(), "unmapped");
+            Assert.AreEqual(location, Model1.GetBindings(new SparqlQuery("SELECT ?o WHERE { @s @p ?o }")
+                .Bind("@s", _r1)
+                .Bind("@p", new Uri("semio:test:location"))).Single()["o"], "binding");
+
+            var sheet = Model1.CreateResource<Datasheet>(_r2);
+            sheet.Location = Model1.GetResource<Datasheet>(_r1).Location;
+            sheet.Mirrors.Add(new AnyUri("https://mirror.example.org/ds.pdf"));
+            sheet.Mirrors.Add(new AnyUri("ds.pdf"));
+            sheet.Publisher = new UriRef("https://example.org/publisher");
+            sheet.Commit();
+
+            var reloaded = Model1.GetResource<Datasheet>(_r2);
+
+            Assert.AreEqual(location, reloaded.Location);
+            CollectionAssert.AreEquivalent(new[] { new AnyUri("https://mirror.example.org/ds.pdf"), new AnyUri("ds.pdf") }, reloaded.Mirrors,
+                "A relative reference is a valid anyURI and is kept verbatim.");
+            Assert.AreEqual(new UriRef("https://example.org/publisher"), reloaded.Publisher, "A UriRef is still an IRI.");
+
+            // An IRI has no datatype, so its ?dt is unbound and absent. Not isLiteral(): Virtuoso binds a
+            // computed boolean as an integer, and Oxigraph 0.5.5 cannot parse "isLiteral (", which is how
+            // the preprocessor writes it.
+            var literals = Model1.GetBindings(new SparqlQuery("SELECT ?p (DATATYPE(?o) AS ?dt) WHERE { @s ?p ?o }")
+                .Bind("@s", _r2)).Where(t => t.ContainsKey("dt")).ToList();
+
+            CollectionAssert.AreEquivalent(new[] { "semio:test:location", "semio:test:mirror", "semio:test:mirror" },
+                literals.Select(t => t["p"].ToString()), "The anyURIs are literals, and the UriRef is not.");
+
+            foreach (var literal in literals)
+            {
+                Assert.AreEqual(new UriRef("http://www.w3.org/2001/XMLSchema#anyURI"), literal["dt"]);
+            }
+
+            reloaded.Location = new AnyUri("https://example.org/ds-v2.pdf");
+            reloaded.Commit();
+
+            Assert.AreEqual(1, Model1.GetResource(_r2).ListValues(new Property(new Uri("semio:test:location"))).Count(),
+                "Editing an anyURI must replace it, not add a second one.");
+
+            var query = Model1.AsQueryable<Datasheet>().Where(d => d.Location == new AnyUri("https://example.org/ds-v2.pdf"));
+
+            Assert.AreEqual(_r2, query.Single().Uri, "LINQ compares an anyURI as a literal.");
+        }
+
+        private void SeedLiteral(Uri subject, string predicate, string literal, string type = "semio:test:DatedThing")
         {
             // The literal is the syntax under test: it is written as another writer would write it.
             Model1.ExecuteUpdate(new SparqlUpdate(
-                "INSERT DATA { GRAPH @g { @s a <semio:test:DatedThing> ; @p " + literal + " } }")
+                "INSERT DATA { GRAPH @g { @s a @t ; @p " + literal + " } }")
                 .Bind("@g", Model1)
                 .Bind("@s", subject)
+                .Bind("@t", new Uri(type))
                 .Bind("@p", new Uri(predicate)));
         }
 
