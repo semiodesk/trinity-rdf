@@ -25,6 +25,10 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    # Not UTC. A runner on UTC hides every time-zone defect: an xsd:date Virtuoso shifted by the client's
+    # offset read correctly here and wrong on a developer's machine (ADR-0053).
+    env:
+      TZ: Europe/Berlin
     steps:
       - uses: actions/checkout@v7
 
@@ -174,6 +178,10 @@ jobs:
     name: stores (${{ matrix.store }})
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # Not UTC. A runner on UTC hides every time-zone defect: an xsd:date Virtuoso shifted by the client's
+    # offset read correctly here and wrong on a developer's machine (ADR-0053).
+    env:
+      TZ: Europe/Berlin
     strategy:
       # One store failing should not cancel the others -- the interesting question is usually
       # "which backends does this break?", not "does anything break?".

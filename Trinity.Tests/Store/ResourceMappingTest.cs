@@ -829,6 +829,104 @@ namespace Semiodesk.Trinity.Tests.Store
             Assert.AreEqual(v0, v1);
         }
 
+        /// <summary>
+        /// An <c>xsd:date</c> reads as its calendar date on every read path, on any machine.
+        /// </summary>
+        /// <remarks>
+        /// It read as a <c>DateTime</c> with <c>Kind=Unspecified</c>, which Virtuoso converted as local
+        /// midnight: <c>2026-09-21</c> came back as <c>2026-09-20T22:00Z</c> on a UTC+2 machine, and a UTC CI
+        /// runner saw nothing wrong (ADR-0053). Seeded through <c>INSERT DATA</c>, as any other writer would.
+        /// </remarks>
+        [Test]
+        public virtual void ADateReadsAsItsCalendarDate()
+        {
+            SeedLiteral(_r1, "semio:test:day", "\"2026-09-21\"^^<http://www.w3.org/2001/XMLSchema#date>");
+            SeedLiteral(_r1, "semio:test:dayAsDateTime", "\"2026-09-21\"^^<http://www.w3.org/2001/XMLSchema#date>");
+
+            var expected = new DateOnly(2026, 9, 21);
+            var mapped = Model1.GetResource<DatedThing>(_r1);
+
+            Assert.AreEqual(expected, mapped.Day, "mapped DateOnly");
+            Assert.AreEqual(new DateTime(2026, 9, 21, 0, 0, 0, DateTimeKind.Utc), mapped.DayAsDateTime, "mapped DateTime");
+            Assert.AreEqual(DateTimeKind.Utc, mapped.DayAsDateTime.Kind);
+            Assert.AreEqual(expected, Model1.GetResource(_r1).ListValues(new Property(new Uri("semio:test:day"))).Single(), "unmapped");
+
+            var binding = Model1.GetBindings(new SparqlQuery("SELECT ?o WHERE { @s @p ?o }")
+                .Bind("@s", _r1)
+                .Bind("@p", new Uri("semio:test:day"))).Single();
+
+            Assert.AreEqual(expected, binding["o"], "binding");
+        }
+
+        /// <summary>
+        /// A <c>DateOnly</c> property writes an <c>xsd:date</c>, and editing it replaces the value.
+        /// </summary>
+        [Test]
+        public virtual void AMappedDateRoundTripsAsADate()
+        {
+            var thing = Model1.CreateResource<DatedThing>(_r1);
+            thing.Day = new DateOnly(2026, 9, 21);
+            thing.MaybeDay = new DateOnly(2026, 1, 1);
+            thing.Days.Add(new DateOnly(2026, 2, 2));
+            thing.Days.Add(new DateOnly(2026, 3, 3));
+            thing.Commit();
+
+            var reloaded = Model1.GetResource<DatedThing>(_r1);
+
+            Assert.AreEqual(new DateOnly(2026, 9, 21), reloaded.Day);
+            Assert.AreEqual(new DateOnly(2026, 1, 1), reloaded.MaybeDay);
+            CollectionAssert.AreEquivalent(new[] { new DateOnly(2026, 2, 2), new DateOnly(2026, 3, 3) }, reloaded.Days);
+
+            var datatype = Model1.GetBindings(new SparqlQuery("SELECT (DATATYPE(?o) AS ?dt) WHERE { @s @p ?o }")
+                .Bind("@s", _r1)
+                .Bind("@p", new Uri("semio:test:day"))).Single();
+
+            Assert.AreEqual(new UriRef("http://www.w3.org/2001/XMLSchema#date"), datatype["dt"]);
+
+            reloaded.Day = new DateOnly(2026, 9, 22);
+            reloaded.Commit();
+
+            Assert.AreEqual(1, Model1.GetResource(_r1).ListValues(new Property(new Uri("semio:test:day"))).Count(),
+                "Editing a date must replace it, not add a second one.");
+            Assert.AreEqual(new DateOnly(2026, 9, 22), Model1.GetResource<DatedThing>(_r1).Day);
+        }
+
+        /// <summary>
+        /// A zone-less <c>xsd:dateTime</c> keeps its clock reading when it is written elsewhere.
+        /// </summary>
+        /// <remarks>
+        /// It read as <c>Kind=Unspecified</c>, which the serializer takes for local time, so copying it
+        /// wrote it shifted by the machine's UTC offset. It now reads as UTC, as Virtuoso already returned
+        /// it (ADR-0053).
+        /// </remarks>
+        [Test]
+        public virtual void AZoneLessDateTimeKeepsItsClockReadingWhenWrittenBack()
+        {
+            SeedLiteral(_r1, "semio:test:stamp", "\"2026-09-21T10:15:00\"^^<http://www.w3.org/2001/XMLSchema#dateTime>");
+
+            var expected = new DateTime(2026, 9, 21, 10, 15, 0, DateTimeKind.Utc);
+            var read = Model1.GetResource<DatedThing>(_r1);
+
+            Assert.AreEqual(expected, read.Stamp);
+            Assert.AreEqual(DateTimeKind.Utc, read.Stamp.Kind);
+
+            var copy = Model1.CreateResource<DatedThing>(_r2);
+            copy.Stamp = read.Stamp;
+            copy.Commit();
+
+            Assert.AreEqual(expected, Model1.GetResource<DatedThing>(_r2).Stamp);
+        }
+
+        private void SeedLiteral(Uri subject, string predicate, string literal)
+        {
+            // The literal is the syntax under test: it is written as another writer would write it.
+            Model1.ExecuteUpdate(new SparqlUpdate(
+                "INSERT DATA { GRAPH @g { @s a <semio:test:DatedThing> ; @p " + literal + " } }")
+                .Bind("@g", Model1)
+                .Bind("@s", subject)
+                .Bind("@p", new Uri(predicate)));
+        }
+
         [Test]
         public virtual void AddRemoveDateTimeListTest()
         {

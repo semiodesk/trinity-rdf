@@ -46,7 +46,7 @@ namespace Semiodesk.Trinity
         /// <summary>
         /// XSD URI vocabulary.
         /// </summary>
-        private struct xsd
+        private struct Xsd
         {
             //static string Prefix = "xsd";
             public static string _namespace = "http://www.w3.org/2001/XMLSchema#";
@@ -76,20 +76,23 @@ namespace Semiodesk.Trinity
         /// </summary>
         protected static Dictionary<Type, Uri> NativeToXsd = new Dictionary<Type, Uri>()
         {
-            {typeof(Int16), xsd._short},
-            {typeof(Int32), xsd._int},
-            {typeof(Int64), xsd._long},
-            {typeof(UInt16), xsd._ushort},
-            {typeof(UInt32), xsd._uint},
-            {typeof(UInt64), xsd._ulong},
-            {typeof(DateTime), xsd.datetime},
-            {typeof(TimeSpan), xsd.duration},
-            {typeof(byte[]), xsd.base64Binary},
-            {typeof(bool), xsd.boolean},
-            {typeof(decimal), xsd._decimal},
-            {typeof(double), xsd._double},
-            {typeof(float), xsd._float},
-            {typeof(Uri), xsd.anyUri},
+            {typeof(Int16), Xsd._short},
+            {typeof(Int32), Xsd._int},
+            {typeof(Int64), Xsd._long},
+            {typeof(UInt16), Xsd._ushort},
+            {typeof(UInt32), Xsd._uint},
+            {typeof(UInt64), Xsd._ulong},
+            {typeof(DateTime), Xsd.datetime},
+            {typeof(TimeSpan), Xsd.duration},
+            {typeof(byte[]), Xsd.base64Binary},
+            {typeof(bool), Xsd.boolean},
+            {typeof(decimal), Xsd._decimal},
+            {typeof(double), Xsd._double},
+            {typeof(float), Xsd._float},
+            {typeof(Uri), Xsd.anyUri},
+#if NET6_0_OR_GREATER
+            {typeof(DateOnly), Xsd.date},
+#endif
         };
 
         /// <summary>
@@ -98,22 +101,25 @@ namespace Semiodesk.Trinity
         protected static Dictionary<string, Type> XsdToNative = new Dictionary<string, Type>()
         {
             
-            {xsd.nonNegativeInteger.AbsoluteUri, typeof(UInt64)},
-            {xsd._short.AbsoluteUri, typeof(Int16)},
-            {xsd._int.AbsoluteUri, typeof(Int32)},
-            {xsd._long.AbsoluteUri, typeof(Int64)},
-            {xsd._ushort.AbsoluteUri, typeof(UInt16)},
-            {xsd._uint.AbsoluteUri, typeof(UInt32)},
-            {xsd._ulong.AbsoluteUri, typeof(UInt64)},
-            {xsd.datetime.AbsoluteUri,typeof(DateTime) },
-            {xsd.duration.AbsoluteUri,typeof(TimeSpan) },
-            {xsd.boolean.AbsoluteUri, typeof(bool)},
-            {xsd.boolean_.AbsoluteUri, typeof(bool)},
-            {xsd._decimal.AbsoluteUri, typeof(decimal)},
-            {xsd._double.AbsoluteUri, typeof(double)},
-            {xsd._float.AbsoluteUri, typeof(float)},
-            {xsd.base64Binary.AbsoluteUri, typeof(byte[])},
-            {xsd.anyUri.AbsoluteUri, typeof(Uri)},
+            {Xsd.nonNegativeInteger.AbsoluteUri, typeof(UInt64)},
+            {Xsd._short.AbsoluteUri, typeof(Int16)},
+            {Xsd._int.AbsoluteUri, typeof(Int32)},
+            {Xsd._long.AbsoluteUri, typeof(Int64)},
+            {Xsd._ushort.AbsoluteUri, typeof(UInt16)},
+            {Xsd._uint.AbsoluteUri, typeof(UInt32)},
+            {Xsd._ulong.AbsoluteUri, typeof(UInt64)},
+            {Xsd.datetime.AbsoluteUri,typeof(DateTime) },
+            {Xsd.duration.AbsoluteUri,typeof(TimeSpan) },
+            {Xsd.boolean.AbsoluteUri, typeof(bool)},
+            {Xsd.boolean_.AbsoluteUri, typeof(bool)},
+            {Xsd._decimal.AbsoluteUri, typeof(decimal)},
+            {Xsd._double.AbsoluteUri, typeof(double)},
+            {Xsd._float.AbsoluteUri, typeof(float)},
+            {Xsd.base64Binary.AbsoluteUri, typeof(byte[])},
+            {Xsd.anyUri.AbsoluteUri, typeof(Uri)},
+#if NET6_0_OR_GREATER
+            {Xsd.date.AbsoluteUri, typeof(DateOnly)},
+#endif
         };
 
         /// <summary>
@@ -139,6 +145,9 @@ namespace Semiodesk.Trinity
             {typeof(LangString), SerializeLangString},
             {typeof(Uri), SerializeUri},
             {typeof(byte[]), SerializeByteArray},
+#if NET6_0_OR_GREATER
+            {typeof(DateOnly), SerializeDate},
+#endif
         };
 
         /// <summary>
@@ -146,25 +155,25 @@ namespace Semiodesk.Trinity
         /// </summary>
         static Dictionary<string, ObjectDeserializationDelegate> Deserializers = new Dictionary<string, ObjectDeserializationDelegate>()
         {
-            {xsd._short.AbsoluteUri, DeserializeInt16},
-            {xsd._int.AbsoluteUri, DeserializeInt32},
-            {xsd._long.AbsoluteUri, DeserializeInt64},
-            {xsd._ushort.AbsoluteUri, DeserializeUInt16},
-            {xsd._uint.AbsoluteUri, DeserializeUInt32},
-            {xsd._ulong.AbsoluteUri, DeserializeUInt64},
-            {xsd.nonNegativeInteger.AbsoluteUri, DeserializeUInt64},
-            {xsd.integer.AbsoluteUri, DeserializeInteger},
-            {xsd.datetime.AbsoluteUri, DeserializeDateTime},
-            {xsd.date.AbsoluteUri, DeserializeDateTime},
-            {xsd.duration.AbsoluteUri, DeserializeTimeSpan},
-            {xsd.boolean.AbsoluteUri, DeserializeBool},
-            {xsd.boolean_.AbsoluteUri, DeserializeBool},
-            {xsd._decimal.AbsoluteUri, DeserializeDecimal},
-            {xsd._double.AbsoluteUri, DeserializeDouble},
-            {xsd._float.AbsoluteUri, DeserializeSingle},
+            {Xsd._short.AbsoluteUri, DeserializeInt16},
+            {Xsd._int.AbsoluteUri, DeserializeInt32},
+            {Xsd._long.AbsoluteUri, DeserializeInt64},
+            {Xsd._ushort.AbsoluteUri, DeserializeUInt16},
+            {Xsd._uint.AbsoluteUri, DeserializeUInt32},
+            {Xsd._ulong.AbsoluteUri, DeserializeUInt64},
+            {Xsd.nonNegativeInteger.AbsoluteUri, DeserializeUInt64},
+            {Xsd.integer.AbsoluteUri, DeserializeInteger},
+            {Xsd.datetime.AbsoluteUri, DeserializeDateTime},
+            {Xsd.date.AbsoluteUri, DeserializeDate},
+            {Xsd.duration.AbsoluteUri, DeserializeTimeSpan},
+            {Xsd.boolean.AbsoluteUri, DeserializeBool},
+            {Xsd.boolean_.AbsoluteUri, DeserializeBool},
+            {Xsd._decimal.AbsoluteUri, DeserializeDecimal},
+            {Xsd._double.AbsoluteUri, DeserializeDouble},
+            {Xsd._float.AbsoluteUri, DeserializeSingle},
             {"http://www.w3.org/1999/02/22-rdf-syntax-ns#resource", DeserializeResource},
-            {xsd.base64Binary.AbsoluteUri, DeserializeByteArray},
-            {xsd.anyUri.AbsoluteUri, DeserializeUri},
+            {Xsd.base64Binary.AbsoluteUri, DeserializeByteArray},
+            {Xsd.anyUri.AbsoluteUri, DeserializeUri},
         };
 
         #endregion
@@ -363,6 +372,18 @@ namespace Semiodesk.Trinity
         {
             return XmlConvert.ToString((DateTime)obj, XmlDateTimeSerializationMode.Utc).ToString();
         }
+
+#if NET6_0_OR_GREATER
+        /// <summary>
+        /// Serialize a DateOnly to the lexical form of an <c>xsd:date</c>.
+        /// </summary>
+        /// <param name="obj">A <c>DateOnly</c>.</param>
+        /// <returns>The date as <c>yyyy-MM-dd</c>.</returns>
+        public static string SerializeDate(object obj)
+        {
+            return ((DateOnly)obj).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        }
+#endif
 
         /// <summary>
         /// Serialize a TimeSpan
@@ -687,16 +708,59 @@ namespace Semiodesk.Trinity
         /// <returns>A DateTime value</returns>
         public static object DeserializeDateTime(string str)
         {
-            // RoundtripKind keeps a value with an explicit UTC designator ("...Z") at its UTC reading.
-            // Without it DateTime.TryParse silently converts to the local time zone, so a stored UTC
-            // midnight came back an hour off in UTC+1 (the one-hour round-trip bug, ADR-0026).
-            // InvariantCulture keeps parsing culture-independent, as the rest of this mapper is.
-            if (DateTime.TryParse(str, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var value))
+            // Always read as UTC. A value with a designator ("...Z", "+02:00") is adjusted to its UTC
+            // reading; without these styles DateTime.TryParse converted it to the local time zone, so a
+            // stored UTC midnight came back an hour off in UTC+1 (ADR-0026). A value with none is taken to
+            // be UTC. It was read as Kind=Unspecified, which SerializeDateTime treats as local time, so
+            // writing it back shifted it by the machine's UTC offset; Virtuoso already hands it back as
+            // UTC (ADR-0053). InvariantCulture keeps parsing culture-independent, as the rest of this
+            // mapper is.
+            if (DateTime.TryParse(str, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var value))
             {
                 return value;
             }
 
             return XmlConvert.ToDateTime(str, XmlDateTimeSerializationMode.Utc);
+        }
+
+        /// <summary>
+        /// Deserialize an <c>xsd:date</c>: a <c>DateOnly</c> on .NET 6 and later, otherwise a
+        /// <see cref="DateTime"/> at midnight UTC.
+        /// </summary>
+        /// <remarks>
+        /// It used to read as a <c>DateTime</c> with <c>Kind=Unspecified</c>, which Virtuoso shifted by the
+        /// client's UTC offset and every store shifted when the value was written back, as an
+        /// <c>xsd:dateTime</c>. A date has no time and no instant, so it is read as a calendar date. A
+        /// zone offset is accepted and dropped: <c>DateOnly</c> cannot hold it, so a zoned date writes back
+        /// zone-less. A year outside 1 to 9999 is a <see cref="FormatException"/>, which
+        /// <see cref="DeserializeString(string, Uri)"/> turns into the lexical string (ADR-0053).
+        /// </remarks>
+        /// <param name="str">The serialized date.</param>
+        /// <returns>A <c>DateOnly</c>, or a <see cref="DateTime"/> on netstandard2.0.</returns>
+        public static object DeserializeDate(string str)
+        {
+            // The calendar date before any zone designator: yyyy-MM-dd, then Z or +hh:mm or -hh:mm.
+            int zone = str.Length > 10 ? 10 : -1;
+
+            if (str.Length < 10 || (zone > 0 && !IsZoneDesignator(str.Substring(zone))) ||
+                !DateTime.TryParseExact(str.Substring(0, 10), "yyyy-MM-dd", CultureInfo.InvariantCulture,
+                    DateTimeStyles.None, out DateTime date))
+            {
+                throw new FormatException($"'{str}' is not an xsd:date with a year from 1 to 9999.");
+            }
+
+#if NET6_0_OR_GREATER
+            return DateOnly.FromDateTime(date);
+#else
+            return DateTime.SpecifyKind(date, DateTimeKind.Utc);
+#endif
+        }
+
+        private static bool IsZoneDesignator(string zone)
+        {
+            return zone == "Z" ||
+                (zone.Length == 6 && (zone[0] == '+' || zone[0] == '-') && zone[3] == ':' &&
+                 char.IsDigit(zone[1]) && char.IsDigit(zone[2]) && char.IsDigit(zone[4]) && char.IsDigit(zone[5]));
         }
 
 

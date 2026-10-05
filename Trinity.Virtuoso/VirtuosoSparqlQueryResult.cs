@@ -139,9 +139,18 @@ namespace Semiodesk.Trinity.Store.Virtuoso
             }
             else if (cellValue is VirtuosoDateTime dt)
             {
-                // Virtuoso delivers the time not as UTC but as "unspecified"
-                // we convert it to local time
-                return  dt.Value.ToUniversalTime();
+                // Virtuoso hands an xsd:date back as a VirtuosoDateTime with Kind=Unspecified, and every
+                // xsd:dateTime as a plain UTC DateTime (measured on 7.2). Converting it with
+                // ToUniversalTime() read the date as local midnight, so it came back shifted by the
+                // client's UTC offset. The core decides the type, so both stores read a date alike.
+                string lexical = dt.ToXSD_String();
+
+                if (lexical.IndexOf('T') < 0)
+                {
+                    return XsdTypeMapper.DeserializeString(lexical, new UriRef("http://www.w3.org/2001/XMLSchema#date"));
+                }
+
+                return dt.Kind == DateTimeKind.Unspecified ? DateTime.SpecifyKind(dt.Value, DateTimeKind.Utc) : dt.Value.ToUniversalTime();
             }
             else if (cellValue is VirtuosoDateTimeOffset dto)
             {

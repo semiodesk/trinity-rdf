@@ -231,6 +231,10 @@ namespace Semiodesk.Trinity
                                                  typeof(DateTime), typeof(DateTime?),
                                                  typeof(TimeSpan), typeof(TimeSpan?),
                                                  typeof(System.Uri), typeof(LangString)};
+#if NET6_0_OR_GREATER
+            allowed.Add(typeof(DateOnly));
+            allowed.Add(typeof(DateOnly?));
+#endif
 
             // Membership in 'allowed' is exact type identity, which rejects every subclass. That
             // used to make UriRef -- the type ADR-0025 tells callers to prefer for identity -- an
@@ -451,6 +455,13 @@ namespace Semiodesk.Trinity
 
                         return;
                     }
+                    else if (TryConvertDate(value, _genericType, out object dateItem))
+                    {
+                        list.Add(dateItem);
+                        _isUnsetValue = false;
+
+                        return;
+                    }
                     else if (typeof(Uri).IsAssignableFrom(_genericType) && typeof(Resource).IsAssignableFrom(t))
                     {
                         list.Add((value as Resource).Uri);
@@ -481,6 +492,13 @@ namespace Semiodesk.Trinity
                 else if (t.IsValueType && NumericConversion.TryConvert(value, _dataType, out object converted))
                 {
                     _value = (T)converted;
+                    _isUnsetValue = false;
+
+                    return;
+                }
+                else if (TryConvertDate(value, _dataType, out object date))
+                {
+                    _value = (T)date;
                     _isUnsetValue = false;
 
                     return;
@@ -652,6 +670,8 @@ namespace Semiodesk.Trinity
             else
             {
                 return (mappingType.IsAssignableFrom(type)
+                    // TryConvertDate performs this one; the gate must agree with it.
+                    || IsDateIntoDateTime(type, mappingType)
                     || typeof(Resource).IsAssignableFrom(mappingType) && typeof(Resource).IsAssignableFrom(type)
                     || (typeof(Uri).IsAssignableFrom(mappingType) && typeof(Resource).IsAssignableFrom(type))
                     // A plain Uri widens into a UriRef mapping; SetOrAddMappedValue performs the
@@ -682,6 +702,43 @@ namespace Semiodesk.Trinity
             }
 
             return ((IPropertyMapping)this).IsTypeCompatible(value.GetType());
+        }
+
+        /// <summary>
+        /// Indicates whether a value of <paramref name="type"/> is a date that <see cref="TryConvertDate"/>
+        /// converts into a <paramref name="mappingType"/> property.
+        /// </summary>
+        private static bool IsDateIntoDateTime(Type type, Type mappingType)
+        {
+#if NET6_0_OR_GREATER
+            return type == typeof(DateOnly) && (Nullable.GetUnderlyingType(mappingType) ?? mappingType) == typeof(DateTime);
+#else
+            return false;
+#endif
+        }
+
+        /// <summary>
+        /// Converts an <c>xsd:date</c>, read as a <c>DateOnly</c>, into a <see cref="DateTime"/> property as
+        /// midnight UTC.
+        /// </summary>
+        /// <remarks>
+        /// So a model that maps <c>DateTime</c> over <c>xsd:date</c> data keeps reading it. Writing it back
+        /// produces an <c>xsd:dateTime</c>, the trade-off ADR-0040 makes for a widened number; a property
+        /// declared <c>DateOnly</c> keeps the datatype (ADR-0053).
+        /// </remarks>
+        private static bool TryConvertDate(object value, Type target, out object converted)
+        {
+#if NET6_0_OR_GREATER
+            if (value is DateOnly date && IsDateIntoDateTime(typeof(DateOnly), target))
+            {
+                converted = date.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+
+                return true;
+            }
+#endif
+            converted = null;
+
+            return false;
         }
 
         /// <summary>

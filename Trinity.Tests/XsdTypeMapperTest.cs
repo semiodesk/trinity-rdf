@@ -1,0 +1,124 @@
+// LICENSE:
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in
+// all copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+// THE SOFTWARE.
+//
+// AUTHORS:
+//
+//  Moritz Eberl <moritz@semiodesk.com>
+//
+// Copyright (c) Semiodesk GmbH 2026
+
+using NUnit.Framework;
+using System;
+
+namespace Semiodesk.Trinity.Tests
+{
+    /// <summary>
+    /// What a literal's datatype reads into, without a store (ADR-0053).
+    /// </summary>
+    [TestFixture]
+    public class XsdTypeMapperTest
+    {
+        private const string Xsd = "http://www.w3.org/2001/XMLSchema#";
+
+        private static object Read(string lexical, string datatype)
+        {
+            return XsdTypeMapper.DeserializeString(lexical, new Uri(Xsd + datatype));
+        }
+
+        #region xsd:integer
+
+        [TestCase("42", typeof(int))]
+        [TestCase("-2147483648", typeof(int))]
+        [TestCase("2147483648", typeof(long))]
+        [TestCase("-9223372036854775808", typeof(long))]
+        [TestCase("9223372036854775808", typeof(decimal))]
+        public void AnIntegerReadsIntoTheNarrowestTypeThatHoldsIt(string lexical, Type expected)
+        {
+            object value = Read(lexical, "integer");
+
+            Assert.IsInstanceOf(expected, value);
+            Assert.AreEqual(lexical, Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture));
+        }
+
+        #endregion
+
+        #region Unreadable lexical forms
+
+        /// <summary>
+        /// A lexical form its datatype cannot read comes back as the string, so one such literal cannot
+        /// fail a whole query.
+        /// </summary>
+        [TestCase("123456789012345678901234567890", "integer")]
+        [TestCase("4294967296", "int")]
+        [TestCase("abc", "int")]
+        [TestCase("abc", "dateTime")]
+        [TestCase("2026-13-01", "date")]
+        public void AnUnreadableLexicalFormReadsAsTheString(string lexical, string datatype)
+        {
+            Assert.AreEqual(lexical, Read(lexical, datatype));
+        }
+
+        #endregion
+
+        #region xsd:date and xsd:dateTime
+
+        [TestCase("2026-09-21")]
+        [TestCase("2026-09-21Z")]
+        [TestCase("2026-09-21+02:00")]
+        [TestCase("2026-09-21-11:30")]
+        public void ADateReadsAsItsCalendarDate(string lexical)
+        {
+            Assert.AreEqual(new DateOnly(2026, 9, 21), Read(lexical, "date"));
+        }
+
+        [TestCase("0000-01-01")]
+        [TestCase("-0001-01-01")]
+        [TestCase("10000-01-01")]
+        [TestCase("2026-09-21+2:00")]
+        [TestCase("2026-09-21T00:00:00")]
+        public void ADateOutsideDateOnlyReadsAsTheString(string lexical)
+        {
+            Assert.AreEqual(lexical, Read(lexical, "date"));
+        }
+
+        [Test]
+        public void ADateWritesBackAsADate()
+        {
+            Assert.AreEqual("\"2026-09-21\"^^<" + Xsd + "date>", SparqlSerializer.SerializeValue(new DateOnly(2026, 9, 21)));
+        }
+
+        /// <summary>
+        /// A zone-less dateTime reads as UTC, so writing it back keeps its clock reading on any machine.
+        /// </summary>
+        [TestCase("2026-09-21T10:15:00", 10)]
+        [TestCase("2026-09-21T10:15:00Z", 10)]
+        [TestCase("2026-09-21T10:15:00+02:00", 8)]
+        public void ADateTimeReadsAsUtc(string lexical, int hour)
+        {
+            var value = (DateTime)Read(lexical, "dateTime");
+
+            Assert.AreEqual(DateTimeKind.Utc, value.Kind);
+            Assert.AreEqual(new DateTime(2026, 9, 21, hour, 15, 0, DateTimeKind.Utc), value);
+            Assert.AreEqual("\"2026-09-21T" + hour.ToString("00") + ":15:00Z\"^^<" + Xsd + "dateTime>", SparqlSerializer.SerializeValue(value));
+        }
+
+        #endregion
+    }
+}
