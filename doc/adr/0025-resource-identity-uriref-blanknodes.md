@@ -75,3 +75,5 @@ The `&`-instead-of-mix hash bug this ADR originally flagged is fixed in `UriRef`
 
 ## Related
 - [0002](0002-attribute-based-object-mapping.md), [0016](0016-resource-centric-not-triple-centric.md)
+- [0053](0053-literal-datatypes-that-round-trip.md) — an IRI in a binding is a `UriRef` on every store; an
+  `xsd:anyURI` literal is an `AnyUri`, never a `Uri`

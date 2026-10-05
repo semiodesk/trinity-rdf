@@ -53,3 +53,5 @@ parse output in favour of a single `LangString`. The extensible datatype registr
 ## Related
 - [0027](0027-localized-literals.md), [0002](0002-attribute-based-object-mapping.md)
 - [0048](0048-localized-literals-typed-containers.md) — unifies the localized-literal path
+- [0053](0053-literal-datatypes-that-round-trip.md) — `xsd:date` as `DateOnly`, every `xsd:dateTime`
+  read as UTC, `xsd:anyURI` as `AnyUri`, `xsd:integer` beyond `Int32`

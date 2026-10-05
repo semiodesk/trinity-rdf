@@ -1,0 +1,117 @@
+# 0053. A literal reads into a type that holds it and writes it back unchanged
+
+Date: 2026-10-05
+
+## Status
+Accepted (2.0).
+
+## Context
+While moving ElectrixOS to 2.0, its developers measured four datatype defects on rc.4 and again on rc.5,
+on the in-memory store and Virtuoso 7 on a UTC+2 host. ElectrixOS worked around each of them:
+
+- It refused to write `xsd:date` and `xsd:anyURI` at all.
+- It capped `xsd:integer` at the `Int32` range.
+- It read stored datatypes back through `STR(DATATYPE(?o))`, tolerating a `DBNull` from Virtuoso.
+
+The four defects:
+
+| Datatype | Read as | What went wrong |
+|---|---|---|
+| `xsd:integer` | `Int32` | A value beyond `Int32` threw `OverflowException` on every read path (#54). On Oxigraph, which turns every `xsd:long` into `xsd:integer`, this included a `long` that Trinity wrote itself |
+| `xsd:date` | `DateTime`, `Kind=Unspecified` | Virtuoso converted it with `ToUniversalTime()`, so `2026-09-21` came back as `2026-09-20T22:00Z` on a UTC+2 machine. Every store wrote it back as an `xsd:dateTime` |
+| `xsd:dateTime` without a zone | `DateTime`, `Kind=Unspecified` | `SerializeDateTime` treats `Unspecified` as local time, so writing it back shifted it by the machine's offset. Virtuoso already returned it as UTC |
+| `xsd:anyURI` | `System.Uri` | A `Uri` is written as an IRI, so a URL that was read and written back became a link to a resource |
+
+The bindings had no single contract either. The dotNetRDF parser, which in-memory, Fuseki, GraphDB,
+Oxigraph and the SPARQL endpoint share, returned an IRI as a fragment-blind `System.Uri` (ADR-0025).
+Virtuoso differed in three ways:
+- It returned a `UriRef` for a stored IRI.
+- It returned its own `SqlExtendedString` for a computed IRI such as `DATATYPE(?o)`, which carries
+  `StrType` 65 and so matches neither IRI nor BNODE.
+- It returned `DBNull` for an unbound variable, where the dotNetRDF stores leave the key out.
+
+A caller written against one store either threw `KeyNotFoundException` on the other, or read a provider
+object as a value.
+
+One out-of-range or malformed literal also failed **the whole read**. Every value passes through
+`XsdTypeMapper.DeserializeString`, so one overflow failed every row of a `GetBindings` call, and every
+resource of a `GetResources` call.
+
+## Decision
+**The read path picks a type that can hold the value, and that type writes back as the same datatype.**
+
+- **`xsd:integer` reads as the narrowest of `Int32`, `Int64` and `decimal` that holds the value.** A value
+  that fits `Int32` still reads as one, so an `int` property receives exactly what it did before. That
+  was the worry that kept this out of ADR-0040. ADR-0040's conversion then narrows the value into the
+  declared type, or widens it.
+- **A lexical form that its datatype's deserializer cannot read comes back as the lexical string.** This
+  covers out-of-range and malformed values. As a string, it fails the mapping gate, so it lands among
+  the unmapped values and can still be reached through `ListValues`. That is where a refused numeric
+  conversion already goes (ADR-0040). It never throws, and it never fails the read around it.
+- **`xsd:date` reads as `DateOnly` and writes back as `xsd:date`.**
+  - **The core multi-targets `netstandard2.0;net8.0` to get `DateOnly`.** This answers the question
+    [0015](0015-modernize-target-frameworks-and-ci.md) left open. Every 2.0 consumer is on .NET 9,
+    because `partial` properties need C# 13.
+  - The adapters stay netstandard2.0. Virtuoso hands the lexical form to the core, which picks the type.
+  - A zone offset is accepted and dropped, because `DateOnly` cannot hold it, so a zoned date writes back
+    without its zone.
+  - A year outside 1..9999 falls back to the lexical string, as above.
+  - A `DateTime` property over `xsd:date` data still reads the date, as midnight UTC.
+  - **The netstandard2.0 build reads a date as a `DateTime` at midnight UTC.** It is no longer shifted,
+    but it still writes back as `xsd:dateTime`. No test runs this build: every test project is net8.0
+    and loads the net8.0 asset. The branch is one line for that reason.
+- **Every `xsd:dateTime` reads as `Kind=Utc`.** A value with no zone is taken to be UTC, as Virtuoso
+  already returned it. Values Trinity wrote always carry `Z` (ADR-0026), so they read back unchanged.
+- **`xsd:anyURI` reads as `AnyUri`**, a new type that holds the lexical form verbatim.
+  - It compares ordinally and writes back as `"…"^^xsd:anyURI`.
+  - It is never parsed through `Uri`, which would normalize the value and refuse a relative reference.
+  - `Uri` and `UriRef` keep meaning IRI. The unreachable `Uri` → `xsd:anyURI` mapping is gone.
+- **A binding follows one contract on every store.**
+  - An IRI, stored or computed, is a `UriRef`.
+  - An unbound variable is absent.
+  - No provider type reaches the caller.
+
+**There are no conversions to or from `string` or `Uri`**, for the same reason `LangString` has none
+(ADR-0048). With an implicit conversion, an anyURI could compare equal to an IRI or to an `xsd:string`,
+or be written as one of them, without a word. That is exactly the confusion this type removes.
+
+## Consequences
+- An untyped reader gets new types: `ListValues` and bindings now return `DateOnly`, `AnyUri` and
+  `UriRef` where they returned `DateTime`, `Uri` and `Uri`. Virtuoso bindings no longer contain `DBNull`
+  keys. These are breaking changes for the release candidate, and they are listed in the changelog.
+- **A converted value writes back as the type it was converted into.** A `DateTime` property over
+  `xsd:date` writes `xsd:dateTime`, the same trade-off ADR-0040 accepts for a widened number. Declare
+  `DateOnly` to keep the datatype.
+- **A non-canonical lexical form is orphaned when it is edited.** Editing a value that another writer
+  stored as `"2026-09-21T10:15:00"` deletes `"…T10:15:00Z"`. That is a different term, so the original
+  stays beside the new value. The commit delta (ADR-0039) deletes what Trinity would write, not what the
+  store holds. This is not new, and this ADR does not change it.
+- CI runs the `build` and `stores` jobs with `TZ=Europe/Berlin`. On a UTC runner the Virtuoso date shift
+  read correctly, which is how it stayed invisible.
+- Shared store tests pin each case on all five backends:
+  - `BindingsFollowOneContractOnEveryStore`
+  - `IntegerBeyondInt32ReadsIntoALong`
+  - `ADateReadsAsItsCalendarDate`
+  - `AMappedDateRoundTripsAsADate`
+  - `AZoneLessDateTimeKeepsItsClockReadingWhenWrittenBack`
+  - `AnAnyUriStaysALiteral`
+
+## Not fixed here
+- **No mapped property writes `xsd:integer`:** `int` writes `xsd:int` and `long` writes `xsd:long`. To
+  write one, call `SparqlSerializer.SerializeTypedLiteral(lexical, xsd:integer)`. Since rc.5 (ADR-0052)
+  it writes the lexical form correctly.
+- **Virtuoso changes some values on the server.** It wraps an integer beyond 64 bits: in testing,
+  `123456789012345678901234567890` came back as `125288694567888`, and `STR(?o)` agreed. Its
+  `IntegerBeyondDecimalFailsNeitherItsResourceNorTheRead` is therefore `Assert.Inconclusive`. Virtuoso
+  also stores `xsd:decimal` as a double and lower-cases `INF`.
+- **Virtuoso binds a computed boolean, such as `isLiteral(?o)`, as an `Int32`.** A parser `TODO` already
+  marks this.
+- **Oxigraph 0.5.5 cannot parse `isLiteral (` with a space before the parenthesis.** The preprocessor
+  writes it that way, so any caller query that uses `isLiteral` fails there with HTTP 400. `isIRI (` and
+  `STRLEN (` parse.
+
+## Related
+- [0025](0025-resource-identity-uriref-blanknodes.md), [0026](0026-xsd-dotnet-datatype-mapping.md),
+  [0039](0039-resource-write-semantics.md), [0040](0040-numeric-conversion-on-read.md),
+  [0048](0048-localized-literals-typed-containers.md), [0052](0052-one-serializer-for-literals-and-iris.md),
+  [0015](0015-modernize-target-frameworks-and-ci.md)

@@ -9,6 +9,64 @@ records the reasoning. Release mechanics are in [`RELEASING.md`](RELEASING.md).
 
 ## [Unreleased]
 
+Reads a literal into a type that can hold it and writes it back as the same datatype, and gives
+query bindings one contract on every store.
+([ADR-0053](doc/adr/0053-literal-datatypes-that-round-trip.md))
+
+The authoring model is unchanged. Some values read back as different types now:
+
+| Value | Was | Now |
+|---|---|---|
+| `xsd:date` | `DateTime` | `DateOnly` |
+| `xsd:anyURI` | `Uri` | `AnyUri` |
+| An IRI in an in-memory, Fuseki, GraphDB or Oxigraph binding | `Uri` | `UriRef` (derives from `Uri`) |
+| An unbound variable in a Virtuoso binding | `DBNull` | absent from the binding |
+
+When upgrading from rc.5:
+
+- **Code that reads untyped values must handle the new types.** This covers `ListValues` and
+  `GetBindings` results. A mapped `DateTime` property still reads an `xsd:date`, as midnight UTC, but
+  it writes it back as an `xsd:dateTime`. Declare the property as `DateOnly` to keep the datatype.
+- **Code that tested a Virtuoso binding for `DBNull` should use `TryGetValue`.** That already worked on
+  every other store.
+- **The package now ships a `net8.0` assembly beside `netstandard2.0`.** `DateOnly` exists only in
+  `net8.0`. On `netstandard2.0`, an `xsd:date` reads as a `DateTime` at midnight UTC.
+
+### Added
+
+- **`AnyUri`, for `xsd:anyURI` literals.** It keeps the lexical form verbatim, compares ordinally, and
+  writes back as `"…"^^xsd:anyURI`. It can be used as a mapped property type.
+- **`DateOnly` can be used as a mapped property type** (also `DateOnly?` and `List<DateOnly>`). It reads
+  from and writes back as `xsd:date`.
+
+### Fixed
+
+- **An `xsd:integer` beyond the `Int32` range threw on every read** (#54). It now reads as an `Int64`, or as
+  a `decimal` if it is larger still, and lands in a mapped `long` or `decimal`.
+  - A value that fits is still an `Int32`, so `int` properties are unaffected.
+  - On Oxigraph, a `long` that Trinity wrote above `Int32` can now be read back. Oxigraph stores every
+    `xsd:long` as an `xsd:integer`.
+- **One literal that its datatype could not read made the whole query throw.** Examples are an integer
+  too large for any numeric type, or `"abc"^^xsd:int`. Such a value now reads as its lexical string,
+  lands among the unmapped values, and the rest of the read succeeds.
+- **Virtuoso: an `xsd:date` came back shifted by the machine's UTC offset.** On a UTC+2 machine,
+  `2026-09-21` read as `2026-09-20T22:00Z`.
+- **A zone-less `xsd:dateTime` was shifted when it was written back.** It is now read as UTC, as Virtuoso
+  already did.
+- **An `xsd:anyURI` became an IRI when it was written back**, which turned it into a link to a resource.
+- **Virtuoso: a computed IRI such as `DATATYPE(?o)` was bound as an OpenLink `SqlExtendedString`**, and
+  an unbound variable as `DBNull`.
+
+### Changed
+
+- CI runs the `build` and `stores` jobs with `TZ=Europe/Berlin`, so that time-zone defects show up.
+
+### Corrected
+
+- **The rc.4 upgrade note overstated one change.** It said that a `string` property over data that is
+  all language-tagged "now reads `null`". On rc.3 it already read nothing, unless `Resource.Language` was
+  set. Only code that set `Language` behaves differently.
+
 ## [2.0.0-rc.5] - 2026-10-05
 
 Corrects how values are written into SPARQL and SQL text. Every literal, language tag and IRI that

@@ -102,9 +102,9 @@ may rely on.
 - The allowlist is a public behavioural contract. Widening it later is safe; narrowing it is breaking.
 
 ## Related, not fixed here
-- **`xsd:integer` → `Int32`** (`XsdTypeMapper.cs:160`) is lossy: `xsd:integer` is unbounded, so a value
-  above `Int32.MaxValue` overflows on read. Left alone deliberately — widening it to `Int64` changes what
-  every existing `int`-mapped property receives and deserves its own reproduction.
+- ~~**`xsd:integer` → `Int32`** is lossy~~ — fixed by [0053](0053-literal-datatypes-that-round-trip.md),
+  which reads it into the narrowest of `Int32`, `Int64` and `decimal`. That narrowest-first order leaves
+  an `int` property exactly what it received before, which was the worry recorded here.
 - **Virtuoso does not preserve `xsd:short`/`xsd:unsignedInt`/`xsd:unsignedShort`.** `Int16Test`,
   `Uint16Test` and `UintTest` in `Trinity.Tests/Store/ResourceTest.cs` fail there and pass in-memory, and
   they are *unmapped*-path tests whose helper casts with `(TValue)`. This ADR does not fix them: the cast
