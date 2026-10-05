@@ -38,6 +38,8 @@ When upgrading from rc.5:
   writes back as `"…"^^xsd:anyURI`. It can be used as a mapped property type.
 - **`DateOnly` can be used as a mapped property type** (also `DateOnly?` and `List<DateOnly>`). It reads
   from and writes back as `xsd:date`.
+- **`AddProperty` and `RemoveProperty` take an `AnyUri`, and on `Resource` a `DateOnly`**, so both can be
+  written without a mapping.
 
 ### Fixed
 
@@ -51,8 +53,12 @@ When upgrading from rc.5:
   lands among the unmapped values, and the rest of the read succeeds.
 - **Virtuoso: an `xsd:date` came back shifted by the machine's UTC offset.** On a UTC+2 machine,
   `2026-09-21` read as `2026-09-20T22:00Z`.
-- **A zone-less `xsd:dateTime` was shifted when it was written back.** It is now read as UTC, as Virtuoso
-  already did.
+- **A zone-less `xsd:dateTime` read as `Kind=Unspecified` in memory and as `Utc` on Virtuoso.** A caller
+  converting it with `ToUniversalTime()` shifted it by the machine's UTC offset. It now reads as UTC on
+  every store.
+- **Virtuoso: a resource holding an `xsd:time` value could not be read.** `GetResource` threw, because
+  Virtuoso handed the value back as its own `VirtuosoTimeSpan`. The value now reads as its lexical
+  string, as on the other stores (#83 tracks a type for it).
 - **An `xsd:anyURI` became an IRI when it was written back**, which turned it into a link to a resource.
 - **Virtuoso: a computed IRI such as `DATATYPE(?o)` was bound as an OpenLink `SqlExtendedString`**, and
   an unbound variable as `DBNull`.
@@ -60,6 +66,19 @@ When upgrading from rc.5:
 ### Changed
 
 - CI runs the `build` and `stores` jobs with `TZ=Europe/Berlin`, so that time-zone defects show up.
+
+### Known issues
+
+Found while testing this release, measured on all five stores, and open:
+
+- **Oxigraph: a LINQ comparison, ordering, aggregate or projection on a value-type member fails with
+  HTTP 400**, as does any caller query using `isLiteral`, `COALESCE` or 11 other builtins (#78).
+- **Editing a value whose stored term differs from what Trinity writes leaves the old value behind**,
+  for example an `int?` property over `xsd:integer` data on the in-memory store, Fuseki and GraphDB (#79).
+- **A LINQ comparison on a nullable value-type member throws `NullReferenceException`** (#84).
+- **Virtuoso binds a computed boolean as an `Int32`** (#80). It also **changes numbers on the server**:
+  integers at or beyond 64 bits, `long.MinValue` included, and `xsd:decimal` precision (#81).
+- **In-memory: `xsd:dateTime("…")` casts a zone-less value in the machine's time zone** (#82, dotNetRDF).
 
 ### Corrected
 

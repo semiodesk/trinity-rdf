@@ -712,10 +712,10 @@ namespace Semiodesk.Trinity
             // Always read as UTC. A value with a designator ("...Z", "+02:00") is adjusted to its UTC
             // reading; without these styles DateTime.TryParse converted it to the local time zone, so a
             // stored UTC midnight came back an hour off in UTC+1 (ADR-0026). A value with none is taken to
-            // be UTC. It was read as Kind=Unspecified, which SerializeDateTime treats as local time, so
-            // writing it back shifted it by the machine's UTC offset; Virtuoso already hands it back as
-            // UTC (ADR-0053). InvariantCulture keeps parsing culture-independent, as the rest of this
-            // mapper is.
+            // be UTC, which is how SerializeDateTime writes an Unspecified value and how Virtuoso hands it
+            // back. As Kind=Unspecified the stores disagreed, and a caller's ToUniversalTime() took it for
+            // local time, shifting it by the machine's UTC offset (ADR-0053). InvariantCulture keeps
+            // parsing culture-independent, as the rest of this mapper is.
             if (DateTime.TryParse(str, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var value))
             {
                 return value;

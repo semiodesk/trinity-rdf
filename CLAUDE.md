@@ -65,7 +65,7 @@ The **quality gates** and the pre-commit hook need more (ADR-0049):
 
 ```bash
 dotnet build Semiodesk.Trinity.sln -c Release          # whole solution, SDK-only
-dotnet test Trinity.Tests/Trinity.Tests.csproj         # 1332 passed, 3 skipped (quarantined), 0 failed
+dotnet test Trinity.Tests/Trinity.Tests.csproj         # 1369 passed, 3 skipped (quarantined), 0 failed
 dotnet test tests/Trinity.Generator.Tests/Trinity.Generator.Tests.csproj   # 42 passed
 dotnet test tests/Trinity.Vocabulary.Tests/Trinity.Vocabulary.Tests.csproj # 29 passed
 dotnet pack Trinity/Trinity.csproj -c Release          # -> Semiodesk.Trinity.2.0.0.nupkg
@@ -83,9 +83,9 @@ TRINITY_BENCH_BACKENDS=InMemory dotnet run -c Release --project benchmarks/Trini
   with a Docker daemon running. **They run in CI** as the `stores` matrix job (ADR-0044); the ADR-0036
   exclusion no longer applies, because GitHub-hosted runners ship Docker and this repo is public, so
   standard runners are free. The fast `build` job still runs only the in-memory suites, so a Docker
-  hiccup cannot redden it. Current: **all four green** — Oxigraph 383/384, Fuseki 381/382,
-  GraphDB 380/381, Virtuoso 367/368 (0 failed each; the 1 skipped is the shared blank-node-removal
-  quarantine). CI runs them, and the `build` job, with `TZ=Europe/Berlin`: on a UTC runner Virtuoso's
+  hiccup cannot redden it. Current: **all four green** — Oxigraph 416/417, Fuseki 417/418,
+  GraphDB 416/417, Virtuoso 409/410 (0 failed each; the 1 skipped is the shared blank-node-removal
+  quarantine, and the `Assert.Inconclusive` overrides for #78/#81 are not counted). CI runs them, and the `build` job, with `TZ=Europe/Berlin`: on a UTC runner Virtuoso's
   `xsd:date` shift read correctly (ADR-0053).
 
   The eight inferencing failures that stood here until ADR-0044 were **provisioning gaps, not store
@@ -504,8 +504,11 @@ Invariants that surprise newcomers:
   - `xsd:date` reads as **`DateOnly`**, which is why the core multi-targets. On netstandard2.0 it reads as a
     `DateTime` at midnight UTC, and nothing tests that branch. A zone offset is dropped. A `DateTime`
     property still reads an `xsd:date`, as midnight UTC, but writes `xsd:dateTime` back.
-  - Every `xsd:dateTime` reads as `Kind=Utc`. A zone-less one used to be `Unspecified`, which the
-    serializer treats as local time, so writing it back shifted it.
+  - Every `xsd:dateTime` reads as `Kind=Utc`. A zone-less one used to read as `Unspecified` in memory,
+    where Virtuoso returned `Utc`, and a caller's `ToUniversalTime()` shifted it. The serializer was never
+    the problem: `XmlConvert` writes `Unspecified` as it stands, as UTC.
+  - `xsd:time` binds as its lexical string on every store; no type maps it yet (#83). Virtuoso's
+    `VirtuosoTimeSpan` used to make the whole resource unreadable.
   - `xsd:anyURI` reads as **`AnyUri`**, kept verbatim and written back as a literal. It used to be a
     `Uri`, which is written as an IRI. It has no conversion to `Uri` or `string`.
   - **A lexical form its deserializer cannot read comes back as the string.** It lands unmapped, as a
@@ -514,7 +517,16 @@ Invariants that surprise newcomers:
     *absent*; no provider type reaches the caller. Virtuoso returned `DBNull` and `SqlExtendedString`.
     The dotNetRDF parser, which every other store shares, is the reference, and Virtuoso's must match it.
   - Virtuoso hands back a date as a `VirtuosoDateTime` (`Kind=Unspecified`, `ToXSD_String()` gives
-    `yyyy-MM-dd`) and every dateTime as a plain UTC `DateTime`.
+    `yyyy-MM-dd`) and every dateTime as a plain UTC `DateTime`. Its cell parser is `internal static`,
+    and `VirtuosoCellParsingTest` reaches every branch with constructed provider values. The test
+    project references the vendored OpenLink DLL for that.
+  - `AddProperty`/`RemoveProperty` take an `AnyUri` (on `IResource`) and a `DateOnly` (on `Resource`
+    only). An `IResource` member present in the net8.0 build alone would fail to load for a netstandard2.0
+    implementer.
+  - `LiteralRoundTripTest` and `NumericRoundTripTest` are the shared suites for all of this. Found
+    alongside, and still open: #78 (Oxigraph cannot parse `COALESCE (`, so value-type LINQ fails there),
+    #79 (editing a stored term Trinity would not write orphans it, e.g. `int?` over `xsd:integer`),
+    #80, #81, #82, and #84 (a LINQ comparison on a nullable value type throws).
 - **The property's declared type decides how tags are handled** (0048). `Resource.Language` and the
   `languageInvariant` flag are **gone** — there is no ambient state, so a resource is safe to read in
   two locales at once:
