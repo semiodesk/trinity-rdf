@@ -90,15 +90,18 @@ namespace Semiodesk.Trinity.Store.Virtuoso
             {
                 bool isBlankId = extendedString.IsBlankId();
 
-                if (extendedString.IsResource() || isBlankId)
+                if (extendedString.IsString())
+                {
+                    return extendedString.ToString();
+                }
+                else if (extendedString.IsIri() || isBlankId)
                 {
                     // NOTE: We create an UriRef for correct equality comparision with fragment identifiers.
                     return new UriRef(extendedString.ToString(), isBlankId);
                 }
-                else if (extendedString.IsString())
-                {
-                    return extendedString.ToString();
-                }
+
+                // Never a provider type: a caller written against another store cannot know it.
+                return extendedString.ToString();
             }
             else if (cellValue is SqlRdfBox box)
             {
@@ -160,6 +163,13 @@ namespace Semiodesk.Trinity.Store.Virtuoso
 
                 foreach (DataColumn column in queryResults.Columns)
                 {
+                    // Virtuoso reports an unbound variable as DBNull. The other stores leave it out of the
+                    // binding, so a caller reading one with TryGetValue got a DBNull it took for a value.
+                    if (row[column] is DBNull)
+                    {
+                        continue;
+                    }
+
                     binding[column.Caption] = ParseCellValue(row[column]);
                 }
 
@@ -636,9 +646,18 @@ namespace Semiodesk.Trinity.Store.Virtuoso
 
     internal static class SqlExtendedStringExtensions
     {
-        public static bool IsResource(this SqlExtendedString extendedString)
+        /// <summary>
+        /// Indicates whether the value is an IRI, stored or computed.
+        /// </summary>
+        /// <remarks>
+        /// Not <c>StrType == IRI</c>, which is what this used to require. A computed IRI such as
+        /// <c>DATATYPE(?o)</c> carries <c>IriType</c> IRI with a <c>StrType</c> of 65, matching neither IRI
+        /// nor BNODE (measured on Virtuoso 7.2), and it reached the caller as an OpenLink
+        /// <c>SqlExtendedString</c>.
+        /// </remarks>
+        public static bool IsIri(this SqlExtendedString extendedString)
         {
-            return extendedString.IriType == SqlExtendedStringType.IRI && extendedString.StrType == SqlExtendedStringType.IRI;
+            return extendedString.IriType == SqlExtendedStringType.IRI && !extendedString.IsString();
         }
 
         public static bool IsString(this SqlExtendedString extendedString)

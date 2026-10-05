@@ -546,6 +546,57 @@ World''' .
             }
         }
 
+        /// <summary>
+        /// An IRI in a binding is a <see cref="UriRef"/> on every store, whether it was stored or computed,
+        /// and an unbound variable is absent rather than bound to a provider value.
+        /// </summary>
+        /// <remarks>
+        /// A caller written against one store must not break on another. The in-memory parser handed out
+        /// a fragment-blind <c>System.Uri</c> (ADR-0025). Virtuoso returned its own
+        /// <c>SqlExtendedString</c> for a computed IRI such as <c>DATATYPE(?o)</c>. It also bound an unbound
+        /// variable to <c>DBNull</c>, where the dotNetRDF stores leave the key out (ADR-0053).
+        /// </remarks>
+        [Test]
+        public virtual void BindingsFollowOneContractOnEveryStore()
+        {
+            var subject = BaseUri.GetUriRef("binding-contract");
+            var target = BaseUri.GetUriRef("binding-contract-target#fragment");
+
+            var resource = Model1.CreateResource(subject);
+            resource.AddProperty(nco.creator, target);
+            resource.AddProperty(dc.date, new DateTime(2026, 9, 21, 10, 15, 0, DateTimeKind.Utc));
+            resource.Commit();
+
+            var iri = Model1.GetBindings(new SparqlQuery("SELECT ?o WHERE { @s @p ?o }")
+                .Bind("@s", subject)
+                .Bind("@p", nco.creator)).Single();
+
+            Assert.IsInstanceOf<UriRef>(iri["o"], "A stored IRI.");
+            Assert.AreEqual(target, iri["o"]);
+
+            var computed = Model1.GetBindings(new SparqlQuery("SELECT (DATATYPE(?o) AS ?dt) WHERE { @s @p ?o }")
+                .Bind("@s", subject)
+                .Bind("@p", dc.date)).Single();
+
+            Assert.IsInstanceOf<UriRef>(computed["dt"], "A computed IRI.");
+            Assert.AreEqual(new UriRef("http://www.w3.org/2001/XMLSchema#dateTime"), computed["dt"]);
+
+            var optional = Model1.GetBindings(new SparqlQuery("SELECT ?o ?x WHERE { @s @p ?o OPTIONAL { ?o @p ?x } }")
+                .Bind("@s", subject)
+                .Bind("@p", nco.creator)).Single();
+
+            Assert.IsTrue(optional.ContainsKey("o"));
+            Assert.IsFalse(optional.ContainsKey("x"), "An unbound OPTIONAL variable is absent, not " +
+                (optional.TryGetValue("x", out object x) ? x?.GetType().ToString() : null) + ".");
+
+            var error = Model1.GetBindings(new SparqlQuery("SELECT ?o (STR(DATATYPE(?o)) AS ?dt) WHERE { @s @p ?o }")
+                .Bind("@s", subject)
+                .Bind("@p", nco.creator)).Single();
+
+            Assert.IsFalse(error.ContainsKey("dt"), "An expression that errors leaves its variable unbound, not " +
+                (error.TryGetValue("dt", out object dt) ? dt?.GetType().ToString() : null) + ".");
+        }
+
         [Test]
         public virtual void TestUriEscaping()
         {
