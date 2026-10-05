@@ -152,6 +152,14 @@ namespace Semiodesk.Trinity.Tests
             Assert.Throws<ArgumentNullException>(() => new AnyUri(null));
         }
 
+        [Test]
+        public void AnAnyUriPrintsAndSerializesAsItsLexicalForm()
+        {
+            Assert.AreEqual("ds.pdf", new AnyUri("ds.pdf").ToString());
+            Assert.AreEqual("ds.pdf", XsdTypeMapper.SerializeAnyUri(new AnyUri("ds.pdf")));
+            Assert.Throws<ArgumentException>(() => XsdTypeMapper.SerializeAnyUri("ds.pdf"), "A string is not an anyURI.");
+        }
+
         #endregion
     }
 }

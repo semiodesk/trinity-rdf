@@ -34,8 +34,9 @@ namespace Semiodesk.Trinity.Tests
     /// </summary>
     /// <remarks>
     /// <see cref="Day"/>, <see cref="MaybeDay"/> and <see cref="Days"/> are the shapes that keep the
-    /// datatype. <see cref="DayAsDateTime"/> is the older shape, a <c>DateTime</c> over an <c>xsd:date</c>
-    /// predicate, which must keep reading the date. <see cref="Stamp"/> is an <c>xsd:dateTime</c>.
+    /// datatype. <see cref="DayAsDateTime"/> and <see cref="DaysAsDateTimes"/> are the older shape, a
+    /// <c>DateTime</c> over an <c>xsd:date</c> predicate, which must keep reading the date.
+    /// <see cref="Stamp"/> is an <c>xsd:dateTime</c>.
     /// </remarks>
     [RdfClass("semio:test:DatedThing")]
     public partial class DatedThing : Resource
@@ -53,6 +54,9 @@ namespace Semiodesk.Trinity.Tests
 
         [RdfProperty("semio:test:dayAsDateTime")]
         public partial DateTime DayAsDateTime { get; set; }
+
+        [RdfProperty("semio:test:daysAsDateTimes")]
+        public partial List<DateTime> DaysAsDateTimes { get; set; }
 
         [RdfProperty("semio:test:stamp")]
         public partial DateTime Stamp { get; set; }
