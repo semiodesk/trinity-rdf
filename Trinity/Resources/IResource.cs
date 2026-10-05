@@ -191,6 +191,13 @@ namespace Semiodesk.Trinity
         void AddProperty(Property property, Uri value);
 
         /// <summary>
+        /// Adds a new property with the given <c>xsd:anyURI</c> literal to the resource.
+        /// </summary>
+        /// <param name="property">Property the value should be associated with.</param>
+        /// <param name="value">An anyURI literal; unlike a <see cref="Uri"/>, it is written as a literal.</param>
+        void AddProperty(Property property, AnyUri value);
+
+        /// <summary>
         /// Removes an associated property from the resource.
         /// </summary>
         /// <param name="property">Property the given value is associated with.</param>
@@ -311,6 +318,13 @@ namespace Semiodesk.Trinity
         /// <param name="property">Property the given value is associated with.</param>
         /// <param name="value">An Uri.</param>
         void RemoveProperty(Property property, Uri value);
+
+        /// <summary>
+        /// Removes an associated <c>xsd:anyURI</c> literal from the resource.
+        /// </summary>
+        /// <param name="property">Property the given value is associated with.</param>
+        /// <param name="value">An anyURI literal.</param>
+        void RemoveProperty(Property property, AnyUri value);
 
         /// <summary>
         /// Indicates if the resource has at least one property of the given type.

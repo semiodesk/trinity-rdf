@@ -680,6 +680,30 @@ namespace Semiodesk.Trinity
         }
 
         /// <summary>
+        /// Add a property with an <c>xsd:anyURI</c> literal as value.
+        /// If this property is mapped with a compatible type, it will be filled with the given value.
+        /// </summary>
+        public void AddProperty(Property property, AnyUri value)
+        {
+            AddPropertyToMapping(property, value, false);
+        }
+
+#if NET6_0_OR_GREATER
+        /// <summary>
+        /// Add a property with an <c>xsd:date</c> as value.
+        /// If this property is mapped with a compatible type, it will be filled with the given value.
+        /// </summary>
+        /// <remarks>
+        /// Not declared on <see cref="IResource"/>: an interface member present in the net8.0 build only
+        /// would fail to load for a netstandard2.0 implementer (ADR-0053).
+        /// </remarks>
+        public void AddProperty(Property property, DateOnly value)
+        {
+            AddPropertyToMapping(property, value, false);
+        }
+#endif
+
+        /// <summary>
         /// Internal method to remove the values. This is not public because the value is of type object and thus not typesafe for rdf.
         /// </summary>
         /// <param name="property"></param>
@@ -876,6 +900,26 @@ namespace Semiodesk.Trinity
         {
             RemovePropertyFromMapping(property, value);
         }
+
+        /// <summary>
+        /// Removes a property with an <c>xsd:anyURI</c> literal value.
+        /// If this property is mapped with a compatible type, the given value will be removed.
+        /// </summary>
+        public void RemoveProperty(Property property, AnyUri value)
+        {
+            RemovePropertyFromMapping(property, value);
+        }
+
+#if NET6_0_OR_GREATER
+        /// <summary>
+        /// Removes a property with an <c>xsd:date</c> value.
+        /// If this property is mapped with a compatible type, the given value will be removed.
+        /// </summary>
+        public void RemoveProperty(Property property, DateOnly value)
+        {
+            RemovePropertyFromMapping(property, value);
+        }
+#endif
 
         /// <summary>
         /// Internal method to remove all properties.
