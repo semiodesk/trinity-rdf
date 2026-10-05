@@ -153,7 +153,7 @@ namespace Semiodesk.Trinity
             {xsd._uint.AbsoluteUri, DeserializeUInt32},
             {xsd._ulong.AbsoluteUri, DeserializeUInt64},
             {xsd.nonNegativeInteger.AbsoluteUri, DeserializeUInt64},
-            {xsd.integer.AbsoluteUri, DeserializeInt32},
+            {xsd.integer.AbsoluteUri, DeserializeInteger},
             {xsd.datetime.AbsoluteUri, DeserializeDateTime},
             {xsd.date.AbsoluteUri, DeserializeDateTime},
             {xsd.duration.AbsoluteUri, DeserializeTimeSpan},
@@ -520,11 +520,30 @@ namespace Semiodesk.Trinity
         /// <param name="str">The value as string.</param>
         /// <param name="typeUri">The xsd type.</param>
         /// <returns>The value in its correct type.</returns>
+        /// <remarks>
+        /// A lexical form the datatype's deserializer cannot read - out of range, or malformed - comes back
+        /// as the lexical string rather than throwing. It used to throw, and because every value of a query
+        /// passes through here, one such literal failed the whole read: every row of <c>GetBindings</c>,
+        /// and every resource of a <c>GetResources</c>. As a string it fails the mapping gate, so it lands
+        /// among the unmapped values and stays reachable through <c>ListValues</c>, as a refused numeric
+        /// conversion does (ADR-0040, ADR-0053).
+        /// </remarks>
         public static object DeserializeString(string str, Uri typeUri)
         {
-            if (Deserializers.ContainsKey(typeUri.AbsoluteUri))
+            if (Deserializers.TryGetValue(typeUri.AbsoluteUri, out var deserialize))
             {
-                return Deserializers[typeUri.AbsoluteUri](str);
+                try
+                {
+                    return deserialize(str);
+                }
+                catch (FormatException)
+                {
+                    return str;
+                }
+                catch (OverflowException)
+                {
+                    return str;
+                }
             }
             else
             {
@@ -550,6 +569,35 @@ namespace Semiodesk.Trinity
         public static object DeserializeInt32(string str)
         {
             return XmlConvert.ToInt32(str);
+        }
+
+        /// <summary>
+        /// Deserialize an <c>xsd:integer</c> into the narrowest of <c>Int32</c>, <c>Int64</c> and
+        /// <c>decimal</c> that holds it.
+        /// </summary>
+        /// <remarks>
+        /// <c>xsd:integer</c> is unbounded, and any SPARQL client or Turtle file writes a bare
+        /// <c>5000000000</c> as one; Oxigraph also turns every integer-derived datatype into it, including
+        /// the <c>xsd:long</c> Trinity writes. Reading it as an <c>Int32</c> overflowed (#54). A value that
+        /// fits stays an <c>Int32</c>, so what an <c>int</c> property receives does not change, and ADR-0040's
+        /// conversion narrows or widens the rest into the declared type. A value beyond <c>decimal</c>
+        /// overflows, which <see cref="DeserializeString(string, Uri)"/> turns into the lexical string.
+        /// </remarks>
+        /// <param name="str">The serialized integer.</param>
+        /// <returns>An <c>Int32</c>, <c>Int64</c> or <c>decimal</c>.</returns>
+        public static object DeserializeInteger(string str)
+        {
+            if (int.TryParse(str, NumberStyles.Integer, CultureInfo.InvariantCulture, out int i))
+            {
+                return i;
+            }
+
+            if (long.TryParse(str, NumberStyles.Integer, CultureInfo.InvariantCulture, out long l))
+            {
+                return l;
+            }
+
+            return decimal.Parse(str, NumberStyles.Integer, CultureInfo.InvariantCulture);
         }
 
         /// <summary>

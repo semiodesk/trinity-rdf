@@ -136,9 +136,95 @@ namespace Semiodesk.Trinity.Tests.Store
             Assert.AreEqual(400m, reloaded.DecimalList.First());
         }
 
+        /// <summary>
+        /// An <c>xsd:integer</c> beyond <c>Int32</c> reads into a <c>long</c>, on every read path.
+        /// </summary>
+        /// <remarks>
+        /// It overflowed on read, and the mapped <c>long</c> never got the chance to hold it, because
+        /// deserialization picked <c>Int32</c> from the datatype before ADR-0040's conversion ran (#54). The
+        /// literal is written bare, as any SPARQL client or Turtle file writes it, and as Oxigraph turns
+        /// every <c>xsd:long</c> into.
+        /// </remarks>
+        [TestCase("2147483648", 2147483648L)]
+        [TestCase("-2147483649", -2147483649L)]
+        public void IntegerBeyondInt32ReadsIntoALong(string lexical, long expected)
+        {
+            var uri = BaseUri.GetUriRef("numeric-integer-wide");
+
+            SeedInteger(uri, "nullableLong", lexical);
+
+            Assert.AreEqual(expected, Model1.GetResource<NumericThing>(uri).NullableLong, "mapped long?");
+            Assert.AreEqual(expected, Model1.GetResource(uri).ListValues(Property("nullableLong")).Single(), "unmapped");
+            Assert.AreEqual(expected, Model1.GetBindings(SelectValue(uri, "nullableLong")).Single()["o"], "binding");
+        }
+
+        /// <summary>
+        /// An <c>xsd:integer</c> that fits still reads as an <c>Int32</c>, so an <c>int</c> property sees no
+        /// change.
+        /// </summary>
+        [Test]
+        public void IntegerThatFitsStillReadsAsAnInt()
+        {
+            var uri = BaseUri.GetUriRef("numeric-integer-narrow");
+
+            SeedInteger(uri, "nullableInt", "42");
+
+            Assert.AreEqual(42, Model1.GetResource<NumericThing>(uri).NullableInt);
+            Assert.IsInstanceOf<int>(Model1.GetBindings(SelectValue(uri, "nullableInt")).Single()["o"]);
+        }
+
+        /// <summary>
+        /// An integer too large for any numeric type fails neither its own resource nor the rest of the
+        /// read.
+        /// </summary>
+        /// <remarks>
+        /// One out-of-range literal made the whole <c>GetBindings</c> call throw, so a query over many
+        /// subjects failed for all of them. The value now lands among the unmapped values as its lexical
+        /// form, and the numeric property reads as unset, as a refused conversion does (ADR-0040).
+        /// </remarks>
+        [Test]
+        public virtual void IntegerBeyondDecimalFailsNeitherItsResourceNorTheRead()
+        {
+            var huge = BaseUri.GetUriRef("numeric-integer-huge");
+            var sibling = BaseUri.GetUriRef("numeric-integer-sibling");
+
+            SeedInteger(huge, "nullableDecimal", "123456789012345678901234567890");
+            SeedInteger(sibling, "nullableDecimal", "7");
+
+            Assert.IsNull(Model1.GetResource<NumericThing>(huge).NullableDecimal);
+            Assert.AreEqual(7m, Model1.GetResource<NumericThing>(sibling).NullableDecimal);
+
+            var bindings = Model1.GetBindings(new SparqlQuery("SELECT ?s ?o WHERE { ?s @p ?o }")
+                .Bind("@p", new Uri("http://example.org/numeric/nullableDecimal"))).ToList();
+
+            Assert.AreEqual(2, bindings.Count);
+        }
+
         #endregion
 
         #region Helpers
+
+        private void SeedInteger(Uri subject, string localName, string lexical)
+        {
+            // The bare numeral is the syntax under test: it is what makes the literal an xsd:integer.
+            Model1.ExecuteUpdate(new SparqlUpdate(
+                "INSERT DATA { GRAPH @g { @s a <http://example.org/numeric/Thing> ; @p " + lexical + " } }")
+                .Bind("@g", Model1)
+                .Bind("@s", subject)
+                .Bind("@p", new Uri("http://example.org/numeric/" + localName)));
+        }
+
+        private static ISparqlQuery SelectValue(Uri subject, string localName)
+        {
+            return new SparqlQuery("SELECT ?o WHERE { @s @p ?o }")
+                .Bind("@s", subject)
+                .Bind("@p", new Uri("http://example.org/numeric/" + localName));
+        }
+
+        private static Property Property(string localName)
+        {
+            return new Property(new Uri("http://example.org/numeric/" + localName));
+        }
 
         /// <summary>
         /// The CLR type the store actually handed back, for failure messages — this is what differs between

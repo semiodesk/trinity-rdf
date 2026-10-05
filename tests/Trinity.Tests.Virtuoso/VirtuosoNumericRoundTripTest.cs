@@ -31,5 +31,20 @@ using Semiodesk.Trinity.Tests.Store;
 namespace Semiodesk.Trinity.Tests.Virtuoso
 {
     [TestFixture]
-    public class VirtuosoNumericRoundTripTest : NumericRoundTripTest<VirtuosoTestSetup> { }
+    public class VirtuosoNumericRoundTripTest : NumericRoundTripTest<VirtuosoTestSetup>
+    {
+        /// <summary>
+        /// Virtuoso wraps an integer beyond 64 bits on the server, so a valid number comes back.
+        /// </summary>
+        /// <remarks>
+        /// Measured on 7.2: <c>123456789012345678901234567890</c> is stored as <c>125288694567888</c>, and
+        /// <c>STR(?o)</c> returns the wrapped form too, so nothing on the client can tell. The client half,
+        /// that one such literal fails neither its resource nor the read, runs on every other store.
+        /// </remarks>
+        [Test]
+        public override void IntegerBeyondDecimalFailsNeitherItsResourceNorTheRead()
+        {
+            Assert.Inconclusive("Virtuoso wraps an integer beyond 64 bits on the server.");
+        }
+    }
 }
