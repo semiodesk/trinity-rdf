@@ -79,29 +79,37 @@ namespace Semiodesk.Trinity.Store.Virtuoso
 
         #region Methods
 
+        private static readonly UriRef XsdDate = new UriRef("http://www.w3.org/2001/XMLSchema#date");
+
+        private static readonly UriRef XsdDateTime = new UriRef("http://www.w3.org/2001/XMLSchema#dateTime");
+
+        private static readonly UriRef XsdTime = new UriRef("http://www.w3.org/2001/XMLSchema#time");
+
         /// <summary>
         /// Takes a data value from the _queryResults datatable and returns a marshalled data object.
         /// </summary>
         /// <param name="cellValue">A cell value from a Virtuoso results datatable.</param>
         /// <returns>A reference to the marshalled data object.</returns>
-        private object ParseCellValue(object cellValue)
+        /// <remarks>
+        /// Static and internal so the branches can be tested with constructed provider values: no query
+        /// reaches some of them on a 7.2 server, and a branch nothing reaches is one nobody notices
+        /// breaking. Never returns a provider type, which a caller written against another store cannot
+        /// know (ADR-0053).
+        /// </remarks>
+        internal static object ParseCellValue(object cellValue)
         {
             if (cellValue is SqlExtendedString extendedString)
             {
-                bool isBlankId = extendedString.IsBlankId();
-
                 if (extendedString.IsString())
                 {
                     return extendedString.ToString();
                 }
-                else if (extendedString.IsIri() || isBlankId)
-                {
-                    // NOTE: We create an UriRef for correct equality comparision with fragment identifiers.
-                    return new UriRef(extendedString.ToString(), isBlankId);
-                }
 
-                // Never a provider type: a caller written against another store cannot know it.
-                return extendedString.ToString();
+                // Every other extended string is an identifier: a blank node, or an IRI, stored or
+                // computed. A computed one such as DATATYPE(?o) carries a StrType of 65, matching neither
+                // IRI nor BNODE (measured on 7.2), so testing StrType == IRI let it through as an OpenLink
+                // SqlExtendedString. NOTE: a UriRef, for equality that respects the fragment.
+                return new UriRef(extendedString.ToString(), extendedString.IsBlankId());
             }
             else if (cellValue is SqlRdfBox box)
             {
@@ -140,17 +148,21 @@ namespace Semiodesk.Trinity.Store.Virtuoso
             else if (cellValue is VirtuosoDateTime dt)
             {
                 // Virtuoso hands an xsd:date back as a VirtuosoDateTime with Kind=Unspecified, and every
-                // xsd:dateTime as a plain UTC DateTime (measured on 7.2). Converting it with
-                // ToUniversalTime() read the date as local midnight, so it came back shifted by the
-                // client's UTC offset. The core decides the type, so both stores read a date alike.
+                // xsd:dateTime it was seen to return as a plain UTC DateTime (measured on 7.2). Converting
+                // it with ToUniversalTime() read the date as local midnight, so it came back shifted by the
+                // client's UTC offset. Its lexical form goes to the core instead, which decides the type,
+                // so every store reads a date and a dateTime alike: a date has no time part.
                 string lexical = dt.ToXSD_String();
 
-                if (lexical.IndexOf('T') < 0)
-                {
-                    return XsdTypeMapper.DeserializeString(lexical, new UriRef("http://www.w3.org/2001/XMLSchema#date"));
-                }
-
-                return dt.Kind == DateTimeKind.Unspecified ? DateTime.SpecifyKind(dt.Value, DateTimeKind.Utc) : dt.Value.ToUniversalTime();
+                return XsdTypeMapper.DeserializeString(lexical, lexical.IndexOf('T') < 0 ? XsdDate : XsdDateTime);
+            }
+            else if (cellValue is VirtuosoTimeSpan time)
+            {
+                // An xsd:time. The other stores bind it as its lexical string - no CLR type maps it yet
+                // (#83) - and this one handed out the provider type, which made any resource holding one
+                // unreadable: the commit snapshot found no serializer for it. Not ToXSD_String(), which
+                // appends a zone and milliseconds the stored literal did not have.
+                return XsdTypeMapper.DeserializeString(time.ToString(), XsdTime);
             }
             else if (cellValue is VirtuosoDateTimeOffset dto)
             {
@@ -655,20 +667,6 @@ namespace Semiodesk.Trinity.Store.Virtuoso
 
     internal static class SqlExtendedStringExtensions
     {
-        /// <summary>
-        /// Indicates whether the value is an IRI, stored or computed.
-        /// </summary>
-        /// <remarks>
-        /// Not <c>StrType == IRI</c>, which is what this used to require. A computed IRI such as
-        /// <c>DATATYPE(?o)</c> carries <c>IriType</c> IRI with a <c>StrType</c> of 65, matching neither IRI
-        /// nor BNODE (measured on Virtuoso 7.2), and it reached the caller as an OpenLink
-        /// <c>SqlExtendedString</c>.
-        /// </remarks>
-        public static bool IsIri(this SqlExtendedString extendedString)
-        {
-            return extendedString.IriType == SqlExtendedStringType.IRI && !extendedString.IsString();
-        }
-
         public static bool IsString(this SqlExtendedString extendedString)
         {
             return extendedString.IriType == SqlExtendedStringType.IRI && extendedString.StrType == SqlExtendedStringType.BNODE;
