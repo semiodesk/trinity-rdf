@@ -55,7 +55,6 @@ namespace Semiodesk.Trinity
             public static Uri date = new Uri(ns, "#date");
             public static Uri duration = new Uri(ns, "#duration");
             public static Uri base64Binary = new Uri(ns, "#base64Binary");
-            public static Uri boolean_ = new Uri(ns, "#boolean_");
             public static Uri boolean = new Uri(ns, "#boolean");
             public static Uri _double = new Uri(ns, "#double");
             public static Uri _float = new Uri(ns, "#float");
@@ -111,7 +110,6 @@ namespace Semiodesk.Trinity
             {Xsd.datetime.AbsoluteUri,typeof(DateTime) },
             {Xsd.duration.AbsoluteUri,typeof(TimeSpan) },
             {Xsd.boolean.AbsoluteUri, typeof(bool)},
-            {Xsd.boolean_.AbsoluteUri, typeof(bool)},
             {Xsd._decimal.AbsoluteUri, typeof(decimal)},
             {Xsd._double.AbsoluteUri, typeof(double)},
             {Xsd._float.AbsoluteUri, typeof(float)},
@@ -168,7 +166,6 @@ namespace Semiodesk.Trinity
             {Xsd.date.AbsoluteUri, DeserializeDate},
             {Xsd.duration.AbsoluteUri, DeserializeTimeSpan},
             {Xsd.boolean.AbsoluteUri, DeserializeBool},
-            {Xsd.boolean_.AbsoluteUri, DeserializeBool},
             {Xsd._decimal.AbsoluteUri, DeserializeDecimal},
             {Xsd._double.AbsoluteUri, DeserializeDouble},
             {Xsd._float.AbsoluteUri, DeserializeSingle},

@@ -78,6 +78,11 @@ resource of a `GetResources` call.
   - It compares ordinally and writes back as `"…"^^xsd:anyURI`.
   - It is never parsed through `Uri`, which would normalize the value and refuse a relative reference.
   - `Uri` and `UriRef` keep meaning IRI. The unreachable `Uri` → `xsd:anyURI` mapping is gone.
+- **The legacy `xsd:boolean_` is no longer read as a `bool`.** Trinity wrote booleans with that made-up
+  datatype until November 2017, apparently to keep Virtuoso from turning them into integers (#80). Every
+  listed release since 1.0.0-rc001 (June 2018) writes `xsd:boolean`, so a pre-2018 build is the only
+  thing that could have written it. Such a literal now reads as its lexical string, like any other
+  unknown datatype (#85).
 - **A binding follows one contract on every store.**
   - An IRI, stored or computed, is a `UriRef`.
   - An unbound variable is absent.
@@ -129,6 +134,7 @@ or be written as one of them, without a word. That is exactly the confusion this
 | #82 | The in-memory engine casts a zone-less `xsd:dateTime("…")` in the machine's time zone, and cannot cast `xsd:date` (dotNetRDF) | Not yet |
 | #83 | `xsd:time` has no mapping; it reads as a string and writes back as `xsd:string` | `ATimeReadsAsItsLexicalForm` |
 | #84 | A LINQ comparison on a nullable value-type member throws `NullReferenceException` | The LINQ cases use non-nullable members |
+| #85 | XSD coverage. Unmapped datatypes (`time`, `gYear`, `byte`, `hexBinary`, the string subtypes, …) read as `string` and write back as `xsd:string`, and `xsd:duration` years and months become days. A typed-literal fallback is proposed | Not yet |
 
 ## Related
 - [0025](0025-resource-identity-uriref-blanknodes.md), [0026](0026-xsd-dotnet-datatype-mapping.md),

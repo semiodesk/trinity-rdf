@@ -75,6 +75,21 @@ namespace Semiodesk.Trinity.Tests
             Assert.AreEqual(lexical, Read(lexical, datatype));
         }
 
+        /// <summary>
+        /// The legacy <c>xsd:boolean_</c> is an unknown datatype like any other.
+        /// </summary>
+        /// <remarks>
+        /// Trinity wrote booleans with this made-up datatype until November 2017. It was read as a
+        /// <c>bool</c> until 2.0, which drops it: every listed release since 1.0.0-rc001 (June 2018) writes
+        /// <c>xsd:boolean</c> (#80).
+        /// </remarks>
+        [Test]
+        public void TheLegacyBooleanDatatypeIsNoLongerRead()
+        {
+            Assert.AreEqual("true", Read("true", "boolean_"));
+            Assert.AreEqual(true, Read("true", "boolean"));
+        }
+
         #endregion
 
         #region xsd:date and xsd:dateTime

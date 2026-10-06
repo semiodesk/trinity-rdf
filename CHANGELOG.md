@@ -29,6 +29,16 @@ When upgrading from rc.5:
   it writes it back as an `xsd:dateTime`. Declare the property as `DateOnly` to keep the datatype.
 - **Code that tested a Virtuoso binding for `DBNull` should use `TryGetValue`.** That already worked on
   every other store.
+- **A literal with the legacy datatype `xsd:boolean_` no longer reads as a `bool`.** It now reads as its
+  lexical string. Trinity wrote booleans this way only before November 2017; every listed release since
+  1.0.0-rc001 writes `xsd:boolean`. If a store still holds such data, rewrite it to `xsd:boolean`, for
+  for example with:
+
+  ```sparql
+  DELETE { ?s ?p ?o } INSERT { ?s ?p ?b }
+  WHERE { ?s ?p ?o FILTER(DATATYPE(?o) = <http://www.w3.org/2001/XMLSchema#boolean_>)
+          BIND(STRDT(STR(?o), <http://www.w3.org/2001/XMLSchema#boolean>) AS ?b) }
+  ```
 - **The package now ships a `net8.0` assembly beside `netstandard2.0`.** `DateOnly` exists only in
   `net8.0`. On `netstandard2.0`, an `xsd:date` reads as a `DateTime` at midnight UTC.
 
