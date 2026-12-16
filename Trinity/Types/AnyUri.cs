@@ -51,6 +51,11 @@ namespace Semiodesk.Trinity
     /// as one another without a word, which is the confusion this type exists to remove. A class rather
     /// than a struct for <see cref="LangString"/>'s reasons.
     /// </para>
+    /// <para>
+    /// One exception, on reading only: a property declared <see cref="UriRef"/> still receives an
+    /// <c>xsd:anyURI</c> found in the store, so a model declared before this type existed keeps its data. A
+    /// value the caller adds is never converted.
+    /// </para>
     /// </remarks>
     [DebuggerDisplay("{Value,nq}")]
     public sealed class AnyUri : IEquatable<AnyUri>
@@ -86,6 +91,31 @@ namespace Semiodesk.Trinity
         public override string ToString()
         {
             return Value;
+        }
+
+        /// <summary>
+        /// Gets the IRI with the same text, if there is one that can name a resource and be written.
+        /// </summary>
+        /// <remarks>
+        /// The scheme is compared with the text because <see cref="UriKind.Absolute"/> is not enough: on
+        /// Linux, .NET takes a rooted path such as <c>/ds.pdf</c> for an absolute <c>file:</c> URI. An IRI
+        /// that cannot be written is refused here because the commit snapshot serializes every value on
+        /// read, so accepting it would make the whole resource unreadable.
+        /// </remarks>
+        /// <param name="iri">Receives the IRI, or <c>null</c>.</param>
+        /// <returns><c>true</c> if the text is an absolute, writable IRI.</returns>
+        internal bool TryGetIri(out UriRef iri)
+        {
+            iri = null;
+
+            if (Uri.TryCreate(Value, UriKind.Absolute, out Uri uri)
+                && Value.StartsWith(uri.Scheme + ":", StringComparison.OrdinalIgnoreCase)
+                && SparqlSerializer.IsWritableIri(Value))
+            {
+                iri = new UriRef(uri);
+            }
+
+            return iri is object;
         }
 
         #endregion

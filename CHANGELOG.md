@@ -27,6 +27,10 @@ When upgrading from rc.6:
 - **Code that reads untyped values must handle the new types.** This covers `ListValues` and
   `GetBindings` results. A mapped `DateTime` property still reads an `xsd:date`, as midnight UTC, but
   it writes it back as an `xsd:dateTime`. Declare the property as `DateOnly` to keep the datatype.
+- **A mapped `UriRef` property still reads an `xsd:anyURI`, if the text is an absolute IRI.** A value you
+  don't change stays a literal in the store. If you change it, the new value is written as an IRI, which
+  is a link to a resource, and the old literal stays behind (#79), as in rc.6. Declare the property as
+  `AnyUri` to keep the datatype.
 - **Code that tested a Virtuoso binding for `DBNull` should use `TryGetValue`.** That already worked on
   every other store.
 - **A literal with the legacy datatype `xsd:boolean_` no longer reads as a `bool`.** It now reads as its

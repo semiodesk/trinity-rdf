@@ -82,6 +82,15 @@ resource of a `GetResources` call.
   - It compares ordinally and writes back as `"…"^^xsd:anyURI`.
   - It is never parsed through `Uri`, which would normalize the value and refuse a relative reference.
   - `Uri` and `UriRef` keep meaning IRI. The unreachable `Uri` → `xsd:anyURI` mapping is gone.
+  - **A property declared `UriRef` still receives an `xsd:anyURI` read from the store**, as a `DateTime`
+    property receives an `xsd:date`. Without this, a model written for rc.6 read `null` after the upgrade,
+    with no error.
+    - Only an absolute IRI that can be written is taken. A relative reference names no resource, and an
+      IRI with a forbidden character would fail the commit snapshot and make the whole resource
+      unreadable. Both stay among the unmapped values as `AnyUri`.
+    - Only on reading, unlike a date. A date in a `DateTime` is still a literal, but an anyURI in a
+      `UriRef` is written as a link. So an `AnyUri` the caller adds is never converted, and
+      `AddProperty` with one writes a literal whatever the property is declared as.
 - **The legacy `xsd:boolean_` is no longer read as a `bool`.** Trinity wrote booleans with that made-up
   datatype until November 2017, apparently to keep Virtuoso from turning them into integers (#80). Every
   listed release since 1.0.0-rc001 (June 2018) writes `xsd:boolean`, so a pre-2018 build is the only
@@ -92,7 +101,7 @@ resource of a `GetResources` call.
   - An unbound variable is absent.
   - No provider type reaches the caller.
 
-**There are no conversions to or from `string` or `Uri`**, for the same reason `LangString` has none
+**The type offers no conversions to or from `string` or `Uri`**, for the same reason `LangString` has none
 (ADR-0048). With an implicit conversion, an anyURI could compare equal to an IRI or to an `xsd:string`,
 or be written as one of them, without a word. That is exactly the confusion this type removes.
 
@@ -102,7 +111,8 @@ or be written as one of them, without a word. That is exactly the confusion this
   keys. These are breaking changes for the release candidate, and they are listed in the changelog.
 - **A converted value writes back as the type it was converted into.** A `DateTime` property over
   `xsd:date` writes `xsd:dateTime`, the same trade-off ADR-0040 accepts for a widened number. Declare
-  `DateOnly` to keep the datatype.
+  `DateOnly` to keep the datatype. A `UriRef` property over `xsd:anyURI` writes an IRI once the value is
+  edited; declare `AnyUri` to keep the literal.
 - **Editing a value whose stored term is not Trinity's own serialization leaves the old one behind**
   (#79). Two causes:
   - **A different datatype.** An `int?` property over `xsd:integer` data is deleted as `xsd:int`.

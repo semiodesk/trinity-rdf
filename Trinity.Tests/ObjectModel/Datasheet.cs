@@ -46,5 +46,8 @@ namespace Semiodesk.Trinity.Tests
 
         [RdfProperty("semio:test:publisher")]
         public partial UriRef Publisher { get; set; }
+
+        [RdfProperty("semio:test:seeAlso")]
+        public partial List<UriRef> SeeAlso { get; set; }
     }
 }

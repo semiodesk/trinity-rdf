@@ -491,6 +491,19 @@ namespace Semiodesk.Trinity
 
             IPropertyMapping propertyMapping = GetPropertyMapping(property, value);
 
+            // A UriRef property keeps reading the xsd:anyURI literals another writer stored (ADR-0053). Only
+            // when the value comes from the store: an AnyUri the caller adds must be written as a literal,
+            // and landing in the mapping would write it as an IRI.
+            if (propertyMapping == null && fromModel && value is AnyUri anyUri && anyUri.TryGetIri(out UriRef iri))
+            {
+                propertyMapping = GetPropertyMapping(property, (object)iri);
+
+                if (propertyMapping != null)
+                {
+                    value = iri;
+                }
+            }
+
             if (propertyMapping != null)
             {
                 // yes, so we try to set or add it

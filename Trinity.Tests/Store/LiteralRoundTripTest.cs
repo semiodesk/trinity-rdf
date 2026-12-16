@@ -554,6 +554,73 @@ namespace Semiodesk.Trinity.Tests.Store
         }
 
         /// <summary>
+        /// A <see cref="UriRef"/> property over <c>xsd:anyURI</c> data reads it, scalar and collection alike, and
+        /// a commit that doesn't touch the value leaves the literal as it is.
+        /// </summary>
+        /// <remarks>
+        /// So a model declared before <see cref="AnyUri"/> existed keeps reading its data, as a <c>DateTime</c>
+        /// property does over an <c>xsd:date</c>. It read <c>null</c> for a while, without an error.
+        /// </remarks>
+        [Test]
+        public virtual void AUriRefPropertyReadsAnAnyUri()
+        {
+            SeedLiteral(_r1, "semio:test:publisher", Typed("https://Example.org/acme#us", "anyURI"), "semio:test:Datasheet");
+            SeedLiteral(_r1, "semio:test:seeAlso", Typed("https://example.org/a", "anyURI"), "semio:test:Datasheet");
+            SeedLiteral(_r1, "semio:test:seeAlso", "<https://example.org/b>", "semio:test:Datasheet");
+
+            var sheet = Model1.GetResource<Datasheet>(_r1);
+
+            Assert.AreEqual("https://Example.org/acme#us", sheet.Publisher?.OriginalString);
+            CollectionAssert.AreEquivalent(new[] { new UriRef("https://example.org/a"), new UriRef("https://example.org/b") }, sheet.SeeAlso);
+            Assert.AreEqual(1, sheet.ListValues(Property("semio:test:publisher")).Count());
+            Assert.IsFalse(sheet.HasUnsavedChanges());
+
+            sheet.Location = new AnyUri("ds.pdf");
+            sheet.Commit();
+
+            CollectionAssert.AreEqual(new[] { new UriRef(Xsd + "anyURI") }, Datatypes(_r1, "semio:test:publisher"),
+                "Committing another property must not rewrite the literal.");
+            Assert.AreEqual(sheet.Publisher, Model1.GetResource<Datasheet>(_r1).Publisher);
+        }
+
+        /// <summary>
+        /// An anyURI that cannot be an IRI does not land in a <see cref="UriRef"/> property and stays reachable.
+        /// </summary>
+        /// <remarks>
+        /// A relative reference has no resource identity, and <c>/ds.pdf</c> counts only because .NET takes a
+        /// rooted path for an absolute file URI on Linux. An IRI with a character SPARQL forbids could not be
+        /// written, so the snapshot taken on read would make the whole resource unreadable.
+        /// </remarks>
+        [TestCase("ds.pdf")]
+        [TestCase("/ds.pdf")]
+        [TestCase("https://example.org/a b\"c")]
+        public virtual void AUriRefPropertyLeavesAnAnyUriThatIsNoIri(string lexical)
+        {
+            SeedLiteral(_r1, "semio:test:publisher", Typed(lexical, "anyURI"), "semio:test:Datasheet");
+
+            var sheet = Model1.GetResource<Datasheet>(_r1);
+
+            Assert.IsNull(sheet.Publisher);
+            Assert.AreEqual(new AnyUri(lexical), sheet.ListValues(Property("semio:test:publisher")).Single());
+        }
+
+        /// <summary>
+        /// An <see cref="AnyUri"/> the caller adds stays a literal, whatever the property is declared as.
+        /// </summary>
+        [Test]
+        public virtual void AnAnyUriAddedToAUriRefPropertyIsWrittenAsALiteral()
+        {
+            var sheet = Model1.CreateResource<Datasheet>(_r1);
+            sheet.AddProperty(Property("semio:test:publisher"), new AnyUri("https://example.org/acme"));
+
+            Assert.IsNull(sheet.Publisher);
+
+            sheet.Commit();
+
+            CollectionAssert.AreEqual(new[] { new UriRef(Xsd + "anyURI") }, Datatypes(_r1, "semio:test:publisher"));
+        }
+
+        /// <summary>
         /// An anyURI and an IRI with the same text are two values, and the mapping takes only the literal.
         /// </summary>
         [Test]
