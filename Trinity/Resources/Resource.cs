@@ -981,10 +981,15 @@ namespace Semiodesk.Trinity
                 {
                     if (propertyMapping.Property.Uri.Equals(property.Uri) && !propertyMapping.IsUnsetValue)
                     {
+                        // A date was converted when it was added to a DateTime property, so it has to be
+                        // asked for in the form the property holds.
+                        Type mappingType = propertyMapping.IsList ? propertyMapping.GenericType : propertyMapping.DataType;
+                        object held = DateConversion.TryConvert(value, mappingType, out object date) ? date : value;
+
                         // Enumerating subsumes the scalar and list cases this used to spell out, and
                         // covers the container, whose GetValueObject() is the container itself and so
                         // never equals a single value.
-                        if (propertyMapping.EnumerateValues().Contains(value))
+                        if (propertyMapping.EnumerateValues().Contains(held))
                         {
                             result = true;
                         }

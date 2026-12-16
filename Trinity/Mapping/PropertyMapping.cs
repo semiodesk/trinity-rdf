@@ -455,7 +455,7 @@ namespace Semiodesk.Trinity
 
                         return;
                     }
-                    else if (TryConvertDate(value, _genericType, out object dateItem))
+                    else if (DateConversion.TryConvert(value, _genericType, out object dateItem))
                     {
                         list.Add(dateItem);
                         _isUnsetValue = false;
@@ -496,7 +496,7 @@ namespace Semiodesk.Trinity
 
                     return;
                 }
-                else if (TryConvertDate(value, _dataType, out object date))
+                else if (DateConversion.TryConvert(value, _dataType, out object date))
                 {
                     _value = (T)date;
                     _isUnsetValue = false;
@@ -589,6 +589,12 @@ namespace Semiodesk.Trinity
                     ((IList)_value).Remove(uriItem.ToUriRef());
                     return;
                 }
+                // Symmetric for the same reason: a date added to a DateTime collection was converted.
+                else if (DateConversion.TryConvert(value, _genericType, out object dateItem))
+                {
+                    ((IList)_value).Remove(dateItem);
+                    return;
+                }
             }
             else
             {
@@ -600,7 +606,8 @@ namespace Semiodesk.Trinity
                 }
                 // As above: the add path widens a plain Uri into a UriRef mapping, so the remove path
                 // has to accept the same value or the property can be set but never cleared.
-                else if (_dataType == typeof(UriRef) && value is Uri)
+                else if ((_dataType == typeof(UriRef) && value is Uri)
+                    || DateConversion.IsConvertible(value.GetType(), _dataType))
                 {
                     _value = default(T);
                     _isUnsetValue = true;
@@ -670,8 +677,8 @@ namespace Semiodesk.Trinity
             else
             {
                 return (mappingType.IsAssignableFrom(type)
-                    // TryConvertDate performs this one; the gate must agree with it.
-                    || IsDateIntoDateTime(type, mappingType)
+                    // SetOrAddMappedValue performs this conversion; the gate must agree with it.
+                    || DateConversion.IsConvertible(type, mappingType)
                     || typeof(Resource).IsAssignableFrom(mappingType) && typeof(Resource).IsAssignableFrom(type)
                     || (typeof(Uri).IsAssignableFrom(mappingType) && typeof(Resource).IsAssignableFrom(type))
                     // A plain Uri widens into a UriRef mapping; SetOrAddMappedValue performs the
@@ -702,43 +709,6 @@ namespace Semiodesk.Trinity
             }
 
             return ((IPropertyMapping)this).IsTypeCompatible(value.GetType());
-        }
-
-        /// <summary>
-        /// Indicates whether a value of <paramref name="type"/> is a date that <see cref="TryConvertDate"/>
-        /// converts into a <paramref name="mappingType"/> property.
-        /// </summary>
-        private static bool IsDateIntoDateTime(Type type, Type mappingType)
-        {
-#if NET6_0_OR_GREATER
-            return type == typeof(DateOnly) && (Nullable.GetUnderlyingType(mappingType) ?? mappingType) == typeof(DateTime);
-#else
-            return false;
-#endif
-        }
-
-        /// <summary>
-        /// Converts an <c>xsd:date</c>, read as a <c>DateOnly</c>, into a <see cref="DateTime"/> property as
-        /// midnight UTC.
-        /// </summary>
-        /// <remarks>
-        /// So a model that maps <c>DateTime</c> over <c>xsd:date</c> data keeps reading it. Writing it back
-        /// produces an <c>xsd:dateTime</c>, the trade-off ADR-0040 makes for a widened number; a property
-        /// declared <c>DateOnly</c> keeps the datatype (ADR-0053).
-        /// </remarks>
-        private static bool TryConvertDate(object value, Type target, out object converted)
-        {
-#if NET6_0_OR_GREATER
-            if (value is DateOnly date && IsDateIntoDateTime(typeof(DateOnly), target))
-            {
-                converted = date.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
-
-                return true;
-            }
-#endif
-            converted = null;
-
-            return false;
         }
 
         /// <summary>

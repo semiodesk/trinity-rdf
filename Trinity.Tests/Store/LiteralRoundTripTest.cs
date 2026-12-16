@@ -122,6 +122,56 @@ namespace Semiodesk.Trinity.Tests.Store
         }
 
         /// <summary>
+        /// A <c>DateTime</c> property over <c>xsd:date</c> data can be projected and aggregated in LINQ.
+        /// </summary>
+        /// <remarks>
+        /// A projection reads the binding, not the mapping. The binding is a <c>DateOnly</c>, and only the
+        /// mapping knew how to turn one into a <c>DateTime</c>, so both queries threw
+        /// <see cref="InvalidCastException"/>.
+        /// </remarks>
+        [Test]
+        public virtual void ADateTimePropertyOverADateCanBeProjected()
+        {
+            SeedLiteral(_r1, "semio:test:dayAsDateTime", Typed("2026-09-21", "date"));
+
+            var expected = new DateTime(2026, 9, 21, 0, 0, 0, DateTimeKind.Utc);
+
+            var projected = Model1.AsQueryable<DatedThing>().Select(d => d.DayAsDateTime).ToList().Single();
+
+            Assert.AreEqual(expected, projected);
+            Assert.AreEqual(DateTimeKind.Utc, projected.Kind);
+            Assert.AreEqual(expected, Model1.AsQueryable<DatedThing>().Max(d => d.DayAsDateTime));
+        }
+
+        /// <summary>
+        /// A <c>DateOnly</c> added to a <c>DateTime</c> property through the unmapped surface can be found and
+        /// removed again, scalar and collection alike.
+        /// </summary>
+        /// <remarks>
+        /// Adding converts it to midnight UTC. Removing did not, and threw; asking for it answered
+        /// <c>false</c>.
+        /// </remarks>
+        [Test]
+        public virtual void ADateAddedToADateTimePropertyCanBeFoundAndRemoved()
+        {
+            var day = new DateOnly(2026, 9, 21);
+            var thing = Model1.CreateResource<DatedThing>(_r1);
+
+            foreach (var property in new[] { Property("semio:test:dayAsDateTime"), Property("semio:test:daysAsDateTimes") })
+            {
+                thing.AddProperty(property, day);
+
+                Assert.IsTrue(thing.HasProperty(property, day), property.Uri.OriginalString);
+                Assert.IsFalse(thing.HasProperty(property, day.AddDays(1)), property.Uri.OriginalString);
+
+                thing.RemoveProperty(property, day);
+
+                Assert.IsFalse(thing.HasProperty(property, day), property.Uri.OriginalString);
+                CollectionAssert.IsEmpty(thing.ListValues(property), property.Uri.OriginalString);
+            }
+        }
+
+        /// <summary>
         /// A <c>DateOnly</c> property writes an <c>xsd:date</c>, scalar, nullable and collection, and editing
         /// or clearing it replaces the value.
         /// </summary>

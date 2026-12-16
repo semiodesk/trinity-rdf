@@ -293,6 +293,13 @@ namespace Semiodesk.Trinity.Query.Sparql
                 return uri.ToUriRef();
             }
 
+            // An xsd:date binds as a DateOnly whatever the member is declared as. DateOnly is not
+            // IConvertible either, so a projected DateTime member over xsd:date data threw (ADR-0053).
+            if (DateConversion.TryConvert(value, type, out object date))
+            {
+                return date;
+            }
+
             // A LangString reaching a string column means the query did not constrain the language,
             // and silently unwrapping it to its lexical form is what made `Select(d => d.Name)` return
             // tagged values -- the very leak that projecting a single language is refused for.
