@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Throwaway probe: what Trinity does today with reifiers and triple terms. Not in the solution
+       and not a test suite. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\..\Trinity\Trinity.csproj" />
+    <ProjectReference Include="..\..\..\..\Trinity.Fuseki\Trinity.Fuseki.csproj" />
+    <ProjectReference Include="..\..\..\..\Trinity.Generator\Trinity.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+</Project>

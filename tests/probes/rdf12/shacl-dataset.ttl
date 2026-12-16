@@ -1,0 +1,13 @@
+PREFIX :       <http://base/#>
+PREFIX fuseki: <http://jena.apache.org/fuseki#>
+PREFIX ja:     <http://jena.hpl.hp.com/2005/11/Assembler#>
+PREFIX rdf:    <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+
+:service rdf:type fuseki:Service ;
+    fuseki:name "sh" ;
+    fuseki:endpoint [ fuseki:operation fuseki:query  ; fuseki:name "query" ] ;
+    fuseki:endpoint [ fuseki:operation fuseki:update ; fuseki:name "update" ] ;
+    fuseki:endpoint [ fuseki:operation fuseki:gsp-rw ; fuseki:name "data" ] ;
+    fuseki:endpoint [ fuseki:operation fuseki:shacl  ; fuseki:name "shacl" ] ;
+    fuseki:dataset :dataset .
+:dataset rdf:type ja:DatasetTxnMem .

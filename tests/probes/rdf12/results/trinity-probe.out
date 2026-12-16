@@ -1,0 +1,378 @@
+dataset 'trin': 409 (409 = already there)
+
+===== 0. seed (raw HTTP) =====
+    <:a> <:calls> <:b> .
+    <:a> <:name> "A" .
+    <:a> <:note> <<( <:a> <:name> "A" )>> .
+    <:a> <rdf:type> <:Method> .
+    <:b> <:name> "B" .
+    <:b> <rdf:type> <:Method> .
+    <:r1> <:evidence> "named" .
+    <:r1> <rdf:reifies> <<( <:a> <:calls> <:b> )>> .
+    <:x> <:name> "X" .
+    <:x> <:says> <<( <:a> <:calls> <:b> )>> .
+    _:bD24bbX2D4d34X2Dbe3dX2D5afa0aba7b0a <:evidence> "line 42" .
+    _:bD24bbX2D4d34X2Dbe3dX2D5afa0aba7b0a <rdf:reifies> <<( <:a> <:calls> <:b> )>> .
+
+===== 1. mapped and unmapped reads of resources that have reifiers / triple-term values =====
+  GetResource<Method>(:a) -> THROWS RdfStorageException: An unexpected error occurred while querying the Store. See inner exception for further details <- RdfParseException: [LeftBracketToken at Line 4 Column 30 to Line 4 Column 31] Unexpected Token 'VDS.RDF.Parsing.Tokens.LeftBracketToken' encountered, this Token is not valid as the subject of a quoted triple
+  GetResource(:x)  [has :says <<( )>>] -> :name = String(X)
+  GetResource(:r1) [a reifier] -> :evidence = String(named)
+  ContainsResource(:r1) -> True
+  GetResources<Method>() -> :a[Method], :b[Method]
+  AsQueryable<Method>().Where(Name == "A") -> http://ex/a Calls=1
+  GetResources(SELECT ?s ?p ?o) -> every resource and its values -> 
+      _:b0 : :evidence = String(line 42)
+      :a : :calls = Resource(<:b>) ; :name = String(A) ; rdf:type = Resource(<:Method>)
+      :b : :name = String(B) ; rdf:type = Resource(<:Method>)
+      :r1 : :evidence = String(named)
+      :x : :name = String(X)
+  GetBindings(SELECT ?s ?p ?o) -> CLR type of each ?o -> 
+      Uri(:a) Uri(:calls) Uri(:b)
+      Uri(:a) Uri(:name) String(A)
+      Uri(:a) Uri(:note) null
+      Uri(:a) Uri(rdf:type) Uri(:Method)
+      Uri(:b) Uri(:name) String(B)
+      Uri(:b) Uri(rdf:type) Uri(:Method)
+      Uri(:r1) Uri(:evidence) String(named)
+      Uri(:r1) Uri(rdf:reifies) null
+      Uri(:x) Uri(:name) String(X)
+      Uri(:x) Uri(:says) null
+      UriRef(_:b0) Uri(:evidence) String(line 42)
+      UriRef(_:b0) Uri(rdf:reifies) null
+  GetResources(DESCRIBE :x) -> THROWS RdfStorageException: An unexpected error occurred while querying the Store. See inner exception for further details <- RdfParseException: [LeftBracketToken at Line 2 Column 29 to Line 2 Column 30] Unexpected Token 'VDS.RDF.Parsing.Tokens.LeftBracketToken' encountered, this Token is not valid as the subject of a quoted triple
+  GetResources(CONSTRUCT whole graph) -> THROWS RdfStorageException: An unexpected error occurred while querying the Store. See inner exception for further details <- RdfParseException: [LeftBracketToken at Line 2 Column 19 to Line 2 Column 20] Unexpected Token 'VDS.RDF.Parsing.Tokens.LeftBracketToken' encountered, this Token is not valid as the subject of a quoted triple
+  ExecuteQuery(ASK { ?r rdf:reifies ?t }) [plain 1.1 syntax] -> True
+
+===== 1b. the pilot's shape: annotated edges, but no mapped resource has a triple term as a direct value =====
+  GetResource<Method>(:a) -> Name=A, Calls=1 || :calls = Method(<:b>) ; :name = String(A) ; rdf:type = Class(<:Method>)
+  GetResources<Method>() -> :a Calls=1, :b Calls=0
+  AsQueryable<Method>().Where(m => m.Calls.Any(c => c.Name == "B")) -> http://ex/a
+  a.Name = "A2"; a.Commit() -> ok
+        sent: DELETE { GRAPH <:g> { <:a> <:name> "A" . } } INSERT { GRAPH <:g> { <:a> <:name> "A2" . } } WHERE { }
+  GetResource<Resource>(:r1) [reifier, DESCRIBE path] -> THROWS RdfStorageException: An unexpected error occurred while querying the Store. See inner exception for further details <- RdfParseException: [LeftBracketToken at Line 2 Column 19 to Line 2 Column 20] Unexpected Token 'VDS.RDF.Parsing.Tokens.LeftBracketToken' encountered, this Token is not valid as the subject of a quoted triple
+  GetResource(:r1) [reifier, SELECT path] + HasUnsavedChanges -> :evidence = String(named) ; HasUnsavedChanges=False
+  a.Calls.Remove(b); a.Commit() -> ok
+        sent: DELETE { GRAPH <:g> { <:a> <:calls> <:b> . } } WHERE { }
+  GetResources(SELECT ?s ?p ?o) after the edge is gone -> 
+      _:b0 : :evidence = String(line 42)
+      :a : :name = String(A2) ; rdf:type = Resource(<:Method>)
+      :b : :name = String(B) ; rdf:type = Resource(<:Method>)
+      :r1 : :evidence = String(named)
+    <:a> <:name> "A2" .
+    <:a> <rdf:type> <:Method> .
+    <:b> <:name> "B" .
+    <:b> <rdf:type> <:Method> .
+    <:r1> <:evidence> "named" .
+    <:r1> <rdf:reifies> <<( <:a> <:calls> <:b> )>> .
+    _:bDd1a2X2D418aX2Dbbe3X2D049f078cc979 <:evidence> "line 42" .
+    _:bDd1a2X2D418aX2Dbbe3X2D049f078cc979 <rdf:reifies> <<( <:a> <:calls> <:b> )>> .
+  a resource with no snapshot written whole: new Resource(:r1){IsNew=false}; UpdateResource -> ok
+        sent: DELETE WHERE { GRAPH <:g> { <:r1> ?p ?o . } } ; INSERT DATA { GRAPH <:g> { <:r1> <:evidence> "replaced" . } }
+    <:a> <:name> "A2" .
+    <:a> <rdf:type> <:Method> .
+    <:b> <:name> "B" .
+    <:b> <rdf:type> <:Method> .
+    <:r1> <:evidence> "replaced" .
+    _:bDd1a2X2D418aX2Dbbe3X2D049f078cc979 <:evidence> "line 42" .
+    _:bDd1a2X2D418aX2Dbbe3X2D049f078cc979 <rdf:reifies> <<( <:a> <:calls> <:b> )>> .
+
+===== 2. caller-written SPARQL 1.2 syntax through Trinity's query and update classes =====
+  triple term   ?r rdf:reifies <<( :a :calls :b )>> -> THROWS RdfParseException: [Line 1 Column 76] Unexpected RDF-Star Start Quote token. The current syntax mode does not support SPARQL-Star syntax extensions.
+  reified triple << :a :calls :b >> :evidence ?e -> THROWS RdfParseException: [Line 1 Column 20] Unexpected RDF-Star Start Quote token. The current syntax mode does not support SPARQL-Star syntax extensions.
+  annotation    :a :calls ?o {| :evidence ?e |} -> THROWS RdfQueryException: A HTTP error (HTTP 400 Bad Request) occurred while querying the Store. Store returned the following error message: Parse error: Encountered " <IRIref> "<http://ex/evidence> "" at line 1, column 77.  See aforementioned status line or inner exception for further details
+  reifier name  :a :calls ?o ~ ?r -> THROWS RdfParseException: [Line 1 Column 57] Unexpected Character (Code 126) ~ was encountered!
+  functions     isTRIPLE(?o), SUBJECT(?o) -> 1 row(s): s=UriRef(_:b0),ts=Uri(:a)
+        sent: SELECT ?s ( SUBJECT ( ?o ) AS ?ts ) FROM <:g> WHERE { ?s ?p ?o FILTER ( ISTRIPLE ( ?o ) ) }
+  explicit      ?r rdf:reifies ?t ; :evidence ?e   [1.1 syntax] -> 1 row(s): r=UriRef(_:b0),e=String(line 42),t=null
+        sent: SELECT ?r ?e ?t FROM <:g> WHERE { ?r <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies> ?t ; <:evidence> ?e }
+  INSERT DATA annotation -> THROWS RdfStorageException: A HTTP error (HTTP 400 Bad Request) occurred while updating the Store. Store returned the following error message: Parse error: Encountered " <IRIref> "<http://ex/evidence> "" at line 1, column 85.  See aforementioned status line or inner exception for further details
+  INSERT DATA triple term -> THROWS RdfParseException: [Line 1 Column 106] Unexpected RDF-Star Start Quote token. The current syntax mode does not support SPARQL-Star syntax extensions.
+  INSERT DATA reified triple << >> -> THROWS RdfParseException: [Line 1 Column 39] Unexpected RDF-Star Start Quote token. The current syntax mode does not support SPARQL-Star syntax extensions.
+   graph :g2
+    (no such graph)
+   graph :g3
+    (no such graph)
+   graph :g4
+    (no such graph)
+  Bind a triple term? new SparqlQuery("… ?r rdf:reifies @t").Bind("@t", <string>) -> binds as: SELECT ?r WHERE { ?r <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies> "<<( <http://ex/a> <http://ex/calls> <http://ex/b> )>>" }
+
+===== 3. writes to resources that have reifiers / triple-term values =====
+  a.Name = "A2"; a.Commit() -> THROWS RdfStorageException: An unexpected error occurred while querying the Store. See inner exception for further details <- RdfParseException: [LeftBracketToken at Line 4 Column 30 to Line 4 Column 31] Unexpected Token 'VDS.RDF.Parsing.Tokens.LeftBracketToken' encountered, this Token is not valid as the subject of a quoted triple
+    <:a> <:calls> <:b> .
+    <:a> <:name> "A" .
+    <:a> <:note> <<( <:a> <:name> "A" )>> .
+    <:a> <rdf:type> <:Method> .
+    <:b> <:name> "B" .
+    <:b> <rdf:type> <:Method> .
+    <:r1> <:evidence> "named" .
+    <:r1> <rdf:reifies> <<( <:a> <:calls> <:b> )>> .
+    <:x> <:name> "X" .
+    <:x> <:says> <<( <:a> <:calls> <:b> )>> .
+    _:bDe2b4X2D4bd6X2D900aX2Db58ab67a8d84 <:evidence> "line 42" .
+    _:bDe2b4X2D4bd6X2D900aX2Db58ab67a8d84 <rdf:reifies> <<( <:a> <:calls> <:b> )>> .
+  x = GetResource(:x); x.AddProperty(:tag, "t"); x.Commit()   [:x has a triple-term value] -> ok
+        sent: INSERT { GRAPH <:g> { <:x> <:tag> "t" . } } WHERE { }
+  r1 = GetResource(:r1); r1.AddProperty(:reviewed, true); r1.Commit()   [reifier] -> ok
+        sent: INSERT { GRAPH <:g> { <:r1> <:reviewed> "true" ^^<http://www.w3.org/2001/XMLSchema#boolean> . } } WHERE { }
+    <:a> <:calls> <:b> .
+    <:a> <:name> "A" .
+    <:a> <:note> <<( <:a> <:name> "A" )>> .
+    <:a> <rdf:type> <:Method> .
+    <:b> <:name> "B" .
+    <:b> <rdf:type> <:Method> .
+    <:r1> <:evidence> "named" .
+    <:r1> <:reviewed> "true"^^<xsd:boolean> .
+    <:r1> <rdf:reifies> <<( <:a> <:calls> <:b> )>> .
+    <:x> <:name> "X" .
+    <:x> <:says> <<( <:a> <:calls> <:b> )>> .
+    <:x> <:tag> "t" .
+    _:bD8fcfX2D4013X2Da272X2D71c69758107e <:evidence> "line 42" .
+    _:bD8fcfX2D4013X2Da272X2D71c69758107e <rdf:reifies> <<( <:a> <:calls> <:b> )>> .
+  a.Calls.Remove(b); a.Commit()   [remove the annotated edge] -> THROWS RdfStorageException: An unexpected error occurred while querying the Store. See inner exception for further details <- RdfParseException: [LeftBracketToken at Line 4 Column 30 to Line 4 Column 31] Unexpected Token 'VDS.RDF.Parsing.Tokens.LeftBracketToken' encountered, this Token is not valid as the subject of a quoted triple
+    <:a> <:calls> <:b> .
+    <:a> <:name> "A" .
+    <:a> <:note> <<( <:a> <:name> "A" )>> .
+    <:a> <rdf:type> <:Method> .
+    <:b> <:name> "B" .
+    <:b> <rdf:type> <:Method> .
+    <:r1> <:evidence> "named" .
+    <:r1> <rdf:reifies> <<( <:a> <:calls> <:b> )>> .
+    <:x> <:name> "X" .
+    <:x> <:says> <<( <:a> <:calls> <:b> )>> .
+    _:bDb0bfX2D40abX2D9016X2D27b4c5fda8a1 <:evidence> "line 42" .
+    _:bDb0bfX2D40abX2D9016X2D27b4c5fda8a1 <rdf:reifies> <<( <:a> <:calls> <:b> )>> .
+  model.DeleteResource(:b)   [object of the annotated edge] -> ok
+        sent: DELETE WHERE { GRAPH <:g> { <:b> ?p ?o . } } ; DELETE WHERE { GRAPH <:g> { ?s ?p <:b> . } }
+    <:a> <:name> "A" .
+    <:a> <:note> <<( <:a> <:name> "A" )>> .
+    <:a> <rdf:type> <:Method> .
+    <:r1> <:evidence> "named" .
+    <:r1> <rdf:reifies> <<( <:a> <:calls> <:b> )>> .
+    <:x> <:name> "X" .
+    <:x> <:says> <<( <:a> <:calls> <:b> )>> .
+    _:bD51c2X2D4f44X2D9121X2Dbdbcc1225e06 <:evidence> "line 42" .
+    _:bD51c2X2D4f44X2D9121X2Dbdbcc1225e06 <rdf:reifies> <<( <:a> <:calls> <:b> )>> .
+  model.DeleteResource(:r1)   [the reifier itself] -> ok
+    <:a> <:calls> <:b> .
+    <:a> <:name> "A" .
+    <:a> <:note> <<( <:a> <:name> "A" )>> .
+    <:a> <rdf:type> <:Method> .
+    <:b> <:name> "B" .
+    <:b> <rdf:type> <:Method> .
+    <:x> <:name> "X" .
+    <:x> <:says> <<( <:a> <:calls> <:b> )>> .
+    _:bDdac1X2D4e0bX2D91aeX2Dc1b3ca9a2b1d <:evidence> "line 42" .
+    _:bDdac1X2D4e0bX2D91aeX2Dc1b3ca9a2b1d <rdf:reifies> <<( <:a> <:calls> <:b> )>> .
+  detached copy of :x written with UpdateResource (whole-resource path) -> ok
+        sent: (nothing sent)
+    <:a> <:calls> <:b> .
+    <:a> <:name> "A" .
+    <:a> <:note> <<( <:a> <:name> "A" )>> .
+    <:a> <rdf:type> <:Method> .
+    <:b> <:name> "B" .
+    <:b> <rdf:type> <:Method> .
+    <:r1> <:evidence> "named" .
+    <:r1> <rdf:reifies> <<( <:a> <:calls> <:b> )>> .
+    <:x> <:name> "X" .
+    <:x> <:says> <<( <:a> <:calls> <:b> )>> .
+    _:bDc86eX2D4a4cX2Db5cbX2Df1e1dd79e77a <:evidence> "line 42" .
+    _:bDc86eX2D4a4cX2Db5cbX2Df1e1dd79e77a <rdf:reifies> <<( <:a> <:calls> <:b> )>> .
+
+===== 4. import (store.Read) and export (model.Write) =====
+  Read: Turtle 1.2 annotation  :c :calls :d {| :evidence "i" |} -> THROWS RdfStorageException: An unexpected error occurred while saving a Graph to the Store. See inner exception for further details <- AggregateException: One or more errors occurred. (Unknown Node Types cannot be serialized as RDF/XML)
+  Read: Turtle 1.2 triple term :r rdf:reifies <<( :c :calls :d )>> -> THROWS RdfParseException: [LeftBracketToken at Line 1 Column 104 to Line 1 Column 105] Unexpected Token 'VDS.RDF.Parsing.Tokens.LeftBracketToken' encountered, this Token is not valid as the subject of a quoted triple
+  Read: Turtle 1.2 reified     << :c :calls :d >> :evidence "i" -> THROWS RdfStorageException: An unexpected error occurred while saving a Graph to the Store. See inner exception for further details <- AggregateException: One or more errors occurred. (Unknown Node Types cannot be serialized as RDF/XML)
+  Read: Turtle 1.2 reified obj :y :says << :c :calls :d >> -> THROWS RdfStorageException: An unexpected error occurred while saving a Graph to the Store. See inner exception for further details <- AggregateException: One or more errors occurred. (Unknown Node Types cannot be serialized as RDF/XML)
+  Read: Turtle 1.2 VERSION     VERSION "1.2" …plain triples -> THROWS RdfParseException: [Line 1 Column 8] The value of the Plain Literal 'VERSION' is not valid in Turtle.  Turtle supports Boolean, Integer, Decimal and Double Plain Literals
+  Read: N-Triples 1.2 triple term -> THROWS RdfParseException: [Line 1 Column 70] Unexpected Character (Code 40) ( was encountered
+  Read: TriG 1.2 annotation -> THROWS RdfStorageException: An unexpected error occurred while saving a Graph to the Store. See inner exception for further details <- AggregateException: One or more errors occurred. (Unknown Node Types cannot be serialized as RDF/XML)
+  Read: Turtle 1.2 base direction :c :label "x"@en--ltr -> THROWS RdfParseException: [Line 1 Column 47] Unexpected Content 'en--ltr' encountered, expected a valid Language Specifier
+  Read(update: true): annotation   :c :calls :d {| :evidence "i" |} -> ok, store now holds:
+    <:c> <:calls> <:d> .
+    _:bD809fX2D4d38X2Db93bX2D11019435c824 <:evidence> "i" .
+    _:bD809fX2D4d38X2Db93bX2D11019435c824 <rdf:reifies> <<( <:c> <:calls> <:d> )>> .
+  Read(update: true): reified obj  :y :says << :c :calls :d >> -> ok, store now holds:
+    <:y> <:says> _:bD81acX2D485bX2Da8adX2D6be1bf03124b .
+    _:bD81acX2D485bX2Da8adX2D6be1bf03124b <rdf:reifies> <<( <:c> <:calls> <:d> )>> .
+  Read(update: true): ONE annotation block, TWO facts  :c :calls :d {| :evidence "i" ; :confidence 0.9 |} -> ok, store now holds:
+    <:c> <:calls> <:d> .
+    _:bD3a82X2D4210X2D92d0X2D78a9ebc868c1 <:evidence> "i" .
+    _:bD3a82X2D4210X2D92d0X2D78a9ebc868c1 <rdf:reifies> <<( <:c> <:calls> <:d> )>> .
+    _:bDff80X2D4d70X2Da312X2D197055509927 <:confidence> "0.9"^^<xsd:decimal> .
+    _:bDff80X2D4d70X2Da312X2D197055509927 <rdf:reifies> <<( <:c> <:calls> <:d> )>> .
+  Write graph :g as Turtle -> THROWS RdfStorageException: An unexpected error occurred while loading a Graph from the Store. See inner exception for further details <- RdfParseException: [LeftBracketToken at Line 4 Column 30 to Line 4 Column 31] Unexpected Token 'VDS.RDF.Parsing.Tokens.LeftBracketToken' encountered, this Token is not valid as the subject of a quoted triple
+  Write graph :g as NTriples -> THROWS RdfStorageException: An unexpected error occurred while loading a Graph from the Store. See inner exception for further details <- RdfParseException: [LeftBracketToken at Line 4 Column 30 to Line 4 Column 31] Unexpected Token 'VDS.RDF.Parsing.Tokens.LeftBracketToken' encountered, this Token is not valid as the subject of a quoted triple
+  Write graph :g as RdfXml -> THROWS RdfStorageException: An unexpected error occurred while loading a Graph from the Store. See inner exception for further details <- RdfParseException: [LeftBracketToken at Line 4 Column 30 to Line 4 Column 31] Unexpected Token 'VDS.RDF.Parsing.Tokens.LeftBracketToken' encountered, this Token is not valid as the subject of a quoted triple
+  Write graph :g as Trig -> THROWS RdfStorageException: An unexpected error occurred while loading a Graph from the Store. See inner exception for further details <- RdfParseException: [LeftBracketToken at Line 4 Column 30 to Line 4 Column 31] Unexpected Token 'VDS.RDF.Parsing.Tokens.LeftBracketToken' encountered, this Token is not valid as the subject of a quoted triple
+  Write graph :g as JsonLd -> THROWS RdfStorageException: An unexpected error occurred while loading a Graph from the Store. See inner exception for further details <- RdfParseException: [LeftBracketToken at Line 4 Column 30 to Line 4 Column 31] Unexpected Token 'VDS.RDF.Parsing.Tokens.LeftBracketToken' encountered, this Token is not valid as the subject of a quoted triple
+  Write graph :g as N3 -> THROWS RdfStorageException: An unexpected error occurred while loading a Graph from the Store. See inner exception for further details <- RdfParseException: [LeftBracketToken at Line 4 Column 30 to Line 4 Column 31] Unexpected Token 'VDS.RDF.Parsing.Tokens.LeftBracketToken' encountered, this Token is not valid as the subject of a quoted triple
+  Write graph :g as NQuads -> THROWS RdfStorageException: An unexpected error occurred while loading a Graph from the Store. See inner exception for further details <- RdfParseException: [LeftBracketToken at Line 4 Column 30 to Line 4 Column 31] Unexpected Token 'VDS.RDF.Parsing.Tokens.LeftBracketToken' encountered, this Token is not valid as the subject of a quoted triple
+
+===== 5. base-direction literals on a mapped resource =====
+  GetResource<Method>(:a) -> THROWS RdfStorageException: An unexpected error occurred while querying the Store. See inner exception for further details <- RdfParseException: [Line 2 Column 46] Unexpected Content 'en--ltr' encountered, expected a valid Language Specifier
+  a.Name = "A2"; a.Commit() -> THROWS RdfStorageException: An unexpected error occurred while querying the Store. See inner exception for further details <- RdfParseException: [Line 2 Column 46] Unexpected Content 'en--ltr' encountered, expected a valid Language Specifier
+  GetBindings(SELECT ?o { :a :label ?o }) -> THROWS RdfStorageException: An unexpected error occurred while querying the Store. See inner exception for further details <- RdfParseException: [Line 10 Column 70] String Error parsing binding for o: $VDS.RDF.Parsing.RdfParseException: [Line 10 Column 70] String Unexpected Property 'its:dir' specified for an Object Node, only 'value', 'type', 'lang' and 'datatype' are valid properties    at VDS.RDF.Parsing.SparqlJsonParser…
+  AsQueryable<Method>().Where(Label["en"] == "directed") -> THROWS RdfStorageException: An unexpected error occurred while querying the Store. See inner exception for further details <- RdfParseException: [Line 24 Column 70] String Error parsing binding for o: $VDS.RDF.Parsing.RdfParseException: [Line 24 Column 70] String Unexpected Property 'its:dir' specified for an Object Node, only 'value', 'type', 'lang' and 'datatype' are valid properties    at VDS.RDF.Parsing.SparqlJsonParser…
+    <:a> <:label> "directed"@en--ltr .
+    <:a> <:label> "plain"@de .
+    <:a> <:name> "A" .
+    <:a> <rdf:type> <:Method> .
+
+===== 6. layered model (rewritten overlay): staging a change that removes an annotated edge =====
+  CreateLayeredModel -> ok
+  view.GetResource<Method>(:a) -> Calls=2 || :calls = Method(<:b>) ; :calls = Method(<:c>) ; :name = String(A) ; rdf:type = Class(<:Method>)
+  view.GetResource(:r2) [reifier] -> :evidence = String(line 50)
+  view.GetBindings(?r rdf:reifies ?t ; :evidence ?e)  [1.1 syntax] -> 2 row(s): r=Uri(:r2),t=null,e=String(line 50) | r=UriRef(_:b0),t=null,e=String(line 42)
+  view.GetBindings(<< :a :calls ?o >> :evidence ?e)  [1.2 syntax] -> THROWS RdfParseException: [Line 1 Column 23] Unexpected RDF-Star Start Quote token. The current syntax mode does not support SPARQL-Star syntax extensions.
+  view.GetBindings(… FILTER(isTRIPLE(?o)))  [function only, no 1.2 punctuation] -> THROWS NotSupportedException: The query could not be parsed, so it cannot be checked against the layered view's baseline/additions/removals overlay - which means either rewriting it to honour the overlay, or, on a materialized view, confirming it selects no graph of its own. Note that Trinity's own tokenizer accepts a wider, extended syntax than the strict SPARQL parser used here, so a query may be accepted by a plain model…
+  view.GetBindings(SELECT ?s ?p ?o) -> rows whose ?o is a triple term -> 12 row(s), 2 with o = null, 0 with o absent
+  view.AsQueryable<Method>().Where(m => m.Calls.Any()) -> :a
+  stage: a.Calls.Remove(:b); a.Commit() through the view -> ok
+  stage: r2.AddProperty(:reviewed, true); r2.Commit() through the view -> ok
+  stage: view.DeleteResource(:c) -> ok
+   additions:
+    <:r2> <:reviewed> "true"^^<xsd:boolean> .
+   removals:
+    <:a> <:calls> <:b> .
+    <:a> <:calls> <:c> .
+    <:c> <:name> "C" .
+    <:c> <rdf:type> <:Method> .
+  effective view: reifiers still visible? -> 2 row(s): r=Uri(:r2),t=null,e=String(line 50) | r=UriRef(_:b0),t=null,e=String(line 42)
+  effective view: a.Calls -> 
+  view.Accept() -> ok
+   baseline after Accept():
+    <:a> <:name> "A" .
+    <:a> <rdf:type> <:Method> .
+    <:b> <:name> "B" .
+    <:b> <rdf:type> <:Method> .
+    <:r2> <:evidence> "line 50" .
+    <:r2> <:reviewed> "true"^^<xsd:boolean> .
+    <:r2> <rdf:reifies> <<( <:a> <:calls> <:c> )>> .
+    _:bD9d02X2D43f5X2D9ef2X2D86835be6304e <:evidence> "line 42" .
+    _:bD9d02X2D43f5X2D9ef2X2D86835be6304e <rdf:reifies> <<( <:a> <:calls> <:b> )>> .
+   additions after Accept():
+    (no such graph)
+   removals after Accept():
+    (no such graph)
+
+===== 6. layered model (materialized): staging a change that removes an annotated edge =====
+  CreateLayeredModel -> ok
+   materialized graph after Refresh():
+    <:a> <:calls> <:b> .
+    <:a> <:calls> <:c> .
+    <:a> <:name> "A" .
+    <:a> <rdf:type> <:Method> .
+    <:b> <:name> "B" .
+    <:b> <rdf:type> <:Method> .
+    <:c> <:name> "C" .
+    <:c> <rdf:type> <:Method> .
+    <:r2> <:evidence> "line 50" .
+    <:r2> <rdf:reifies> <<( <:a> <:calls> <:c> )>> .
+    _:bD27e4X2D441fX2D8844X2D322f28964ddb <:evidence> "line 42" .
+    _:bD27e4X2D441fX2D8844X2D322f28964ddb <rdf:reifies> <<( <:a> <:calls> <:b> )>> .
+  view.GetResource<Method>(:a) -> Calls=2 || :calls = Method(<:b>) ; :calls = Method(<:c>) ; :name = String(A) ; rdf:type = Class(<:Method>)
+  view.GetResource(:r2) [reifier] -> :evidence = String(line 50)
+  view.GetBindings(?r rdf:reifies ?t ; :evidence ?e)  [1.1 syntax] -> 2 row(s): r=Uri(:r2),t=null,e=String(line 50) | r=UriRef(_:b0),t=null,e=String(line 42)
+  view.GetBindings(<< :a :calls ?o >> :evidence ?e)  [1.2 syntax] -> THROWS RdfParseException: [Line 1 Column 23] Unexpected RDF-Star Start Quote token. The current syntax mode does not support SPARQL-Star syntax extensions.
+  view.GetBindings(… FILTER(isTRIPLE(?o)))  [function only, no 1.2 punctuation] -> THROWS NotSupportedException: The query could not be parsed, so it cannot be checked against the layered view's baseline/additions/removals overlay - which means either rewriting it to honour the overlay, or, on a materialized view, confirming it selects no graph of its own. Note that Trinity's own tokenizer accepts a wider, extended syntax than the strict SPARQL parser used here, so a query may be accepted by a plain model…
+  view.GetBindings(SELECT ?s ?p ?o) -> rows whose ?o is a triple term -> 12 row(s), 2 with o = null, 0 with o absent
+  view.AsQueryable<Method>().Where(m => m.Calls.Any()) -> :a
+  stage: a.Calls.Remove(:b); a.Commit() through the view -> ok
+  stage: r2.AddProperty(:reviewed, true); r2.Commit() through the view -> ok
+  stage: view.DeleteResource(:c) -> ok
+   additions:
+    <:r2> <:reviewed> "true"^^<xsd:boolean> .
+   removals:
+    <:a> <:calls> <:b> .
+    <:a> <:calls> <:c> .
+    <:c> <:name> "C" .
+    <:c> <rdf:type> <:Method> .
+   materialized (kept in step by staging):
+    <:a> <:name> "A" .
+    <:a> <rdf:type> <:Method> .
+    <:b> <:name> "B" .
+    <:b> <rdf:type> <:Method> .
+    <:r2> <:evidence> "line 50" .
+    <:r2> <:reviewed> "true"^^<xsd:boolean> .
+    <:r2> <rdf:reifies> <<( <:a> <:calls> <:c> )>> .
+    _:bD27e4X2D441fX2D8844X2D322f28964ddb <:evidence> "line 42" .
+    _:bD27e4X2D441fX2D8844X2D322f28964ddb <rdf:reifies> <<( <:a> <:calls> <:b> )>> .
+  effective view: reifiers still visible? -> 2 row(s): r=Uri(:r2),t=null,e=String(line 50) | r=UriRef(_:b0),t=null,e=String(line 42)
+  effective view: a.Calls -> 
+  view.Accept() -> ok
+   baseline after Accept():
+    <:a> <:name> "A" .
+    <:a> <rdf:type> <:Method> .
+    <:b> <:name> "B" .
+    <:b> <rdf:type> <:Method> .
+    <:r2> <:evidence> "line 50" .
+    <:r2> <:reviewed> "true"^^<xsd:boolean> .
+    <:r2> <rdf:reifies> <<( <:a> <:calls> <:c> )>> .
+    _:bD27e4X2D441fX2D8844X2D322f28964ddb <:evidence> "line 42" .
+    _:bD27e4X2D441fX2D8844X2D322f28964ddb <rdf:reifies> <<( <:a> <:calls> <:b> )>> .
+   additions after Accept():
+    (no such graph)
+   removals after Accept():
+    (no such graph)
+   materialized after Accept():
+    <:a> <:name> "A" .
+    <:a> <rdf:type> <:Method> .
+    <:b> <:name> "B" .
+    <:b> <rdf:type> <:Method> .
+    <:r2> <:evidence> "line 50" .
+    <:r2> <:reviewed> "true"^^<xsd:boolean> .
+    <:r2> <rdf:reifies> <<( <:a> <:calls> <:c> )>> .
+    _:bD27e4X2D441fX2D8844X2D322f28964ddb <:evidence> "line 42" .
+    _:bD27e4X2D441fX2D8844X2D322f28964ddb <rdf:reifies> <<( <:a> <:calls> <:b> )>> .
+
+===== 7. layered model: Discard() after staging on reifier data =====
+  stage + Discard() -> baseline unchanged: True; materialized == baseline: True; additions/removals empty: True/True
+
+===== 9. a blank-node reifier (what the annotation syntax creates when no name is given) edited through Trinity =====
+  r = the blank reifier from GetResources(SELECT ?s ?p ?o); r.AddProperty(:reviewed, true); r.Commit() -> ok, Uri=_:b0
+        sent: INSERT { GRAPH <:g> { _:b0 <:evidence> "line 42" . _:b0 <:reviewed> "true" ^^<http://www.w3.org/2001/XMLSchema#boolean> . } } WHERE { }
+  r.RemoveProperty(:evidence, "line 42"); r.Commit() -> ok
+        sent: (nothing sent)
+    <:a> <:calls> <:b> .
+    <:a> <:name> "A" .
+    <:a> <rdf:type> <:Method> .
+    <:b> <:name> "B" .
+    <:b> <rdf:type> <:Method> .
+    _:bD10a5X2D4c97X2Dabc7X2D536b014347ec <:evidence> "line 42" .
+    _:bD10a5X2D4c97X2Dabc7X2D536b014347ec <:reviewed> "true"^^<xsd:boolean> .
+    _:bDc3e4X2D4763X2D84a7X2D5a77c6b88055 <:evidence> "line 42" .
+    _:bDc3e4X2D4763X2D84a7X2D5a77c6b88055 <rdf:reifies> <<( <:a> <:calls> <:b> )>> .
+
+===== 8. the in-memory store (dotNetRDF 3.5.2 holds the community-group model) =====
+  Read Turtle  :a :calls :b {| :evidence "line 42" |}  (+ types, names) -> ok
+  Read Turtle 1.2  :r rdf:reifies <<( :a :calls :b )>> -> THROWS RdfParseException: [LeftBracketToken at Line 1 Column 84 to Line 1 Column 85] Unexpected Token 'VDS.RDF.Parsing.Tokens.LeftBracketToken' encountered, this Token is not valid as the subject of a quoted triple
+  GetBindings(SELECT ?s ?p ?o) -> 
+      null Uri(:evidence) String(line 42)
+      Uri(:a) Uri(:calls) Uri(:b)
+      Uri(:a) Uri(:name) String(A)
+      Uri(:a) Uri(rdf:type) Uri(:Method)
+      Uri(:b) Uri(:name) String(B)
+      Uri(:b) Uri(rdf:type) Uri(:Method)
+      Uri(:x) Uri(:name) String(X)
+      Uri(:x) Uri(:says) null
+  GetResources(SELECT ?s ?p ?o) -> 
+      :a : :calls = Resource(<:b>) ; :evidence = String(line 42) ; :name = String(A) ; rdf:type = Resource(<:Method>)
+      :b : :name = String(B) ; rdf:type = Resource(<:Method>)
+      :x : :name = String(X)
+  GetResource<Method>(:a) -> Calls=1 || :calls = Method(<:b>) ; :name = String(A) ; rdf:type = Class(<:Method>)
+  GetResource(:x) -> :name = String(X)
+  a.Name = "A2"; a.Commit(); then raw triple count of the graph -> ok; SELECT COUNT = 8
+  DeleteResource(:b); then what is left -> 
+      null Uri(:evidence) String(line 42)
+      Uri(:a) Uri(:name) String(A2)
+      Uri(:a) Uri(rdf:type) Uri(:Method)
+      Uri(:x) Uri(:name) String(X)
+      Uri(:x) Uri(:says) null
+  Write as Turtle -> THROWS RdfOutputException: Triple Nodes cannot be serialized as Turtle/Original
+  Write as NTriples -> THROWS RdfOutputException: Triple Nodes cannot be serialized as NTriples
+  Write as RdfXml -> THROWS InvalidOperationException: Failed to compare two elements in the array. <- RdfOutputException: Cannot output an RDF Graph containing non-standard Node types as RDF/XML
+  Write as Trig -> :g { ⏎     :a :name "A2"; ⏎        a :Method. ⏎     :x :name "X"; ⏎        :says << :a :calls :b >>. ⏎     << :a :calls :b >> :evidence "line 42". ⏎ }
+  Write as JsonLd -> THROWS ArgumentException: Node must be a blank node or URI node (Parameter 'node')
+  query  << ?s :calls ?o >> :evidence ?e -> THROWS RdfParseException: [Line 1 Column 20] Unexpected RDF-Star Start Quote token. The current syntax mode does not support SPARQL-Star syntax extensions.
+  query  FILTER(isTRIPLE(?s)) -> THROWS RdfParseException: [VDS.RDF.Parsing.Tokens.IsTripleKeywordToken at Line 1 Column 56 to Line 1 Column 64] The function ISTRIPLE is only supported in SPARQL-STAR 1.1

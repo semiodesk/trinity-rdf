@@ -1,0 +1,178 @@
+dotNetRDF 3.5.2.0 / 3.5.2+67142d12e67fb68b37d009c3579ddebaeb4ff2c1
+
+===== Turtle parser, by syntax =====
+  TurtleSyntax values: Original, W3C, Rdf11Star
+ CG quoted triple as subject   << :a :b :c >> :p :o
+  default ctor -> 1 triple(s): TRIPLE<<<:a> <:b> <:c>>> <:p> <:o>
+  Original -> THROWS RdfParseException: [Line 3 Column 15] Unexpected Character (Code 32)   was encountered
+  W3C -> THROWS RdfParseException: [Line 3 Column 3] Illegal white space in URI
+  Rdf11Star -> 1 triple(s): TRIPLE<<<:a> <:b> <:c>>> <:p> <:o>
+ CG quoted triple as object    :x :says << :a :b :c >>
+  default ctor -> 1 triple(s): <:x> <:says> TRIPLE<<<:a> <:b> <:c>>>
+  Original -> THROWS RdfParseException: [Line 3 Column 24] Unexpected Character (Code 32)   was encountered
+  W3C -> THROWS RdfParseException: [Line 3 Column 12] Illegal white space in URI
+  Rdf11Star -> 1 triple(s): <:x> <:says> TRIPLE<<<:a> <:b> <:c>>>
+ annotation                    :a :b :c {| :e "x" |}
+  default ctor -> 2 triple(s): <:a> <:b> <:c> | TRIPLE<<<:a> <:b> <:c>>> <:e> "x"^^#string
+  Original -> THROWS RdfParseException: [Line 3 Column 11] Unexpected Character (Code 123): { This appears to be an attempt to use a Graph Literal which is not valid in Turtle
+  W3C -> THROWS RdfParseException: [Line 3 Column 11] Unexpected Character (Code 123): { This appears to be an attempt to use a Graph Literal which is not valid in Turtle
+  Rdf11Star -> 2 triple(s): <:a> <:b> <:c> | TRIPLE<<<:a> <:b> <:c>>> <:e> "x"^^#string
+ 1.2 triple term object        :x :says <<( :a :b :c )>>
+  default ctor -> THROWS RdfParseException: [LeftBracketToken at Line 3 Column 12 to Line 3 Column 13] Unexpected Token 'VDS.RDF.Parsing.Tokens.LeftBracketToken' encountered, this Token is not valid as the subject of a quoted triple
+  Original -> THROWS RdfParseException: [Line 3 Column 26] Unexpected Character (Code 32)   was encountered
+  W3C -> THROWS RdfParseException: [Line 3 Column 13] Illegal white space in URI
+  Rdf11Star -> THROWS RdfParseException: [LeftBracketToken at Line 3 Column 12 to Line 3 Column 13] Unexpected Token 'VDS.RDF.Parsing.Tokens.LeftBracketToken' encountered, this Token is not valid as the subject of a quoted triple
+ 1.2 explicit reifies          :r rdf:reifies <<( :a :b :c )>>
+  default ctor -> THROWS RdfParseException: [LeftBracketToken at Line 3 Column 18 to Line 3 Column 19] Unexpected Token 'VDS.RDF.Parsing.Tokens.LeftBracketToken' encountered, this Token is not valid as the subject of a quoted triple
+  Original -> THROWS RdfParseException: [Line 3 Column 32] Unexpected Character (Code 32)   was encountered
+  W3C -> THROWS RdfParseException: [Line 3 Column 19] Illegal white space in URI
+  Rdf11Star -> THROWS RdfParseException: [LeftBracketToken at Line 3 Column 18 to Line 3 Column 19] Unexpected Token 'VDS.RDF.Parsing.Tokens.LeftBracketToken' encountered, this Token is not valid as the subject of a quoted triple
+ 1.2 named reifier             << :a :b :c ~ :r >> :p :o
+  default ctor -> THROWS RdfParseException: [Line 3 Column 13] Unexpected Character (Code 126) ~ was encountered
+  Original -> THROWS RdfParseException: [Line 3 Column 20] Unexpected Character (Code 32)   was encountered
+  W3C -> THROWS RdfParseException: [Line 3 Column 3] Illegal white space in URI
+  Rdf11Star -> THROWS RdfParseException: [Line 3 Column 13] Unexpected Character (Code 126) ~ was encountered
+ 1.2 named reifier annotation  :a :b :c ~ :r {| :e "x" |}
+  default ctor -> THROWS RdfParseException: [Line 3 Column 10] Unexpected Character (Code 126) ~ was encountered
+  Original -> THROWS RdfParseException: [Line 3 Column 10] Unexpected Character (Code 126) ~ was encountered
+  W3C -> THROWS RdfParseException: [Line 3 Column 10] Unexpected Character (Code 126) ~ was encountered
+  Rdf11Star -> THROWS RdfParseException: [Line 3 Column 10] Unexpected Character (Code 126) ~ was encountered
+ 1.2 VERSION directive         VERSION "1.2"
+  default ctor -> THROWS RdfParseException: [Line 3 Column 8] The value of the Plain Literal 'VERSION' is not valid in Turtle.  Turtle supports Boolean, Integer, Decimal and Double Plain Literals
+  Original -> THROWS RdfParseException: [Line 3 Column 8] The value of the Plain Literal 'VERSION' is not valid in Turtle.  Turtle supports Boolean, Integer, Decimal and Double Plain Literals
+  W3C -> THROWS RdfParseException: [Line 3 Column 8] The value of the Plain Literal 'VERSION' is not valid in Turtle.  Turtle supports Boolean, Integer, Decimal and Double Plain Literals
+  Rdf11Star -> THROWS RdfParseException: [Line 3 Column 8] The value of the Plain Literal 'VERSION' is not valid in Turtle.  Turtle supports Boolean, Integer, Decimal and Double Plain Literals
+ 1.2 @version directive        @version "1.2" .
+  default ctor -> THROWS RdfParseException: [Line 3 Column 2] Unexpected Character (Code 118): v Expected the start of a Base/Prefix directive
+  Original -> THROWS RdfParseException: [Line 3 Column 2] Unexpected Character (Code 118): v Expected the start of a Base/Prefix directive
+  W3C -> THROWS RdfParseException: [Line 3 Column 2] Unexpected Character (Code 118): v Expected the start of a Base/Prefix directive
+  Rdf11Star -> THROWS RdfParseException: [Line 3 Column 2] Unexpected Character (Code 118): v Expected the start of a Base/Prefix directive
+ 1.2 base direction            :a :b "x"@en--ltr
+  default ctor -> THROWS RdfParseException: [Line 3 Column 18] Unexpected Content 'en--ltr' encountered, expected a valid Language Specifier
+  Original -> THROWS RdfParseException: [Line 3 Column 18] Unexpected Content 'en--ltr' encountered, expected a valid Language Specifier
+  W3C -> THROWS RdfParseException: [Line 3 Column 18] Unexpected Content 'en--ltr' encountered, expected a valid Language Specifier
+  Rdf11Star -> THROWS RdfParseException: [Line 3 Column 18] Unexpected Content 'en--ltr' encountered, expected a valid Language Specifier
+
+===== N-Triples parser =====
+  NTriplesSyntax values: Original, Rdf11, Rdf11Star
+ CG subject
+  default ctor -> 1 triple(s): TRIPLE<<<:a> <:b> <:c>>> <:p> <:o>
+  Original -> THROWS RdfParseException: Invalid URI encountered, see inner exception for details
+  Rdf11 -> THROWS RdfParseException: Invalid URI encountered, see inner exception for details
+  Rdf11Star -> 1 triple(s): TRIPLE<<<:a> <:b> <:c>>> <:p> <:o>
+ CG object
+  default ctor -> 1 triple(s): <:x> <:says> TRIPLE<<<:a> <:b> <:c>>>
+  Original -> THROWS RdfParseException: Invalid URI encountered, see inner exception for details
+  Rdf11 -> THROWS RdfParseException: Invalid URI encountered, see inner exception for details
+  Rdf11Star -> 1 triple(s): <:x> <:says> TRIPLE<<<:a> <:b> <:c>>>
+ 1.2 object (what Fuseki 6 sends)
+  default ctor -> THROWS RdfParseException: [Line 1 Column 34] Unexpected Character (Code 40) ( was encountered
+  Original -> THROWS RdfParseException: [Line 1 Column 78] Unexpected Character (Code 41) ) was encountered
+  Rdf11 -> THROWS RdfParseException: [Line 1 Column 35] Spaces are not valid in URIs
+  Rdf11Star -> THROWS RdfParseException: [Line 1 Column 34] Unexpected Character (Code 40) ( was encountered
+ 1.2 direction
+  default ctor -> THROWS RdfParseException: [Line 1 Column 40] Unexpected Content 'en--ltr' encountered, expected a valid Language Specifier
+  Original -> THROWS RdfParseException: [Line 1 Column 40] Unexpected Content 'en--ltr' encountered, expected a valid Language Specifier
+  Rdf11 -> THROWS RdfParseException: [Line 1 Column 40] Unexpected Content 'en--ltr' encountered, expected a valid Language Specifier
+  Rdf11Star -> THROWS RdfParseException: [Line 1 Column 40] Unexpected Content 'en--ltr' encountered, expected a valid Language Specifier
+
+===== TriG / N-Quads parser (default ctor) =====
+  TriG CG subject -> 1 triple(s): TRIPLE<<<:a> <:b> <:c>>> <:p> <:o>
+  TriG 1.2 object -> THROWS RdfParseException: [LeftBracketToken at Line 1 Column 42 to Line 1 Column 43] Unexpected Token 'VDS.RDF.Parsing.Tokens.LeftBracketToken' encountered, this Token is not valid as the subject of a quoted triple
+  TriG annotation -> 2 triple(s): <:a> <:b> <:c> | TRIPLE<<<:a> <:b> <:c>>> <:e> "x"^^#string
+  TriGSyntax values: Original, MemberSubmission, Rdf11, Rdf11Star
+  TriG 1.2 object, Original -> THROWS RdfParseException: Unable to resolve the URI '<( :a :b :c )' due to the following error: Cannot resolve a Relative URI Reference since there is no in-scope Base URI!
+  TriG 1.2 object, MemberSubmission -> THROWS RdfParseException: Unable to resolve the URI '<( :a :b :c )' due to the following error: Cannot resolve a Relative URI Reference since there is no in-scope Base URI!
+  TriG 1.2 object, Rdf11 -> THROWS RdfParseException: [Line 1 Column 43] Illegal white space in URI
+  TriG 1.2 object, Rdf11Star -> THROWS RdfParseException: [LeftBracketToken at Line 1 Column 42 to Line 1 Column 43] Unexpected Token 'VDS.RDF.Parsing.Tokens.LeftBracketToken' encountered, this Token is not valid as the subject of a quoted triple
+  N-Quads 1.2 object -> THROWS RdfParseException: [Line 1 Column 35] Spaces are not valid in URIs
+  N-Quads CG object -> THROWS RdfParseException: Invalid URI encountered, see inner exception for details
+
+===== RDF/XML parser: rdf:parseType="Triple" (what Fuseki 6 sends) =====
+  RdfXmlParser -> 2 triple(s): <:x> <:name> "X"^^#string | <:x> <:says> "<rdf:Description rdf:about="http://ex/a" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><e:likes rdf:resource="http://ex/d" xmlns:e="http://ex/" /></rdf:Description>"^^#XMLLiteral
+
+===== SPARQL results parsers on Fuseki 6.3.0's actual payloads =====
+  SparqlJsonParser (triple) -> 1 row(s): s=<:x> [Uri], p=<:says> [Uri], o=TRIPLE<<<:a> <:likes> <:d>>> [Triple]
+  SparqlXmlParser  (triple) -> 1 row(s): s=<:x> [Uri], p=<:says> [Uri], o=TRIPLE<<<:a> <:likes> <:d>>> [Triple]
+  SparqlTsvParser  (triple) -> THROWS RdfParseException: [Line 2 Column 49] Unexpected Character (Code 32)   was encountered
+  SparqlCsvParser  (triple) -> 1 row(s): s=<:x> [Uri], p=<:says> [Uri], o="<<( <http://ex/a> <http://ex/likes> <http://ex/d> )>>"^^#string [Literal]
+  SparqlJsonParser (its:dir) -> THROWS RdfParseException: [Line 1 Column 123] String Error parsing binding for o: $VDS.RDF.Parsing.RdfParseException: [Line 1 Column 123] String Unexpected Property 'its:dir' specified for an Object Node, only 'value', 'type', 'lang' and 'datatype' are valid properties    at VDS.RDF.Parsing.SparqlJsonParser.ParseNode(SparqlJsonParserContext context)    at VDS.RDF.Parsing.SparqlJsonParser.ParseBoundVariable(SparqlJsonParserContext context, String var, ISparqlResult r, Boolean headSeen)
+  SparqlXmlParser  (its:dir) -> 1 row(s): o="abc"@en [Literal]
+
+===== Term model + writers: a graph holding  :x :says <<( :a :likes :d )>>  and a reifier =====
+  assert triple with triple-node OBJECT -> ok
+  assert rdf:reifies -> ok
+  graph: 2 triple(s): <:r> <rdf:reifies> TRIPLE<<<:a> <:likes> <:d>>> | <:x> <:says> TRIPLE<<<:a> <:likes> <:d>>>; QuotedTriples=1; ContainsTriple(inner)=False; ContainsQuotedTriple(inner)=True
+  CompressingTurtleWriter() -> THROWS RdfOutputException: Triple Nodes cannot be serialized as Turtle/Original
+  CompressingTurtleWriter(Rdf11Star) -> @prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>. ⏎ @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#>. ⏎ @prefix xsd: <http://www.w3.org/2001/XMLSchema#>. ⏎ @prefix : <http://ex/>. ⏎  ⏎ <http://ex/x> <http://ex/says> << <http://ex/a> <http://ex/likes> <http://ex/d> >>. ⏎ <http://ex/r> <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies> << <http://ex/a> <http://ex/likes> <http://ex/d> >>. ⏎ 
+  CompressingTurtleWriter(W3C) -> THROWS RdfOutputException: Triple Nodes cannot be serialized as Turtle/W3C
+  NTriplesWriter() -> THROWS RdfOutputException: Triple Nodes cannot be serialized as NTriples
+  NTriplesWriter(Rdf11Star) -> <http://ex/x> <http://ex/says> << <http://ex/a> <http://ex/likes> <http://ex/d> >> . ⏎ <http://ex/r> <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies> << <http://ex/a> <http://ex/likes> <http://ex/d> >> . ⏎ 
+  RdfXmlWriter() -> THROWS RdfOutputException: Unknown Node Types cannot be serialized as RDF/XML
+  PrettyRdfXmlWriter() -> <?xml version="1.0" encoding="utf-16"?> ⏎ <!DOCTYPE rdf:RDF [ ⏎ 	<!ENTITY rdf 'http://www.w3.org/1999/02/22-rdf-syntax-ns#'> ⏎ 	<!ENTITY rdfs 'http://www.w3.org/2000/01/rdf-schema#'> ⏎ 	<!ENTITY xsd 'http://www.w3.org/2001/XMLSchema#'> ⏎ ]> ⏎ <rdf:RDF xmlns:rdfs="http://www.w3.org/2000/01/rdf-schema#" xmlns:xsd="http://www.w3.org/2001/XMLSchema#" xmlns="http://ex/" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"> ⏎   <rdf:Description rdf:about="http://ex/r"> ⏎     <rdf:reifies /> ⏎   </rdf:Description> ⏎   <rdf:Description rdf:about="http://ex/x"> ⏎     <says /> ⏎   </rdf:Description> ⏎ </rdf:RDF>
+  JsonLdWriter -> [   {     "@id": "http://ex/g",     "@graph": [       {         "@id": "http://ex/x",         "http://ex/says": [           null         ]       },       {         "@id": "http://ex/r",         "http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies": [           null         ]       }     ]   } ]
+  TriGWriter() -> @prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>. ⏎ @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#>. ⏎ @prefix xsd: <http://www.w3.org/2001/XMLSchema#>. ⏎ @prefix : <http://ex/>. ⏎  ⏎ :g { ⏎     # Written using High Speed Mode ⏎     :x :says << :a :likes :d >>. ⏎     :r rdf:reifies << :a :likes :d >>. ⏎ } ⏎  ⏎ 
+  NQuadsWriter() -> THROWS RdfOutputException: Triple Nodes cannot be serialized as NQuads
+  SparqlFormatter.Format(tripleNode) -> << <http://ex/a> <http://ex/likes> <http://ex/d> >>
+  TurtleFormatter.Format(tripleNode) -> THROWS RdfOutputException: Triple Nodes cannot be serialized as Turtle
+  TurtleStarFormatter? NTriplesFormatter(Rdf11Star) -> << <http://ex/a> <http://ex/likes> <http://ex/d> >>
+  tripleNode.ToString() -> <<http://ex/a , http://ex/likes , http://ex/d>>
+
+===== SPARQL query parser =====
+  SparqlQuerySyntax values: Sparql_1_0, Sparql_1_1, Extended, Sparql_Star_1_1; default of SparqlQueryParser(): Sparql_1_1
+ CG quoted pattern as subject   << ?s :b ?o >> :p ?c
+  Sparql_1_0 -> THROWS RdfParseException: [Line 1 Column 93] Unexpected RDF-Star Start Quote token. The current syntax mode does not support SPARQL-Star syntax extensions.
+  Sparql_1_1 -> THROWS RdfParseException: [Line 1 Column 93] Unexpected RDF-Star Start Quote token. The current syntax mode does not support SPARQL-Star syntax extensions.
+  Extended -> THROWS RdfParseException: [Line 1 Column 93] Unexpected RDF-Star Start Quote token. The current syntax mode does not support SPARQL-Star syntax extensions.
+  Sparql_Star_1_1 -> parses; ToString = PREFIX : <http://ex/> PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>  SELECT * WHERE  { << ?s :b ?o >> :p ?c . } 
+ annotation pattern             ?s :b ?o {| :e ?e |}
+  Sparql_1_0 -> parses; ToString = PREFIX : <http://ex/> PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>  SELECT * WHERE  {    ?s :b ?o .    << ?s :b ?o >> :e ?e .  } 
+  Sparql_1_1 -> parses; ToString = PREFIX : <http://ex/> PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>  SELECT * WHERE  {    ?s :b ?o .    << ?s :b ?o >> :e ?e .  } 
+  Extended -> parses; ToString = PREFIX : <http://ex/> PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>  SELECT * WHERE  {    ?s :b ?o .    << ?s :b ?o >> :e ?e .  } 
+  Sparql_Star_1_1 -> parses; ToString = PREFIX : <http://ex/> PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>  SELECT * WHERE  {    ?s :b ?o .    << ?s :b ?o >> :e ?e .  } 
+ 1.2 triple term as object      ?r rdf:reifies <<( :a :b :c )>>
+  Sparql_1_0 -> THROWS RdfParseException: [Line 1 Column 108] Unexpected RDF-Star Start Quote token. The current syntax mode does not support SPARQL-Star syntax extensions.
+  Sparql_1_1 -> THROWS RdfParseException: [Line 1 Column 108] Unexpected RDF-Star Start Quote token. The current syntax mode does not support SPARQL-Star syntax extensions.
+  Extended -> THROWS RdfParseException: [Line 1 Column 108] Unexpected RDF-Star Start Quote token. The current syntax mode does not support SPARQL-Star syntax extensions.
+  Sparql_Star_1_1 -> THROWS RdfParseException: [EndQuoteToken at Line 1 Column 121 to Line 1 Column 123] Encountered an ENDQUOTE token inside a Triple Pattern, but there are not enough tokens to form a valid Quoted Triple Pattern.
+ 1.2 named reifier pattern      << ?s :b ?o ~ ?r >> :p ?c
+  Sparql_1_0 -> THROWS RdfParseException: [Line 1 Column 93] Unexpected RDF-Star Start Quote token. The current syntax mode does not support SPARQL-Star syntax extensions.
+  Sparql_1_1 -> THROWS RdfParseException: [Line 1 Column 93] Unexpected RDF-Star Start Quote token. The current syntax mode does not support SPARQL-Star syntax extensions.
+  Extended -> THROWS RdfParseException: [Line 1 Column 93] Unexpected RDF-Star Start Quote token. The current syntax mode does not support SPARQL-Star syntax extensions.
+  Sparql_Star_1_1 -> THROWS RdfParseException: [Line 1 Column 104] Unexpected Character (Code 126) ~ was encountered!
+ functions TRIPLE/SUBJECT/isTRIPLE
+  Sparql_1_0 -> THROWS RdfParseException: Project Expressions are not supported in SPARQL 1.0
+  Sparql_1_1 -> THROWS RdfParseException: [VDS.RDF.Parsing.Tokens.SubjectKeywordToken at Line 1 Column 89 to Line 1 Column 96] The function SUBJECT is only supported in SPARQL-STAR 1.1
+  Extended -> THROWS RdfParseException: [VDS.RDF.Parsing.Tokens.SubjectKeywordToken at Line 1 Column 89 to Line 1 Column 96] The function SUBJECT is only supported in SPARQL-STAR 1.1
+  Sparql_Star_1_1 -> parses; ToString = PREFIX : <http://ex/> PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>  SELECT (SUBJECT(?t) AS ?x) (ISTRIPLE(?t) AS ?y) WHERE { BIND(VDS.RDF.Query.Expressions.Functions.Sparql.Constructor.TripleFunction AS ?t) . } 
+ 1.2 functions LANGDIR/hasLANG
+  Sparql_1_0 -> THROWS RdfParseException: [Line 1 Column 96] The value 'LANGDIR' is not valid as a QName
+  Sparql_1_1 -> THROWS RdfParseException: [Line 1 Column 96] The value 'LANGDIR' is not valid as a QName
+  Extended -> THROWS RdfParseException: [Line 1 Column 96] The value 'LANGDIR' is not valid as a QName
+  Sparql_Star_1_1 -> THROWS RdfParseException: [Line 1 Column 96] The value 'LANGDIR' is not valid as a QName
+ 1.2 VERSION directive
+  Sparql_1_0 -> THROWS RdfParseException: [Line 1 Column 88] Unexpected String 'VERSION' encountered while trying to parse the Query Prologue, expected a Base Declaration, Prefix Declaration or a Query/Update Keyword
+  Sparql_1_1 -> THROWS RdfParseException: [Line 1 Column 88] Unexpected String 'VERSION' encountered while trying to parse the Query Prologue, expected a Base Declaration, Prefix Declaration or a Query/Update Keyword
+  Extended -> THROWS RdfParseException: [Line 1 Column 88] Unexpected String 'VERSION' encountered while trying to parse the Query Prologue, expected a Base Declaration, Prefix Declaration or a Query/Update Keyword
+  Sparql_Star_1_1 -> THROWS RdfParseException: [Line 1 Column 88] Unexpected String 'VERSION' encountered while trying to parse the Query Prologue, expected a Base Declaration, Prefix Declaration or a Query/Update Keyword
+
+===== SPARQL update parser (default) =====
+  INSERT DATA CG subject -> THROWS RdfParseException: [Line 1 Column 96] Unexpected RDF-Star Start Quote token. The current syntax mode does not support SPARQL-Star syntax extensions.
+  INSERT DATA annotation -> parses; ToString = PREFIX : <http://ex/> PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> INSERT DATA {    <http://ex/a> <http://ex/b> <http://ex/c> .    << <http://ex/a> <http://ex/b> <http://ex/c> >> <http://ex/e> "x" .  } 
+  INSERT DATA 1.2 triple term -> THROWS RdfParseException: [Line 1 Column 111] Unexpected RDF-Star Start Quote token. The current syntax mode does not support SPARQL-Star syntax extensions.
+  DELETE WHERE 1.2 triple term -> THROWS RdfParseException: [Line 1 Column 112] Unexpected RDF-Star Start Quote token. The current syntax mode does not support SPARQL-Star syntax extensions.
+
+===== SPARQL tokeniser (what Trinity's preprocessor is built on) =====
+  Sparql_1_1: SELECT * { ?r <http://p> <<( <http://a> <http://b> 'c' )>> } -> THROWS RdfParseException: [Line 1 Column 27] Unexpected RDF-Star Start Quote token. The current syntax mode does not support SPARQL-Star syntax extensions.
+  Extended: SELECT * { ?r <http://p> <<( <http://a> <http://b> 'c' )>> } -> THROWS RdfParseException: [Line 1 Column 27] Unexpected RDF-Star Start Quote token. The current syntax mode does not support SPARQL-Star syntax extensions.
+  Sparql_1_1: SELECT * { << ?s <http://b> ?o >> <http://p> ?c } -> THROWS RdfParseException: [Line 1 Column 13] Unexpected RDF-Star Start Quote token. The current syntax mode does not support SPARQL-Star syntax extensions.
+  Extended: SELECT * { << ?s <http://b> ?o >> <http://p> ?c } -> THROWS RdfParseException: [Line 1 Column 13] Unexpected RDF-Star Start Quote token. The current syntax mode does not support SPARQL-Star syntax extensions.
+  Sparql_1_1: SELECT * { ?s <http://b> ?o {| <http://e> ?e |} } -> [BOF ] [SELECT SELECT] [ALL *] [LEFTCURLYBRACKET {] [VARIABLE ?s] [URI http://b] [VARIABLE ?o] [STARTANNOTATION ] [URI http://e] [VARIABLE ?e] [ENDANNOTATION ] [RIGHTCURLYBRACKET }] 
+  Extended: SELECT * { ?s <http://b> ?o {| <http://e> ?e |} } -> [BOF ] [SELECT SELECT] [ALL *] [LEFTCURLYBRACKET {] [VARIABLE ?s] [URI http://b] [VARIABLE ?o] [STARTANNOTATION ] [URI http://e] [VARIABLE ?e] [ENDANNOTATION ] [RIGHTCURLYBRACKET }] 
+  Sparql_1_1: SELECT * { ?s <http://b> ?o ~ <http://r> } -> THROWS RdfParseException: [Line 1 Column 29] Unexpected Character (Code 126) ~ was encountered!
+  Extended: SELECT * { ?s <http://b> ?o ~ <http://r> } -> THROWS RdfParseException: [Line 1 Column 29] Unexpected Character (Code 126) ~ was encountered!
+  Sparql_1_1: INSERT DATA { <http://a> <http://b> 'x'@en--ltr } -> THROWS RdfParseException: [Line 1 Column 48] Unexpected Content 'en--ltr' encountered, expected a valid Language Specifier
+  Extended: INSERT DATA { <http://a> <http://b> 'x'@en--ltr } -> THROWS RdfParseException: [Line 1 Column 48] Unexpected Content 'en--ltr' encountered, expected a valid Language Specifier
+
+===== Leviathan (in-memory engine) over CG-style data parsed by dotNetRDF itself =====
+  load + query -> data: 3 triple(s): <:a> <:calls> <:b> | <:a> <:name> "A"^^#string | TRIPLE<<<:a> <:calls> <:b>>> <:evidence> "line 42"^^#string ## spo: 3 row(s): s=<:a> [Uri], p=<:calls> [Uri], o=<:b> [Uri] ; s=TRIPLE<<<:a> <:calls> <:b>>> [Triple], p=<:evidence> [Uri], o="line 42"^^#string [Literal] ; s=<:a> [Uri], p=<:name> [Uri], o="A"^^#string [Literal] ## quoted-subject pattern: 1 row(s): s=<:a> [Uri], o=<:b> [Uri], e="line 42"^^#string [Literal] ## annotation pattern: 1 row(s): s=<:a> [Uri], o=<:b> [Uri], e="line 42"^^#string [Literal] ## isTRIPLE/SUBJECT: 1 row(s): s=TRIPLE<<<:a> <:calls> <:b>>> [Triple], it="true"^^#boolean [Literal], ss=<:a> [Uri]

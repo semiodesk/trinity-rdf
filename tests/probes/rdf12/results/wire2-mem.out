@@ -1,0 +1,242 @@
+
+===== SPARQL 1.2 functions =====
+?r	?ev	?ts	?tp	?to	?it	?iri	?lit	?bl	?str	?dt
+_:B61b58a48X2D2ca4X2D4473X2D968dX2D010bc540eda8	"line 42"	<http://ex/a>	<http://ex/calls>	<http://ex/b>	true	false	false	false	"<< <http://ex/a> <http://ex/calls> <http://ex/b> >>"	
+<http://ex/r1>		<http://ex/a>	<http://ex/knows>	<http://ex/c>	true	false	false	false	"<< <http://ex/a> <http://ex/knows> <http://ex/c> >>"	
+[200 text/tab-separated-values; charset=utf-8]
+
+===== BIND(TRIPLE()) joins a stored triple term =====
+?t	?r
+<<( <http://ex/a> <http://ex/calls> <http://ex/b> )>>	_:B61b58a48X2D2ca4X2D4473X2D968dX2D010bc540eda8
+[200 text/tab-separated-values; charset=utf-8]
+
+===== triple term literal in a pattern: ?r rdf:reifies <<( :a :calls :b )>> =====
+?r
+_:B61b58a48X2D2ca4X2D4473X2D968dX2D010bc540eda8
+[200 text/tab-separated-values; charset=utf-8]
+
+===== VALUES with a triple term =====
+?t	?r
+<<( <http://ex/a> <http://ex/calls> <http://ex/b> )>>	_:B61b58a48X2D2ca4X2D4473X2D968dX2D010bc540eda8
+[200 text/tab-separated-values; charset=utf-8]
+
+===== triple term in SUBJECT position of a pattern (must be refused in RDF 1.2) =====
+?p	?o
+[200 text/tab-separated-values; charset=utf-8]
+
+===== does Trinity's lazy-load shape see reifiers? SELECT ?s ?p ?o VALUES ?s { :a } =====
+?s	?p	?o
+<http://ex/a>	<http://ex/calls>	<http://ex/b>
+<http://ex/a>	<http://ex/name>	"A"
+[200 text/tab-separated-values; charset=utf-8]
+
+===== Trinity delete shape (subject AND object, ADR-0030): what references :a as object? -- triple terms are not matched =====
+?s	?p	?o
+[200 text/tab-separated-values; charset=utf-8]
+
+===== GSP PUT: Turtle 1.2 annotation + reifier syntax, plain text/turtle =====
+{ 
+  "count" : 6 ,
+  "tripleCount" : 6 ,
+  "quadCount" : 0
+}
+[201]
+_:B4d8a182a4a71ef7b63b6d317f73a910c <http://ex/evidence> "E" .
+_:B4d8a182a4a71ef7b63b6d317f73a910c <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies> <<( <http://ex/a> <http://ex/calls> <http://ex/b> )>> .
+<http://ex/a> <http://ex/calls> <http://ex/b> .
+<http://ex/a> <http://ex/calls> <http://ex/c> .
+<http://ex/r2> <http://ex/evidence> "F" .
+<http://ex/r2> <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies> <<( <http://ex/a> <http://ex/calls> <http://ex/c> )>> .
+
+===== GSP PUT: same with VERSION "1.2" directive and Content-Type text/turtle; version=1.2 =====
+{ 
+  "count" : 3 ,
+  "tripleCount" : 3 ,
+  "quadCount" : 0
+}
+[201]
+_:B7ce21bd60fa9bcaf48bc0c9a9f256726 <http://ex/evidence> "E" .
+_:B7ce21bd60fa9bcaf48bc0c9a9f256726 <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies> <<( <http://ex/a> <http://ex/calls> <http://ex/b> )>> .
+<http://ex/a> <http://ex/calls> <http://ex/b> .
+
+===== GSP PUT: VERSION "1.1" with 1.2 syntax (does it refuse?) =====
+{ 
+  "count" : 3 ,
+  "tripleCount" : 3 ,
+  "quadCount" : 0
+}
+[201]
+_:B13c242720036a14a9106c393ae1ca298 <http://ex/evidence> "E" .
+_:B13c242720036a14a9106c393ae1ca298 <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies> <<( <http://ex/a> <http://ex/calls> <http://ex/b> )>> .
+<http://ex/a> <http://ex/calls> <http://ex/b> .
+
+===== GSP PUT: community-group RDF-star, quoted triple as SUBJECT (<< s p o >> :p :o) -- reinterpreted? =====
+{ 
+  "count" : 2 ,
+  "tripleCount" : 2 ,
+  "quadCount" : 0
+}
+[201]
+_:Bb7975cdab8d025945474dd0bd47564d1 <http://ex/evidence> "CG-style" .
+_:Bb7975cdab8d025945474dd0bd47564d1 <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies> <<( <http://ex/a> <http://ex/calls> <http://ex/b> )>> .
+
+===== GSP PUT: community-group RDF-star, quoted triple as OBJECT (:x :says << s p o >>) -- reinterpreted? =====
+{ 
+  "count" : 2 ,
+  "tripleCount" : 2 ,
+  "quadCount" : 0
+}
+[201]
+_:B8121064a824c684e33cd8a20762e1949 <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies> <<( <http://ex/a> <http://ex/calls> <http://ex/b> )>> .
+<http://ex/x> <http://ex/says> _:B8121064a824c684e33cd8a20762e1949 .
+
+===== GSP PUT: N-Triples with CG quoted triple as subject =====
+[line: 1, col: 1 ] Expected BNode or IRI: Got: [LT2]
+[400]
+No such graph: <http://ex/up5>
+
+===== GSP PUT: N-Triples 1.2 triple term in SUBJECT position =====
+[line: 1, col: 1 ] Expected BNode or IRI: Got: [L_TRIPLE]
+[400]
+
+===== GSP PUT: N-Triples 1.2 triple term in object position =====
+{ 
+  "count" : 1 ,
+  "tripleCount" : 1 ,
+  "quadCount" : 0
+}
+[201]
+<http://ex/x> <http://ex/says> <<( <http://ex/a> <http://ex/calls> <http://ex/b> )>> .
+
+===== GSP PUT: RDF/XML with rdf:parseType=Triple =====
+{ 
+  "count" : 1 ,
+  "tripleCount" : 1 ,
+  "quadCount" : 0
+}
+[201]
+<http://ex/x> <http://ex/says> <<( <http://ex/a> <http://ex/likes> <http://ex/d> )>> .
+
+===== GSP PUT: nested triple term + literal object + blank node inside a triple term =====
+{ 
+  "count" : 2 ,
+  "tripleCount" : 2 ,
+  "quadCount" : 0
+}
+[201]
+<http://ex/x> <http://ex/says> <<( <http://ex/a> <http://ex/says> <<( <http://ex/b> <http://ex/age> "42"^^<http://www.w3.org/2001/XMLSchema#integer> )>> )>> .
+<http://ex/y> <http://ex/says> <<( _:B73732c6c72df01f34081062dfbc0fea5 <http://ex/name> "N"@en )>> .
+
+===== UPDATE: DELETE DATA of a triple-term-valued triple =====
+[204]
+_:B28e5d4efX2D0fd2X2D475cX2D9abfX2D1f8e6c1a85c6 <http://ex/evidence> "e1" .
+_:B28e5d4efX2D0fd2X2D475cX2D9abfX2D1f8e6c1a85c6 <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies> <<( <http://ex/a> <http://ex/calls> <http://ex/b> )>> .
+<http://ex/a> <http://ex/calls> <http://ex/b> .
+<http://ex/rr> <http://ex/evidence> "e2" .
+<http://ex/rr> <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies> <<( <http://ex/a> <http://ex/calls> <http://ex/b> )>> .
+<http://ex/x> <http://ex/says> <<( <http://ex/a> <http://ex/likes> <http://ex/d> )>> .
+[204]
+
+===== UPDATE: delete the base triple only -- do its reifiers stay (dangling annotation)? =====
+[204]
+_:B28e5d4efX2D0fd2X2D475cX2D9abfX2D1f8e6c1a85c6 <http://ex/evidence> "e1" .
+_:B28e5d4efX2D0fd2X2D475cX2D9abfX2D1f8e6c1a85c6 <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies> <<( <http://ex/a> <http://ex/calls> <http://ex/b> )>> .
+<http://ex/rr> <http://ex/evidence> "e2" .
+<http://ex/rr> <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies> <<( <http://ex/a> <http://ex/calls> <http://ex/b> )>> .
+
+===== UPDATE: DELETE DATA with annotation syntax naming the reifier =====
+[204]
+_:B28e5d4efX2D0fd2X2D475cX2D9abfX2D1f8e6c1a85c6 <http://ex/evidence> "e1" .
+_:B28e5d4efX2D0fd2X2D475cX2D9abfX2D1f8e6c1a85c6 <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies> <<( <http://ex/a> <http://ex/calls> <http://ex/b> )>> .
+
+===== UPDATE: DELETE/INSERT WHERE moving an annotation (template with triple term + variable) =====
+[204]
+-- u:
+No such graph: <http://ex/u>
+-- u2:
+_:B28e5d4efX2D0fd2X2D475cX2D9abfX2D1f8e6c1a85c6 <http://ex/evidence> "e1" .
+_:B28e5d4efX2D0fd2X2D475cX2D9abfX2D1f8e6c1a85c6 <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies> <<( <http://ex/a> <http://ex/calls> <http://ex/b> )>> .
+
+===== UPDATE: COPY / ADD / MOVE carry triple terms? =====
+[204]
+2
+
+===== UPDATE: Trinity's DeleteResource shape -- DELETE WHERE subject, DELETE WHERE object =====
+[204]
+[204]
+_:B6ce087a8X2D0459X2D4f90X2Dbc87X2D0ec12cdc5382 <http://ex/evidence> "e" .
+_:B6ce087a8X2D0459X2D4f90X2Dbc87X2D0ec12cdc5382 <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies> <<( <http://ex/a> <http://ex/calls> <http://ex/b> )>> .
+<http://ex/z> <http://ex/says> <<( <http://ex/a> <http://ex/calls> <http://ex/b> )>> .
+
+===== base direction literal: write + JSON/XML/TSV result =====
+[204]
+{ "head": {
+    "vars": [ "o" , "l" , "d" , "dt" , "h" ]
+  } ,
+  "results": {
+    "bindings": [
+      { 
+        "o": { "type": "literal" , "xml:lang": "en" , "value": "x" } ,
+        "l": { "type": "literal" , "value": "en" } ,
+        "d": { "type": "literal" , "value": "" } ,
+        "dt": { "type": "uri" , "value": "http://www.w3.org/1999/02/22-rdf-syntax-ns#langString" } ,
+        "h": { "type": "literal" , "datatype": "http://www.w3.org/2001/XMLSchema#boolean" , "value": "false" }
+      } ,
+      { 
+        "o": { "type": "literal" , "xml:lang": "en" , "its:dir": "ltr" , "value": "abc" } ,
+        "l": { "type": "literal" , "value": "en" } ,
+        "d": { "type": "literal" , "value": "ltr" } ,
+        "dt": { "type": "uri" , "value": "http://www.w3.org/1999/02/22-rdf-syntax-ns#dirLangString" } ,
+        "h": { "type": "literal" , "datatype": "http://www.w3.org/2001/XMLSchema#boolean" , "value": "true" }
+      } ,
+      { 
+        "o": { "type": "literal" , "xml:lang": "ar" , "its:dir": "rtl" , "value": "def" } ,
+        "l": { "type": "literal" , "value": "ar" } ,
+        "d": { "type": "literal" , "value": "rtl" } ,
+        "dt": { "type": "uri" , "value": "http://www.w3.org/1999/02/22-rdf-syntax-ns#dirLangString" } ,
+        "h": { "type": "literal" , "datatype": "http://www.w3.org/2001/XMLSchema#boolean" , "value": "true" }
+      }
+    ]
+  }
+}
+[200 application/sparql-results+json; charset=utf-8]
+<?xml version="1.0"?>
+<sparql xmlns="http://www.w3.org/2005/sparql-results#">
+  <head>
+    <variable name="o"/>
+  </head>
+  <results>
+    <result>
+      <binding name="o">
+        <literal xml:lang="en">x</literal>
+      </binding>
+    </result>
+    <result>
+      <binding name="o">
+        <literal xmlns:its="http://www.w3.org/2005/11/its" its:version="2.0"
+                 xml:lang="en" its:dir="ltr">abc</literal>
+      </binding>
+    </result>
+    <result>
+      <binding name="o">
+        <literal xmlns:its="http://www.w3.org/2005/11/its" its:version="2.0"
+                 xml:lang="ar" its:dir="rtl">def</literal>
+      </binding>
+    </result>
+  </results>
+</sparql>
+[200 application/sparql-results+xml]
+?o
+"x"@en
+"abc"@en--ltr
+"def"@ar--rtl
+[200 text/tab-separated-values; charset=utf-8]
+<http://ex/a> <http://ex/label> "abc"@en--ltr .
+<http://ex/a> <http://ex/label> "def"@ar--rtl .
+<http://ex/a> <http://ex/label> "x"@en .
+
+===== does LANG(?o)='en' / langMatches see the directional literal? =====
+?o
+"x"@en
+"abc"@en--ltr
+[200 text/tab-separated-values; charset=utf-8]
