@@ -27,6 +27,8 @@
 
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Text;
 using NUnit.Framework;
 using Semiodesk.Trinity.Tests.Linq;
 using Semiodesk.Trinity.Tests.Query;
@@ -608,6 +610,40 @@ namespace Semiodesk.Trinity.Tests.Store
             Assert.AreEqual(1, loaded.Interests.Count, "The blank-node link must round-trip.");
             Assert.IsTrue(((UriRef)loaded.Interests.First().Uri).IsBlankId,
                 "and it must still be identified as a blank node.");
+        }
+
+        /// <summary>
+        /// A link to a blank node leaves the store as a blank node (ADR-0055).
+        /// </summary>
+        /// <remarks>
+        /// Virtuoso is the backend this is for. It hands a blank node back as <c>nodeID://b10000</c>, which
+        /// is spelled like an IRI, so deciding by the spelling - as writing a query must - would put a
+        /// global IRI that names nothing into the document.
+        /// </remarks>
+        [Test]
+        public void ABlankNodeValuedLinkIsWrittenAsABlankNode()
+        {
+            var parentUri = BaseUri.GetUriRef("parent");
+
+            var child = (Resource)Model1.CreateResource(new UriRef("_:0", true));
+            child.AddProperty(new Property(BaseUri.GetUriRef("label")), "Blank child");
+            child.Commit();
+
+            var parent = Model1.CreateResource<Person>(parentUri);
+            parent.FirstName = "Parent";
+            parent.Interests.Add(child);
+            parent.Commit();
+
+            var stream = new MemoryStream();
+            Model1.GetResource<Person>(parentUri).Write(stream, RdfSerializationFormat.NTriples);
+
+            string document = Encoding.UTF8.GetString(stream.ToArray());
+
+            var graph = new VDS.RDF.Graph();
+            StoreBase.TryParse(new StringReader(document), graph, RdfSerializationFormat.NTriples);
+
+            Assert.AreEqual(1, graph.Triples.Count(t => t.Object.NodeType == VDS.RDF.NodeType.Blank), document);
+            StringAssert.DoesNotContain("nodeID:", document);
         }
 
         /// <summary>

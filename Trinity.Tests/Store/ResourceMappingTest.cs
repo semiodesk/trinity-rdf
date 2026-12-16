@@ -32,6 +32,7 @@ using Semiodesk.Trinity.Query.Sparql;
 using Semiodesk.Trinity.Serialization;
 using Semiodesk.Trinity.Tests.Query;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text;
 using System;
@@ -1885,6 +1886,38 @@ namespace Semiodesk.Trinity.Tests.Store
 
             Assert.AreEqual(3, r1.ListValues().Count(x => Equals(x.Item1, to.uniqueLocalizedStringCultureTest)),
                 "The serialization path flattens the container the same way.");
+        }
+
+        /// <summary>
+        /// A resource read back from the store is written with everything the store holds about it, through
+        /// the mapped type and through <see cref="IResource"/> alike (ADR-0055).
+        /// </summary>
+        [Test]
+        public virtual void AResourceReadFromTheStoreIsWrittenInFull()
+        {
+            var expected = Model1.CreateResource<LocalizedDocument>(_r1);
+            expected.Code = "A-1";
+            expected.Title["de"] = "Bericht";
+            expected.Title["en-GB"] = "Report \U0001F600";
+            expected.Title.Invariant = "plain";
+            expected.AddProperty(_p1, "unmapped");
+            expected.AddProperty(_p2, _r2);
+            expected.Commit();
+
+            foreach (IResource actual in new[] { Model1.GetResource<LocalizedDocument>(_r1), Model1.GetResource(_r1) })
+            {
+                var stream = new MemoryStream();
+                actual.Write(stream, RdfSerializationFormat.JsonLd);
+
+                string json = Encoding.UTF8.GetString(stream.ToArray());
+
+                var graph = new VDS.RDF.Graph();
+                StoreBase.TryParse(new StringReader(json), graph, RdfSerializationFormat.JsonLd);
+
+                // The type, the code, three titles and the two unmapped values.
+                Assert.AreEqual(7, graph.Triples.Count, json);
+                Assert.IsTrue(expected.ToGraph().Equals(graph), json);
+            }
         }
 
         [Test]

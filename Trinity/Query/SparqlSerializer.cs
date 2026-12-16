@@ -264,7 +264,7 @@ namespace Semiodesk.Trinity
             }
 
             throw new NotSupportedException(
-                $"The IRI <{value}> cannot be written into a SPARQL query: it contains a character "
+                $"The IRI <{value}> cannot be written verbatim: it contains a character "
                 + "that is not allowed in an IRIREF (one of <>\"{}|^`\\, a space, or a control "
                 + "character). Percent-encode it before using it as a resource identifier.");
         }

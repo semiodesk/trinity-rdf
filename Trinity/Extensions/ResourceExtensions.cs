@@ -1,0 +1,197 @@
+// LICENSE:
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in
+// all copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+// THE SOFTWARE.
+//
+// AUTHORS:
+//
+//  Moritz Eberl <moritz@semiodesk.com>
+//
+// Copyright (c) Semiodesk GmbH 2026
+
+using System;
+using System.Collections.Generic;
+using System.IO;
+using Semiodesk.Trinity.Extensions;
+using VDS.RDF;
+
+namespace Semiodesk.Trinity
+{
+    /// <summary>
+    /// Serializes a single resource in any of the supported RDF formats.
+    /// </summary>
+    public static class ResourceExtensions
+    {
+        /// <summary>
+        /// Writes the resource's own triples to the given stream.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// The document holds what <see cref="IResource.ListValues(bool)"/> reports: mapped and unmapped
+        /// values alike, as they are now, committed or not. A linked resource appears as a link and
+        /// nothing more, the same rule <see cref="ITransactional.Commit"/> follows; write it as well if
+        /// its values are needed. No store is queried.
+        /// </para>
+        /// <para>
+        /// Blank nodes are written as blank nodes, under labels that mean something only inside the
+        /// document.
+        /// </para>
+        /// </remarks>
+        /// <param name="resource">The resource to serialize.</param>
+        /// <param name="stream">The stream to write to.</param>
+        /// <param name="format">The serialization format.</param>
+        /// <param name="namespaces">Defines namespace to prefix mappings for the output.</param>
+        /// <param name="baseUri">Base URI for shortening URIs in formats that support it.</param>
+        /// <param name="leaveOpen">Indicates if the stream should be left open after writing completes.</param>
+        /// <exception cref="ArgumentException">The resource holds a value of a type RDF has no term for.</exception>
+        /// <exception cref="NotSupportedException">The resource holds an IRI that cannot be written verbatim.</exception>
+        public static void Write(this IResource resource, Stream stream, RdfSerializationFormat format, INamespaceMap namespaces = null, Uri baseUri = null, bool leaveOpen = false)
+        {
+            if (stream == null)
+            {
+                throw new ArgumentNullException(nameof(stream));
+            }
+
+            IGraph graph = resource.ToGraph();
+
+            if (namespaces != null)
+            {
+                graph.NamespaceMap.ImportNamespaces(namespaces);
+            }
+
+            if (baseUri != null)
+            {
+                graph.BaseUri = baseUri;
+            }
+
+            StoreBase.WriteGraph(stream, graph, format, leaveOpen);
+        }
+
+        /// <summary>
+        /// The resource's own triples as an unnamed graph.
+        /// </summary>
+        /// <remarks>
+        /// Reads <c>ListValues()</c>, not <c>ListValues(forSerialization: true)</c>: despite its name the
+        /// flag leaves the unmapped values out, and a resource is open (ADR-0017).
+        /// </remarks>
+        internal static IGraph ToGraph(this IResource resource)
+        {
+            if (resource == null)
+            {
+                throw new ArgumentNullException(nameof(resource));
+            }
+
+            var graph = new Graph();
+            var blankNodes = new Dictionary<string, INode>(StringComparer.Ordinal);
+
+            INode subject = CreateNode(graph, blankNodes, resource.Uri);
+
+            foreach (Tuple<Property, object> value in resource.ListValues())
+            {
+                if (value.Item2 == null)
+                {
+                    continue;
+                }
+
+                graph.Assert(
+                    subject,
+                    CreateNode(graph, blankNodes, value.Item1.Uri),
+                    CreateNode(graph, blankNodes, value.Item2));
+            }
+
+            return graph;
+        }
+
+        /// <summary>
+        /// The RDF term for a value.
+        /// </summary>
+        /// <remarks>
+        /// The counterpart of <see cref="SparqlSerializer.SerializeValue"/>, which writes the same term as
+        /// SPARQL text, and it must decide every value the same way, or a document says something other
+        /// than what <c>Commit()</c> stores. <c>ResourceSerializationTest</c> compares the two for every
+        /// type <see cref="XsdTypeMapper"/> knows.
+        /// </remarks>
+        private static INode CreateNode(IGraph graph, Dictionary<string, INode> blankNodes, object value)
+        {
+            switch (value)
+            {
+                case string text:
+                    return graph.CreateLiteralNode(text);
+
+                case LangString text:
+                    return graph.CreateLiteralNode(text.Value, text.Language);
+
+                case Uri uri:
+                    return CreateNode(graph, blankNodes, uri);
+
+                case IResource resource:
+                    return CreateNode(graph, blankNodes, resource.Uri);
+
+                case IModel model:
+                    return CreateNode(graph, blankNodes, model.Uri);
+            }
+
+            Type type = value.GetType();
+
+            if (!XsdTypeMapper.HasXsdTypeUri(type))
+            {
+                throw new ArgumentException($"No serializer available for object of type {type}.", nameof(value));
+            }
+
+            return graph.CreateLiteralNode(XsdTypeMapper.SerializeObject(value), XsdTypeMapper.GetXsdTypeUri(type));
+        }
+
+        /// <summary>
+        /// The node for an identifier: a blank node, or an IRI exactly as it is spelled.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// Asks <see cref="UriExtensions.IsBlankId(Uri)"/>, where <see cref="SparqlSerializer.SerializeUri"/>
+        /// goes by the spelling, because the two texts have different readers. A query is read by the store
+        /// that issued the identifier, so Virtuoso's <c>nodeID://b10000</c> has to reach it in brackets. A
+        /// document is read by anyone, and there the same text would be a global IRI naming nothing.
+        /// </para>
+        /// <para>
+        /// An IRI holding a character an IRI may not contain is refused. dotNetRDF would percent-encode it,
+        /// and the document would then describe a different resource (ADR-0052).
+        /// </para>
+        /// </remarks>
+        private static INode CreateNode(IGraph graph, Dictionary<string, INode> blankNodes, Uri uri)
+        {
+            if (uri == null)
+            {
+                throw new ArgumentNullException(nameof(uri));
+            }
+
+            if (!uri.IsBlankId())
+            {
+                SparqlSerializer.RequireWritableIri(uri);
+
+                return graph.CreateUriNode(uri);
+            }
+
+            if (!blankNodes.TryGetValue(uri.OriginalString, out INode node))
+            {
+                node = graph.CreateBlankNode();
+                blankNodes.Add(uri.OriginalString, node);
+            }
+
+            return node;
+        }
+    }
+}
