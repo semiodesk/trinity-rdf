@@ -1,7 +1,7 @@
 # RDF 1.2 probes
 
 Throwaway probes behind [`doc/rdf-1.2-support.md`](../../../doc/rdf-1.2-support.md) and
-[ADR-0054](../../../doc/adr/0054-rdf-1.2-triple-terms.md). They turn assumptions into measurements and
+[ADR-0055](../../../doc/adr/0055-rdf-1.2-triple-terms.md). They turn assumptions into measurements and
 are **not** part of the solution, any test suite or CI. Deleting this folder affects nothing.
 
 They live under `tests/` because `.jscpd.json` ignores `tests/**`: a `.cs` file anywhere else counts as

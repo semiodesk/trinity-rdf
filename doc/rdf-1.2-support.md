@@ -1,7 +1,7 @@
 # RDF 1.2 support in Trinity — research report
 
 Date: 2026-11-23. Measured against `develop` at `57a6101`, dotNetRDF 3.5.2, Apache Jena Fuseki 6.3.0.
-The proposal that follows from this report is [ADR-0054](adr/0054-rdf-1.2-triple-terms.md) (Proposed).
+The proposal that follows from this report is [ADR-0055](adr/0055-rdf-1.2-triple-terms.md) (Proposed).
 
 ## Summary
 
