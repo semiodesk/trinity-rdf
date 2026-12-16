@@ -543,9 +543,9 @@ namespace Semiodesk.Trinity
         /// A lexical form the datatype's deserializer cannot read - out of range, or malformed - comes back
         /// as the lexical string rather than throwing. It used to throw, and because every value of a query
         /// passes through here, one such literal failed the whole read: every row of <c>GetBindings</c>,
-        /// and every resource of a <c>GetResources</c>. As a string it fails the mapping gate, so it lands
-        /// among the unmapped values and stays reachable through <c>ListValues</c>, as a refused numeric
-        /// conversion does (ADR-0040, ADR-0053).
+        /// and every resource of a <c>GetResources</c>. As a string it is refused by every mapping but a
+        /// <c>string</c> one, so it lands among the unmapped values and stays reachable through
+        /// <c>ListValues</c>, as a refused numeric conversion does (ADR-0040, ADR-0053).
         /// </remarks>
         public static object DeserializeString(string str, Uri typeUri)
         {

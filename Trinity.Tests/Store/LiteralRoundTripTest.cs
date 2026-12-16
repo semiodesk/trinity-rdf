@@ -528,6 +528,29 @@ namespace Semiodesk.Trinity.Tests.Store
         }
 
         /// <summary>
+        /// An <see cref="AnyUri"/> property can be projected in LINQ, alone and into an object.
+        /// </summary>
+        /// <remarks>
+        /// It is the one mapped literal type that is a class, apart from <c>string</c>, and the translator
+        /// took only strings and value types for literals. A resource without the property yields no row, as
+        /// for a string.
+        /// </remarks>
+        [Test]
+        public virtual void AnAnyUriCanBeProjected()
+        {
+            var sheet = Model1.CreateResource<Datasheet>(_r1);
+            sheet.Location = new AnyUri("https://example.org/ds.pdf");
+            sheet.Commit();
+
+            Model1.CreateResource<Datasheet>(_r2).Commit();
+
+            var expected = new[] { new AnyUri("https://example.org/ds.pdf") };
+
+            CollectionAssert.AreEqual(expected, Model1.AsQueryable<Datasheet>().Select(d => d.Location).ToList());
+            CollectionAssert.AreEqual(expected, Model1.AsQueryable<Datasheet>().Select(d => new { d.Location }).ToList().Select(d => d.Location));
+        }
+
+        /// <summary>
         /// An anyURI and an IRI with the same text are two values, and the mapping takes only the literal.
         /// </summary>
         [Test]
