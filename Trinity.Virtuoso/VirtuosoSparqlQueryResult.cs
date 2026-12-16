@@ -79,26 +79,37 @@ namespace Semiodesk.Trinity.Store.Virtuoso
 
         #region Methods
 
+        private static readonly UriRef XsdDate = new UriRef("http://www.w3.org/2001/XMLSchema#date");
+
+        private static readonly UriRef XsdDateTime = new UriRef("http://www.w3.org/2001/XMLSchema#dateTime");
+
+        private static readonly UriRef XsdTime = new UriRef("http://www.w3.org/2001/XMLSchema#time");
+
         /// <summary>
         /// Takes a data value from the _queryResults datatable and returns a marshalled data object.
         /// </summary>
         /// <param name="cellValue">A cell value from a Virtuoso results datatable.</param>
         /// <returns>A reference to the marshalled data object.</returns>
-        private object ParseCellValue(object cellValue)
+        /// <remarks>
+        /// Static and internal so the branches can be tested with constructed provider values: no query
+        /// reaches some of them on a 7.2 server, and a branch nothing reaches is one nobody notices
+        /// breaking. Never returns a provider type, which a caller written against another store cannot
+        /// know (ADR-0053).
+        /// </remarks>
+        internal static object ParseCellValue(object cellValue)
         {
             if (cellValue is SqlExtendedString extendedString)
             {
-                bool isBlankId = extendedString.IsBlankId();
-
-                if (extendedString.IsResource() || isBlankId)
-                {
-                    // NOTE: We create an UriRef for correct equality comparision with fragment identifiers.
-                    return new UriRef(extendedString.ToString(), isBlankId);
-                }
-                else if (extendedString.IsString())
+                if (extendedString.IsString())
                 {
                     return extendedString.ToString();
                 }
+
+                // Every other extended string is an identifier: a blank node, or an IRI, stored or
+                // computed. A computed one such as DATATYPE(?o) carries a StrType of 65, matching neither
+                // IRI nor BNODE (measured on 7.2), so testing StrType == IRI let it through as an OpenLink
+                // SqlExtendedString. NOTE: a UriRef, for equality that respects the fragment.
+                return new UriRef(extendedString.ToString(), extendedString.IsBlankId());
             }
             else if (cellValue is SqlRdfBox box)
             {
@@ -136,9 +147,21 @@ namespace Semiodesk.Trinity.Store.Virtuoso
             }
             else if (cellValue is VirtuosoDateTime dt)
             {
-                // Virtuoso delivers the time not as UTC but as "unspecified"
-                // we convert it to local time
-                return  dt.Value.ToUniversalTime();
+                // Virtuoso hands an xsd:date back as a VirtuosoDateTime with Kind=Unspecified, and every
+                // xsd:dateTime it was seen to return as a plain UTC DateTime (measured on 7.2). Converting
+                // it with ToUniversalTime() read the date as local midnight, so it came back shifted by the
+                // client's UTC offset. Its lexical form goes to the core instead, which decides the type,
+                // so every store reads a date and a dateTime alike: a date has no time part.
+                string lexical = dt.ToXSD_String();
+
+                return XsdTypeMapper.DeserializeString(lexical, lexical.IndexOf('T') < 0 ? XsdDate : XsdDateTime);
+            }
+            else if (cellValue is VirtuosoTimeSpan time)
+            {
+                // An xsd:time. The other stores bind it as its lexical string - no CLR type maps it yet
+                // (#83) - and this one handed out the provider type, which made any resource holding one
+                // unreadable: the commit snapshot found no serializer for it.
+                return XsdTypeMapper.DeserializeString(GetLexicalForm(time), XsdTime);
             }
             else if (cellValue is VirtuosoDateTimeOffset dto)
             {
@@ -146,6 +169,30 @@ namespace Semiodesk.Trinity.Store.Virtuoso
             }
             
             return cellValue;
+        }
+
+        /// <summary>
+        /// The lexical form of an <c>xsd:time</c>, as close to the stored one as the provider allows.
+        /// </summary>
+        /// <remarks>
+        /// Neither of the provider's two forms is it (measured on 7.2). <c>ToString()</c> pads a fraction to
+        /// seven digits and drops the zone. <c>ToXSD_String()</c> always writes milliseconds and a zone, and
+        /// its zone is <c>Z</c> both for a time stored with <c>Z</c> and for one stored with none. So an
+        /// offset is taken from it, and a <c>Z</c> is not: a time stored with <c>Z</c> reads without it.
+        /// </remarks>
+        private static string GetLexicalForm(VirtuosoTimeSpan time)
+        {
+            string lexical = time.ToString();
+
+            if (lexical.IndexOf('.') >= 0)
+            {
+                lexical = lexical.TrimEnd('0').TrimEnd('.');
+            }
+
+            string xsd = time.ToXSD_String();
+            int offset = xsd.LastIndexOfAny(new[] { '+', '-' });
+
+            return offset > 0 ? lexical + xsd.Substring(offset) : lexical;
         }
 
         /// <summary>
@@ -160,6 +207,13 @@ namespace Semiodesk.Trinity.Store.Virtuoso
 
                 foreach (DataColumn column in queryResults.Columns)
                 {
+                    // Virtuoso reports an unbound variable as DBNull. The other stores leave it out of the
+                    // binding, so a caller reading one with TryGetValue got a DBNull it took for a value.
+                    if (row[column] is DBNull)
+                    {
+                        continue;
+                    }
+
                     binding[column.Caption] = ParseCellValue(row[column]);
                 }
 
@@ -609,7 +663,10 @@ namespace Semiodesk.Trinity.Store.Virtuoso
 
                 foreach (BindingSet binding in bindings)
                 {
-                    UriRef currentUri = binding[_query.GetGlobalScopeVariableNames()[0]] as UriRef;
+                    // An unbound variable is absent from the binding (ADR-0053), so the indexer would throw.
+                    if (!binding.TryGetValue(_query.GetGlobalScopeVariableNames()[0], out object value)) continue;
+
+                    UriRef currentUri = value as UriRef;
 
                     if (currentUri == null) continue;
 
@@ -636,11 +693,6 @@ namespace Semiodesk.Trinity.Store.Virtuoso
 
     internal static class SqlExtendedStringExtensions
     {
-        public static bool IsResource(this SqlExtendedString extendedString)
-        {
-            return extendedString.IriType == SqlExtendedStringType.IRI && extendedString.StrType == SqlExtendedStringType.IRI;
-        }
-
         public static bool IsString(this SqlExtendedString extendedString)
         {
             return extendedString.IriType == SqlExtendedStringType.IRI && extendedString.StrType == SqlExtendedStringType.BNODE;

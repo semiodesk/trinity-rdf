@@ -491,6 +491,19 @@ namespace Semiodesk.Trinity
 
             IPropertyMapping propertyMapping = GetPropertyMapping(property, value);
 
+            // A UriRef property keeps reading the xsd:anyURI literals another writer stored (ADR-0053). Only
+            // when the value comes from the store: an AnyUri the caller adds must be written as a literal,
+            // and landing in the mapping would write it as an IRI.
+            if (propertyMapping == null && fromModel && value is AnyUri anyUri && anyUri.TryGetIri(out UriRef iri))
+            {
+                propertyMapping = GetPropertyMapping(property, (object)iri);
+
+                if (propertyMapping != null)
+                {
+                    value = iri;
+                }
+            }
+
             if (propertyMapping != null)
             {
                 // yes, so we try to set or add it
@@ -678,6 +691,30 @@ namespace Semiodesk.Trinity
         {
             AddPropertyToMapping(property, value, false);
         }
+
+        /// <summary>
+        /// Add a property with an <c>xsd:anyURI</c> literal as value.
+        /// If this property is mapped with a compatible type, it will be filled with the given value.
+        /// </summary>
+        public void AddProperty(Property property, AnyUri value)
+        {
+            AddPropertyToMapping(property, value, false);
+        }
+
+#if NET6_0_OR_GREATER
+        /// <summary>
+        /// Add a property with an <c>xsd:date</c> as value.
+        /// If this property is mapped with a compatible type, it will be filled with the given value.
+        /// </summary>
+        /// <remarks>
+        /// Not declared on <see cref="IResource"/>: an interface member present in the net8.0 build only
+        /// would fail to load for a netstandard2.0 implementer (ADR-0053).
+        /// </remarks>
+        public void AddProperty(Property property, DateOnly value)
+        {
+            AddPropertyToMapping(property, value, false);
+        }
+#endif
 
         /// <summary>
         /// Internal method to remove the values. This is not public because the value is of type object and thus not typesafe for rdf.
@@ -878,6 +915,26 @@ namespace Semiodesk.Trinity
         }
 
         /// <summary>
+        /// Removes a property with an <c>xsd:anyURI</c> literal value.
+        /// If this property is mapped with a compatible type, the given value will be removed.
+        /// </summary>
+        public void RemoveProperty(Property property, AnyUri value)
+        {
+            RemovePropertyFromMapping(property, value);
+        }
+
+#if NET6_0_OR_GREATER
+        /// <summary>
+        /// Removes a property with an <c>xsd:date</c> value.
+        /// If this property is mapped with a compatible type, the given value will be removed.
+        /// </summary>
+        public void RemoveProperty(Property property, DateOnly value)
+        {
+            RemovePropertyFromMapping(property, value);
+        }
+#endif
+
+        /// <summary>
         /// Internal method to remove all properties.
         /// </summary>
         internal virtual void ClearProperties()
@@ -937,10 +994,15 @@ namespace Semiodesk.Trinity
                 {
                     if (propertyMapping.Property.Uri.Equals(property.Uri) && !propertyMapping.IsUnsetValue)
                     {
+                        // A date was converted when it was added to a DateTime property, so it has to be
+                        // asked for in the form the property holds.
+                        Type mappingType = propertyMapping.IsList ? propertyMapping.GenericType : propertyMapping.DataType;
+                        object held = DateConversion.TryConvert(value, mappingType, out object date) ? date : value;
+
                         // Enumerating subsumes the scalar and list cases this used to spell out, and
                         // covers the container, whose GetValueObject() is the container itself and so
                         // never equals a single value.
-                        if (propertyMapping.EnumerateValues().Contains(value))
+                        if (propertyMapping.EnumerateValues().Contains(held))
                         {
                             result = true;
                         }

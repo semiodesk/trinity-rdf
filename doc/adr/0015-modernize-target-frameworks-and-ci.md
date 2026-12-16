@@ -25,6 +25,7 @@ VS2019 image, `nuget restore` + full MSBuild) is stale and full-framework-bound.
 - Retarget test projects from net472 to a modern TFM (net8.0/net9.0) so `dotnet test` runs
   the suite cross-platform.
 - Decide whether the core multi-targets (`netstandard2.0;net8.0`) or stays netstandard2.0-only.
+  **Decided: it multi-targets**, for `DateOnly` ([0053](0053-literal-datatypes-that-round-trip.md)).
 - Replace `build.cake` + AppVeyor with a `dotnet`-based CI (GitHub Actions): restore, build,
   test, pack — no full MSBuild dependency.
 - Reconcile package versioning (repo `1.0.3.50` vs published `1.0.3.77`, see

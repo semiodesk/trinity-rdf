@@ -234,6 +234,16 @@ namespace Semiodesk.Trinity.Generator.Tests
 
                     [RdfProperty(""http://example.org/seeAlso"")]
                     public partial List<UriRef> SeeAlso { get; set; }
+
+                    // Literals, not IRIs: TRIN007 matches System.Uri exactly, so these are not flagged.
+                    [RdfProperty(""http://example.org/datasheet"")]
+                    public partial AnyUri Datasheet { get; set; }
+
+                    [RdfProperty(""http://example.org/mirror"")]
+                    public partial List<AnyUri> Mirrors { get; set; }
+
+                    [RdfProperty(""http://example.org/released"")]
+                    public partial DateOnly? Released { get; set; }
                 }");
 
             Assert.IsEmpty(diagnostics, "A correctly authored mapped class must produce no diagnostics.");

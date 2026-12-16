@@ -64,7 +64,7 @@ dotnet pack Trinity.Oxigraph/Trinity.Oxigraph.csproj -c Release -o ./artifacts
 dotnet pack Trinity.Vocabulary.Cli/Trinity.Vocabulary.Cli.csproj -c Release -o ./artifacts
 
 # 2. Sanity-check the core package: correct version, and it contains
-#    lib/netstandard2.0 + analyzers/dotnet/cs — and NO tools/ or build/*.targets
+#    lib/netstandard2.0 + lib/net8.0 + analyzers/dotnet/cs — and NO tools/ or build/*.targets
 unzip -l ./artifacts/Semiodesk.Trinity.*.nupkg
 
 # 3. Push to nuget.org (unsigned). The API key comes from nuget.org and is NEVER committed;

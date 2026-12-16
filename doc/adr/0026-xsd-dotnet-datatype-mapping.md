@@ -22,8 +22,13 @@ restricts `T` to these supported types (plus `IResource`/`Uri`/tuple/lists).
 - Stable, locale-independent round-tripping of typed literals.
 - The supported type set is **fixed and hardcoded**; unknown datatypes fall back to `string`.
   There is no extension point for custom datatypes.
-- Minor inconsistencies to tidy (`boolean_` alias; `xsd:integer`→`Int32` vs
-  `xsd:nonNegativeInteger`→`UInt64`).
+- ~~Minor inconsistencies to tidy (`boolean_` alias; `xsd:integer`→`Int32` vs
+  `xsd:nonNegativeInteger`→`UInt64`).~~ Both settled by
+  [0053](0053-literal-datatypes-that-round-trip.md):
+  - `xsd:integer` reads into the narrowest of `Int32`, `Int64` and `decimal`.
+  - The `xsd:boolean_` read alias was dropped in 2.0. Trinity wrote booleans with that made-up datatype
+    until November 2017 (`0a9d539`). Every listed release since 1.0.0-rc001 writes `xsd:boolean`
+    (#80).
 
 ## `DateTime` round-trip bug — fixed (2.0)
 A stored UTC `DateTime` came back **one hour off** in a UTC+1 zone, quarantining
@@ -53,3 +58,5 @@ parse output in favour of a single `LangString`. The extensible datatype registr
 ## Related
 - [0027](0027-localized-literals.md), [0002](0002-attribute-based-object-mapping.md)
 - [0048](0048-localized-literals-typed-containers.md) — unifies the localized-literal path
+- [0053](0053-literal-datatypes-that-round-trip.md) — `xsd:date` as `DateOnly`, every `xsd:dateTime`
+  read as UTC, `xsd:anyURI` as `AnyUri`, `xsd:integer` beyond `Int32`

@@ -30,7 +30,7 @@ post-build tooling. Read `doc/adr/README.md` for the decisions and history.
 
 | Project | TFM | Role |
 |---|---|---|
-| `Trinity` | netstandard2.0 | Core: `Resource`, `PropertyMapping<T>`, `IStore`/`IModel`, `StoreFactory`, LINQ, in-memory + SPARQL-endpoint stores |
+| `Trinity` | netstandard2.0;net8.0 | Core (multi-targets for `DateOnly`, ADR-0053): `Resource`, `PropertyMapping<T>`, `IStore`/`IModel`, `StoreFactory`, LINQ, in-memory + SPARQL-endpoint stores |
 | `Trinity.Generator` | netstandard2.0 | **Roslyn source generator** (ships as an analyzer in the package): emits `PropertyMapping<T>` fields + `GetValue`/`SetValue` + `GetTypes()` for `partial` `[RdfClass]`/`[RdfProperty]` classes |
 | `Trinity.Virtuoso` | netstandard2.0 | Virtuoso backend — OpenLink provider vendored as a self-recompiled netstandard2.0 DLL (cross-platform) |
 | `Trinity.GraphDB` | netstandard2.0 | GraphDB backend |
@@ -67,7 +67,7 @@ The **quality gates** and the pre-commit hook need more (ADR-0049):
 
 ```bash
 dotnet build Semiodesk.Trinity.sln -c Release          # whole solution, SDK-only
-dotnet test Trinity.Tests/Trinity.Tests.csproj         # 1295 passed, 3 skipped (quarantined), 0 failed
+dotnet test Trinity.Tests/Trinity.Tests.csproj         # 1383 passed, 3 skipped (quarantined), 0 failed
 dotnet test tests/Trinity.Generator.Tests/Trinity.Generator.Tests.csproj   # 42 passed
 dotnet test tests/Trinity.Vocabulary.Tests/Trinity.Vocabulary.Tests.csproj # 29 passed
 dotnet pack Trinity/Trinity.csproj -c Release          # -> Semiodesk.Trinity.2.0.0.nupkg
@@ -85,9 +85,10 @@ TRINITY_BENCH_BACKENDS=InMemory dotnet run -c Release --project benchmarks/Trini
   with a Docker daemon running. **They run in CI** as the `stores` matrix job (ADR-0044); the ADR-0036
   exclusion no longer applies, because GitHub-hosted runners ship Docker and this repo is public, so
   standard runners are free. The fast `build` job still runs only the in-memory suites, so a Docker
-  hiccup cannot redden it. Current: **all four green** — Oxigraph 374/375, Fuseki 372/373,
-  GraphDB 371/372, Virtuoso 359/360 (0 failed each; the 1 skipped is the shared blank-node-removal
-  quarantine).
+  hiccup cannot redden it. Current: **all four green** — Oxigraph 428/429, Fuseki 430/431,
+  GraphDB 429/430, Virtuoso 421/422 (0 failed each; the 1 skipped is the shared blank-node-removal
+  quarantine; the `Assert.Inconclusive` overrides are not counted). CI runs them, and the `build` job,
+  with `TZ=Europe/Berlin`: on a UTC runner Virtuoso's `xsd:date` shift read correctly (ADR-0053).
 
   The eight inferencing failures that stood here until ADR-0044 were **provisioning gaps, not store
   limitations**: Virtuoso's rule set was declared only in the `ontologies.config` that ADR-0011 retired,
@@ -510,6 +511,47 @@ Invariants that surprise newcomers:
   deliberately **no conversion to or from `string`** (ADR-0025 applied, not repeated — `label ==
   "Hallo"` must not compile), but `==`/`!=` between two `LangString`s are declared, or a class compares
   by reference.
+- **A literal reads into a type that holds it, and writes back as the same datatype** (0053). Each of
+  these was a defect a consumer worked around:
+  - `xsd:integer` reads as the narrowest of `Int32`/`Int64`/`decimal`. It used to be `Int32` and
+    overflow; a value that fits is still an `Int32`, so `int` properties are unaffected.
+  - `xsd:date` reads as **`DateOnly`**, which is why the core multi-targets. On netstandard2.0 it reads as a
+    `DateTime` at midnight UTC, and nothing tests that branch. A zone offset is dropped. A `DateTime`
+    property still reads an `xsd:date`, as midnight UTC, but writes `xsd:dateTime` back. That conversion
+    has one home, `DateConversion`: the mapping's setter, gate and remove path, `HasProperty` and the LINQ
+    projection all call it.
+  - Every `xsd:dateTime` reads as `Kind=Utc`. A zone-less one used to read as `Unspecified` in memory,
+    where Virtuoso returned `Utc`, and a caller's `ToUniversalTime()` shifted it. The serializer was never
+    the problem: `XmlConvert` writes `Unspecified` as it stands, as UTC.
+  - `xsd:time` binds as its lexical string on every store; mapping it to a .NET type is open (#83).
+    Virtuoso's `VirtuosoTimeSpan` used to make the whole resource unreadable, and it cannot tell a time
+    stored with `Z` from one with no zone, so the `Z` is lost there.
+  - `xsd:anyURI` reads as **`AnyUri`**, kept verbatim and written back as a literal. It used to be a
+    `Uri`, which is written as an IRI. It has no conversion to `Uri` or `string`. A `UriRef` property still
+    receives an absolute, writable one **read from the store** (`AddPropertyToMapping`, only with
+    `fromModel`), so models from rc.6 keep their data. Never convert one the caller adds: it would be
+    written as a link.
+  - **A lexical form its deserializer cannot read comes back as the string.** It lands unmapped, as a
+    refused conversion does, and never fails the read. One overflow used to fail every row of the query.
+  - **Bindings have one contract.** An IRI, stored or computed, is a `UriRef`; an unbound variable is
+    *absent*; no provider type reaches the caller. Virtuoso returned `DBNull` and `SqlExtendedString`.
+    The dotNetRDF parser, which every other store shares, is the reference, and Virtuoso's must match it.
+  - Virtuoso hands back a date as a `VirtuosoDateTime` (`Kind=Unspecified`, `ToXSD_String()` gives
+    `yyyy-MM-dd`) and every dateTime as a plain UTC `DateTime`. Its cell parser is `internal static`,
+    and `VirtuosoCellParsingTest` reaches every branch with constructed provider values. The test
+    project references the vendored OpenLink DLL for that.
+  - `AddProperty`/`RemoveProperty` take an `AnyUri` (on `IResource`) and a `DateOnly` (on `Resource`
+    only). An `IResource` member present in the net8.0 build alone would fail to load for a netstandard2.0
+    implementer.
+  - `LiteralRoundTripTest` and `NumericRoundTripTest` are the shared suites for all of this. Found
+    alongside, and still open:
+    - Oxigraph cannot parse `COALESCE (`, so LINQ on a value-type member fails there (#78).
+    - Editing a value whose stored term Trinity would not write leaves the old one behind, for example
+      an `int?` over `xsd:integer` (#79).
+    - Virtuoso binds a computed boolean as an `Int32` (#80), and changes numbers on the server: integers
+      at or beyond 64 bits and `xsd:decimal` precision (#81).
+    - The in-memory engine casts a zone-less `xsd:dateTime("…")` in the machine's time zone (#82).
+    - A LINQ comparison on a nullable value-type member throws (#84).
 - **The property's declared type decides how tags are handled** (0048). `Resource.Language` and the
   `languageInvariant` flag are **gone** — there is no ambient state, so a resource is safe to read in
   two locales at once:

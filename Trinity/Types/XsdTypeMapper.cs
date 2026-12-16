@@ -46,7 +46,7 @@ namespace Semiodesk.Trinity
         /// <summary>
         /// XSD URI vocabulary.
         /// </summary>
-        private struct xsd
+        private struct Xsd
         {
             //static string Prefix = "xsd";
             public static string _namespace = "http://www.w3.org/2001/XMLSchema#";
@@ -55,7 +55,6 @@ namespace Semiodesk.Trinity
             public static Uri date = new Uri(ns, "#date");
             public static Uri duration = new Uri(ns, "#duration");
             public static Uri base64Binary = new Uri(ns, "#base64Binary");
-            public static Uri boolean_ = new Uri(ns, "#boolean_");
             public static Uri boolean = new Uri(ns, "#boolean");
             public static Uri _double = new Uri(ns, "#double");
             public static Uri _float = new Uri(ns, "#float");
@@ -76,20 +75,23 @@ namespace Semiodesk.Trinity
         /// </summary>
         protected static Dictionary<Type, Uri> NativeToXsd = new Dictionary<Type, Uri>()
         {
-            {typeof(Int16), xsd._short},
-            {typeof(Int32), xsd._int},
-            {typeof(Int64), xsd._long},
-            {typeof(UInt16), xsd._ushort},
-            {typeof(UInt32), xsd._uint},
-            {typeof(UInt64), xsd._ulong},
-            {typeof(DateTime), xsd.datetime},
-            {typeof(TimeSpan), xsd.duration},
-            {typeof(byte[]), xsd.base64Binary},
-            {typeof(bool), xsd.boolean},
-            {typeof(decimal), xsd._decimal},
-            {typeof(double), xsd._double},
-            {typeof(float), xsd._float},
-            {typeof(Uri), xsd.anyUri},
+            {typeof(Int16), Xsd._short},
+            {typeof(Int32), Xsd._int},
+            {typeof(Int64), Xsd._long},
+            {typeof(UInt16), Xsd._ushort},
+            {typeof(UInt32), Xsd._uint},
+            {typeof(UInt64), Xsd._ulong},
+            {typeof(DateTime), Xsd.datetime},
+            {typeof(TimeSpan), Xsd.duration},
+            {typeof(byte[]), Xsd.base64Binary},
+            {typeof(bool), Xsd.boolean},
+            {typeof(decimal), Xsd._decimal},
+            {typeof(double), Xsd._double},
+            {typeof(float), Xsd._float},
+            {typeof(AnyUri), Xsd.anyUri},
+#if NET6_0_OR_GREATER
+            {typeof(DateOnly), Xsd.date},
+#endif
         };
 
         /// <summary>
@@ -98,22 +100,24 @@ namespace Semiodesk.Trinity
         protected static Dictionary<string, Type> XsdToNative = new Dictionary<string, Type>()
         {
             
-            {xsd.nonNegativeInteger.AbsoluteUri, typeof(UInt64)},
-            {xsd._short.AbsoluteUri, typeof(Int16)},
-            {xsd._int.AbsoluteUri, typeof(Int32)},
-            {xsd._long.AbsoluteUri, typeof(Int64)},
-            {xsd._ushort.AbsoluteUri, typeof(UInt16)},
-            {xsd._uint.AbsoluteUri, typeof(UInt32)},
-            {xsd._ulong.AbsoluteUri, typeof(UInt64)},
-            {xsd.datetime.AbsoluteUri,typeof(DateTime) },
-            {xsd.duration.AbsoluteUri,typeof(TimeSpan) },
-            {xsd.boolean.AbsoluteUri, typeof(bool)},
-            {xsd.boolean_.AbsoluteUri, typeof(bool)},
-            {xsd._decimal.AbsoluteUri, typeof(decimal)},
-            {xsd._double.AbsoluteUri, typeof(double)},
-            {xsd._float.AbsoluteUri, typeof(float)},
-            {xsd.base64Binary.AbsoluteUri, typeof(byte[])},
-            {xsd.anyUri.AbsoluteUri, typeof(Uri)},
+            {Xsd.nonNegativeInteger.AbsoluteUri, typeof(UInt64)},
+            {Xsd._short.AbsoluteUri, typeof(Int16)},
+            {Xsd._int.AbsoluteUri, typeof(Int32)},
+            {Xsd._long.AbsoluteUri, typeof(Int64)},
+            {Xsd._ushort.AbsoluteUri, typeof(UInt16)},
+            {Xsd._uint.AbsoluteUri, typeof(UInt32)},
+            {Xsd._ulong.AbsoluteUri, typeof(UInt64)},
+            {Xsd.datetime.AbsoluteUri,typeof(DateTime) },
+            {Xsd.duration.AbsoluteUri,typeof(TimeSpan) },
+            {Xsd.boolean.AbsoluteUri, typeof(bool)},
+            {Xsd._decimal.AbsoluteUri, typeof(decimal)},
+            {Xsd._double.AbsoluteUri, typeof(double)},
+            {Xsd._float.AbsoluteUri, typeof(float)},
+            {Xsd.base64Binary.AbsoluteUri, typeof(byte[])},
+            {Xsd.anyUri.AbsoluteUri, typeof(AnyUri)},
+#if NET6_0_OR_GREATER
+            {Xsd.date.AbsoluteUri, typeof(DateOnly)},
+#endif
         };
 
         /// <summary>
@@ -138,7 +142,11 @@ namespace Semiodesk.Trinity
             {typeof(string), SerializeString},
             {typeof(LangString), SerializeLangString},
             {typeof(Uri), SerializeUri},
+            {typeof(AnyUri), SerializeAnyUri},
             {typeof(byte[]), SerializeByteArray},
+#if NET6_0_OR_GREATER
+            {typeof(DateOnly), SerializeDate},
+#endif
         };
 
         /// <summary>
@@ -146,25 +154,24 @@ namespace Semiodesk.Trinity
         /// </summary>
         static Dictionary<string, ObjectDeserializationDelegate> Deserializers = new Dictionary<string, ObjectDeserializationDelegate>()
         {
-            {xsd._short.AbsoluteUri, DeserializeInt16},
-            {xsd._int.AbsoluteUri, DeserializeInt32},
-            {xsd._long.AbsoluteUri, DeserializeInt64},
-            {xsd._ushort.AbsoluteUri, DeserializeUInt16},
-            {xsd._uint.AbsoluteUri, DeserializeUInt32},
-            {xsd._ulong.AbsoluteUri, DeserializeUInt64},
-            {xsd.nonNegativeInteger.AbsoluteUri, DeserializeUInt64},
-            {xsd.integer.AbsoluteUri, DeserializeInt32},
-            {xsd.datetime.AbsoluteUri, DeserializeDateTime},
-            {xsd.date.AbsoluteUri, DeserializeDateTime},
-            {xsd.duration.AbsoluteUri, DeserializeTimeSpan},
-            {xsd.boolean.AbsoluteUri, DeserializeBool},
-            {xsd.boolean_.AbsoluteUri, DeserializeBool},
-            {xsd._decimal.AbsoluteUri, DeserializeDecimal},
-            {xsd._double.AbsoluteUri, DeserializeDouble},
-            {xsd._float.AbsoluteUri, DeserializeSingle},
+            {Xsd._short.AbsoluteUri, DeserializeInt16},
+            {Xsd._int.AbsoluteUri, DeserializeInt32},
+            {Xsd._long.AbsoluteUri, DeserializeInt64},
+            {Xsd._ushort.AbsoluteUri, DeserializeUInt16},
+            {Xsd._uint.AbsoluteUri, DeserializeUInt32},
+            {Xsd._ulong.AbsoluteUri, DeserializeUInt64},
+            {Xsd.nonNegativeInteger.AbsoluteUri, DeserializeUInt64},
+            {Xsd.integer.AbsoluteUri, DeserializeInteger},
+            {Xsd.datetime.AbsoluteUri, DeserializeDateTime},
+            {Xsd.date.AbsoluteUri, DeserializeDate},
+            {Xsd.duration.AbsoluteUri, DeserializeTimeSpan},
+            {Xsd.boolean.AbsoluteUri, DeserializeBool},
+            {Xsd._decimal.AbsoluteUri, DeserializeDecimal},
+            {Xsd._double.AbsoluteUri, DeserializeDouble},
+            {Xsd._float.AbsoluteUri, DeserializeSingle},
             {"http://www.w3.org/1999/02/22-rdf-syntax-ns#resource", DeserializeResource},
-            {xsd.base64Binary.AbsoluteUri, DeserializeByteArray},
-            {xsd.anyUri.AbsoluteUri, DeserializeUri},
+            {Xsd.base64Binary.AbsoluteUri, DeserializeByteArray},
+            {Xsd.anyUri.AbsoluteUri, DeserializeAnyUri},
         };
 
         #endregion
@@ -364,6 +371,18 @@ namespace Semiodesk.Trinity
             return XmlConvert.ToString((DateTime)obj, XmlDateTimeSerializationMode.Utc).ToString();
         }
 
+#if NET6_0_OR_GREATER
+        /// <summary>
+        /// Serialize a DateOnly to the lexical form of an <c>xsd:date</c>.
+        /// </summary>
+        /// <param name="obj">A <c>DateOnly</c>.</param>
+        /// <returns>The date as <c>yyyy-MM-dd</c>.</returns>
+        public static string SerializeDate(object obj)
+        {
+            return ((DateOnly)obj).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        }
+#endif
+
         /// <summary>
         /// Serialize a TimeSpan
         /// </summary>
@@ -520,11 +539,30 @@ namespace Semiodesk.Trinity
         /// <param name="str">The value as string.</param>
         /// <param name="typeUri">The xsd type.</param>
         /// <returns>The value in its correct type.</returns>
+        /// <remarks>
+        /// A lexical form the datatype's deserializer cannot read - out of range, or malformed - comes back
+        /// as the lexical string rather than throwing. It used to throw, and because every value of a query
+        /// passes through here, one such literal failed the whole read: every row of <c>GetBindings</c>,
+        /// and every resource of a <c>GetResources</c>. As a string it is refused by every mapping but a
+        /// <c>string</c> one, so it lands among the unmapped values and stays reachable through
+        /// <c>ListValues</c>, as a refused numeric conversion does (ADR-0040, ADR-0053).
+        /// </remarks>
         public static object DeserializeString(string str, Uri typeUri)
         {
-            if (Deserializers.ContainsKey(typeUri.AbsoluteUri))
+            if (Deserializers.TryGetValue(typeUri.AbsoluteUri, out var deserialize))
             {
-                return Deserializers[typeUri.AbsoluteUri](str);
+                try
+                {
+                    return deserialize(str);
+                }
+                catch (FormatException)
+                {
+                    return str;
+                }
+                catch (OverflowException)
+                {
+                    return str;
+                }
             }
             else
             {
@@ -550,6 +588,35 @@ namespace Semiodesk.Trinity
         public static object DeserializeInt32(string str)
         {
             return XmlConvert.ToInt32(str);
+        }
+
+        /// <summary>
+        /// Deserialize an <c>xsd:integer</c> into the narrowest of <c>Int32</c>, <c>Int64</c> and
+        /// <c>decimal</c> that holds it.
+        /// </summary>
+        /// <remarks>
+        /// <c>xsd:integer</c> is unbounded, and any SPARQL client or Turtle file writes a bare
+        /// <c>5000000000</c> as one; Oxigraph also turns every integer-derived datatype into it, including
+        /// the <c>xsd:long</c> Trinity writes. Reading it as an <c>Int32</c> overflowed (#54). A value that
+        /// fits stays an <c>Int32</c>, so what an <c>int</c> property receives does not change, and ADR-0040's
+        /// conversion narrows or widens the rest into the declared type. A value beyond <c>decimal</c>
+        /// overflows, which <see cref="DeserializeString(string, Uri)"/> turns into the lexical string.
+        /// </remarks>
+        /// <param name="str">The serialized integer.</param>
+        /// <returns>An <c>Int32</c>, <c>Int64</c> or <c>decimal</c>.</returns>
+        public static object DeserializeInteger(string str)
+        {
+            if (int.TryParse(str, NumberStyles.Integer, CultureInfo.InvariantCulture, out int i))
+            {
+                return i;
+            }
+
+            if (long.TryParse(str, NumberStyles.Integer, CultureInfo.InvariantCulture, out long l))
+            {
+                return l;
+            }
+
+            return decimal.Parse(str, NumberStyles.Integer, CultureInfo.InvariantCulture);
         }
 
         /// <summary>
@@ -639,16 +706,59 @@ namespace Semiodesk.Trinity
         /// <returns>A DateTime value</returns>
         public static object DeserializeDateTime(string str)
         {
-            // RoundtripKind keeps a value with an explicit UTC designator ("...Z") at its UTC reading.
-            // Without it DateTime.TryParse silently converts to the local time zone, so a stored UTC
-            // midnight came back an hour off in UTC+1 (the one-hour round-trip bug, ADR-0026).
-            // InvariantCulture keeps parsing culture-independent, as the rest of this mapper is.
-            if (DateTime.TryParse(str, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var value))
+            // Always read as UTC. A value with a designator ("...Z", "+02:00") is adjusted to its UTC
+            // reading; without these styles DateTime.TryParse converted it to the local time zone, so a
+            // stored UTC midnight came back an hour off in UTC+1 (ADR-0026). A value with none is taken to
+            // be UTC, which is how SerializeDateTime writes an Unspecified value and how Virtuoso hands it
+            // back. As Kind=Unspecified the stores disagreed, and a caller's ToUniversalTime() took it for
+            // local time, shifting it by the machine's UTC offset (ADR-0053). InvariantCulture keeps
+            // parsing culture-independent, as the rest of this mapper is.
+            if (DateTime.TryParse(str, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var value))
             {
                 return value;
             }
 
             return XmlConvert.ToDateTime(str, XmlDateTimeSerializationMode.Utc);
+        }
+
+        /// <summary>
+        /// Deserialize an <c>xsd:date</c>: a <c>DateOnly</c> on .NET 6 and later, otherwise a
+        /// <see cref="DateTime"/> at midnight UTC.
+        /// </summary>
+        /// <remarks>
+        /// It used to read as a <c>DateTime</c> with <c>Kind=Unspecified</c>, which Virtuoso shifted by the
+        /// client's UTC offset and every store shifted when the value was written back, as an
+        /// <c>xsd:dateTime</c>. A date has no time and no instant, so it is read as a calendar date. A
+        /// zone offset is accepted and dropped: <c>DateOnly</c> cannot hold it, so a zoned date writes back
+        /// zone-less. A year outside 1 to 9999 is a <see cref="FormatException"/>, which
+        /// <see cref="DeserializeString(string, Uri)"/> turns into the lexical string (ADR-0053).
+        /// </remarks>
+        /// <param name="str">The serialized date.</param>
+        /// <returns>A <c>DateOnly</c>, or a <see cref="DateTime"/> on netstandard2.0.</returns>
+        public static object DeserializeDate(string str)
+        {
+            // The calendar date before any zone designator: yyyy-MM-dd, then Z or +hh:mm or -hh:mm.
+            int zone = str.Length > 10 ? 10 : -1;
+
+            if (str.Length < 10 || (zone > 0 && !IsZoneDesignator(str.Substring(zone))) ||
+                !DateTime.TryParseExact(str.Substring(0, 10), "yyyy-MM-dd", CultureInfo.InvariantCulture,
+                    DateTimeStyles.None, out DateTime date))
+            {
+                throw new FormatException($"'{str}' is not an xsd:date with a year from 1 to 9999.");
+            }
+
+#if NET6_0_OR_GREATER
+            return DateOnly.FromDateTime(date);
+#else
+            return DateTime.SpecifyKind(date, DateTimeKind.Utc);
+#endif
+        }
+
+        private static bool IsZoneDesignator(string zone)
+        {
+            return zone == "Z" ||
+                (zone.Length == 6 && (zone[0] == '+' || zone[0] == '-') && zone[3] == ':' &&
+                 char.IsDigit(zone[1]) && char.IsDigit(zone[2]) && char.IsDigit(zone[4]) && char.IsDigit(zone[5]));
         }
 
 
@@ -681,6 +791,37 @@ namespace Semiodesk.Trinity
         public static object DeserializeUri(string str)
         {
             return new Uri(str);
+        }
+
+        /// <summary>
+        /// Deserialize an <c>xsd:anyURI</c> literal.
+        /// </summary>
+        /// <remarks>
+        /// Not a <see cref="Uri"/>, which is written back as an IRI: the literal became a link to a
+        /// resource (ADR-0053).
+        /// </remarks>
+        /// <param name="str">The lexical form.</param>
+        /// <returns>An <see cref="AnyUri"/>.</returns>
+        public static object DeserializeAnyUri(string str)
+        {
+            return new AnyUri(str);
+        }
+
+        /// <summary>
+        /// Serialize an <see cref="AnyUri"/> to its lexical form.
+        /// </summary>
+        /// <param name="obj">An <see cref="AnyUri"/>.</param>
+        /// <returns>The lexical form.</returns>
+        public static string SerializeAnyUri(object obj)
+        {
+            if (obj is AnyUri anyUri)
+            {
+                return anyUri.Value;
+            }
+            else
+            {
+                throw new ArgumentException("Argument 1 must be of type Semiodesk.Trinity.AnyUri");
+            }
         }
 
         /// <summary>

@@ -31,5 +31,44 @@ using Semiodesk.Trinity.Tests.Store;
 namespace Semiodesk.Trinity.Tests.Virtuoso
 {
     [TestFixture]
-    public class VirtuosoNumericRoundTripTest : NumericRoundTripTest<VirtuosoTestSetup> { }
+    public class VirtuosoNumericRoundTripTest : NumericRoundTripTest<VirtuosoTestSetup>
+    {
+        /// <summary>
+        /// Virtuoso wraps an integer beyond 64 bits on the server, so a valid number comes back (#81).
+        /// </summary>
+        /// <remarks>
+        /// Measured on 7.2: <c>123456789012345678901234567890</c> is stored as <c>130719959515928</c>, and
+        /// <c>STR(?o)</c> returns the wrapped form too, so nothing on the client can tell. The client half,
+        /// that one such literal fails neither its resource nor the read, runs on every other store.
+        /// </remarks>
+        [Test]
+        public override void IntegerBeyondDecimalFailsNeitherItsResourceNorTheRead()
+        {
+            Assert.Inconclusive("Virtuoso wraps an integer beyond 64 bits on the server (#81).");
+        }
+
+        /// <summary>
+        /// Virtuoso wraps <c>long.MinValue</c> itself on the server (#81); <c>long.MaxValue</c> survives.
+        /// </summary>
+        [TestCase("9223372036854775807", long.MaxValue)]
+        [TestCase("-9223372036854775808", long.MinValue)]
+        public override void IntegerAtTheInt64BoundsReadsIntoALong(string lexical, long expected)
+        {
+            if (expected == long.MinValue)
+            {
+                Assert.Inconclusive("Virtuoso stores -9223372036854775808 as -130719959515928 (#81).");
+            }
+
+            base.IntegerAtTheInt64BoundsReadsIntoALong(lexical, expected);
+        }
+
+        /// <summary>
+        /// Virtuoso wraps an integer beyond 64 bits on the server (#81).
+        /// </summary>
+        [Test]
+        public override void IntegerBeyondInt64ReadsIntoADecimal()
+        {
+            Assert.Inconclusive("Virtuoso stores 9223372036854775808 as 130719959515912 (#81).");
+        }
+    }
 }

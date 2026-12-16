@@ -36,6 +36,11 @@
   <ItemGroup>
     <ProjectReference Include="..\Trinity\Trinity.csproj" />
   </ItemGroup>
+
+  <ItemGroup>
+    <!-- The cell parser is unit-tested with constructed provider values (ADR-0053). -->
+    <InternalsVisibleTo Include="Semiodesk.Trinity.Tests.Virtuoso" />
+  </ItemGroup>
   
   <ItemGroup>
     <Reference Include="OpenLink.Data.Virtuoso">

@@ -235,6 +235,29 @@ namespace Semiodesk.Trinity
         }
 
         /// <summary>
+        /// Indicates whether the text of an identifier can be written between <c>&lt;</c> and <c>&gt;</c>.
+        /// </summary>
+        /// <param name="value">The text of the identifier.</param>
+        /// <returns><c>true</c> if it holds no character the grammar forbids there.</returns>
+        internal static bool IsWritableIri(string value)
+        {
+            if (value.IndexOfAny(IriRefForbidden) >= 0)
+            {
+                return false;
+            }
+
+            foreach (char c in value)
+            {
+                if (c <= '\u0020')
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        /// <summary>
         /// Rejects the text of an identifier that cannot be written between <c>&lt;</c> and <c>&gt;</c>.
         /// </summary>
         /// <remarks>
@@ -244,23 +267,9 @@ namespace Semiodesk.Trinity
         /// </remarks>
         internal static void RequireWritableIri(string value)
         {
-            if (value.IndexOfAny(IriRefForbidden) < 0)
+            if (IsWritableIri(value))
             {
-                bool clean = true;
-
-                foreach (char c in value)
-                {
-                    if (c <= '\u0020')
-                    {
-                        clean = false;
-                        break;
-                    }
-                }
-
-                if (clean)
-                {
-                    return;
-                }
+                return;
             }
 
             throw new NotSupportedException(
