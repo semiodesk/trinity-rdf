@@ -67,7 +67,7 @@ The **quality gates** and the pre-commit hook need more (ADR-0049):
 
 ```bash
 dotnet build Semiodesk.Trinity.sln -c Release          # whole solution, SDK-only
-dotnet test Trinity.Tests/Trinity.Tests.csproj         # 1377 passed, 3 skipped (quarantined), 0 failed
+dotnet test Trinity.Tests/Trinity.Tests.csproj         # 1383 passed, 3 skipped (quarantined), 0 failed
 dotnet test tests/Trinity.Generator.Tests/Trinity.Generator.Tests.csproj   # 42 passed
 dotnet test tests/Trinity.Vocabulary.Tests/Trinity.Vocabulary.Tests.csproj # 29 passed
 dotnet pack Trinity/Trinity.csproj -c Release          # -> Semiodesk.Trinity.2.0.0.nupkg
@@ -85,8 +85,8 @@ TRINITY_BENCH_BACKENDS=InMemory dotnet run -c Release --project benchmarks/Trini
   with a Docker daemon running. **They run in CI** as the `stores` matrix job (ADR-0044); the ADR-0036
   exclusion no longer applies, because GitHub-hosted runners ship Docker and this repo is public, so
   standard runners are free. The fast `build` job still runs only the in-memory suites, so a Docker
-  hiccup cannot redden it. Current: **all four green** — Oxigraph 422/423, Fuseki 424/425,
-  GraphDB 423/424, Virtuoso 415/416 (0 failed each; the 1 skipped is the shared blank-node-removal
+  hiccup cannot redden it. Current: **all four green** — Oxigraph 428/429, Fuseki 430/431,
+  GraphDB 429/430, Virtuoso 421/422 (0 failed each; the 1 skipped is the shared blank-node-removal
   quarantine; the `Assert.Inconclusive` overrides are not counted). CI runs them, and the `build` job,
   with `TZ=Europe/Berlin`: on a UTC runner Virtuoso's `xsd:date` shift read correctly (ADR-0053).
 
@@ -527,7 +527,10 @@ Invariants that surprise newcomers:
     Virtuoso's `VirtuosoTimeSpan` used to make the whole resource unreadable, and it cannot tell a time
     stored with `Z` from one with no zone, so the `Z` is lost there.
   - `xsd:anyURI` reads as **`AnyUri`**, kept verbatim and written back as a literal. It used to be a
-    `Uri`, which is written as an IRI. It has no conversion to `Uri` or `string`.
+    `Uri`, which is written as an IRI. It has no conversion to `Uri` or `string`. A `UriRef` property still
+    receives an absolute, writable one **read from the store** (`AddPropertyToMapping`, only with
+    `fromModel`), so models from rc.6 keep their data. Never convert one the caller adds: it would be
+    written as a link.
   - **A lexical form its deserializer cannot read comes back as the string.** It lands unmapped, as a
     refused conversion does, and never fails the read. One overflow used to fail every row of the query.
   - **Bindings have one contract.** An IRI, stored or computed, is a `UriRef`; an unbound variable is
