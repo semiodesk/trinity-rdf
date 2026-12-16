@@ -67,7 +67,11 @@ resource of a `GetResources` call.
   write-back. It doesn't; `ADateTimeRoundTripsAsTheSameInstant` pins what it does.)
 - **An `xsd:time` binds as its lexical string on every store** until a type maps it (#83). Virtuoso
   handed out its own `VirtuosoTimeSpan`, for which the commit snapshot found no serializer, so any
-  resource holding one threw on read.
+  resource holding one threw on read. One form does not survive there: the provider reports a time
+  stored with `Z` and one stored with no zone alike, so the `Z` is lost. Fractions and offsets are kept.
+- **One conversion decides when a date becomes a `DateTime`** (`DateConversion`), as `NumericConversion`
+  does for numbers. The mapping had it alone at first. A LINQ projection reads the binding and not the
+  mapping, so it threw, and a `DateOnly` added to a `DateTime` property could not be found or removed.
 - **`AddProperty` and `RemoveProperty` take an `AnyUri` or a `DateOnly`**, so both can be written to a
   resource without a mapping.
   - The `DateOnly` overloads are on `Resource` only. A member declared on `IResource` in the net8.0

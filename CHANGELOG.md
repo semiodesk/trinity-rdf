@@ -31,14 +31,18 @@ When upgrading from rc.6:
   every other store.
 - **A literal with the legacy datatype `xsd:boolean_` no longer reads as a `bool`.** It now reads as its
   lexical string. Trinity wrote booleans this way only before November 2017; every listed release since
-  1.0.0-rc001 writes `xsd:boolean`. If a store still holds such data, rewrite it to `xsd:boolean`, for
-  example with:
+  1.0.0-rc001 writes `xsd:boolean`. If a store still holds such data, run this once per model, with the
+  model's URI in place of `http://example.org/model`:
 
   ```sparql
+  WITH <http://example.org/model>
   DELETE { ?s ?p ?o } INSERT { ?s ?p ?b }
   WHERE { ?s ?p ?o FILTER(DATATYPE(?o) = <http://www.w3.org/2001/XMLSchema#boolean_>)
           BIND(STRDT(STR(?o), <http://www.w3.org/2001/XMLSchema#boolean>) AS ?b) }
   ```
+
+  Keep the `WITH`. Without it, the update changes nothing on most stores, and on GraphDB it removes the
+  values from the model.
 - **The package now ships a `net8.0` assembly beside `netstandard2.0`.** `DateOnly` exists only in
   `net8.0`. On `netstandard2.0`, an `xsd:date` reads as a `DateTime` at midnight UTC.
 
@@ -68,7 +72,8 @@ When upgrading from rc.6:
   every store.
 - **Virtuoso: a resource holding an `xsd:time` value could not be read.** `GetResource` threw, because
   Virtuoso handed the value back as its own `VirtuosoTimeSpan`. The value now reads as its lexical
-  string, as on the other stores (#83 tracks a type for it).
+  string, as on the other stores (a .NET type for it is still open, #83). One difference remains: a time
+  stored with a `Z` reads without it, because Virtuoso's driver does not report the `Z`.
 - **An `xsd:anyURI` became an IRI when it was written back**, which turned it into a link to a resource.
 - **Virtuoso: a computed IRI such as `DATATYPE(?o)` was bound as an OpenLink `SqlExtendedString`**, and
   an unbound variable as `DBNull`.

@@ -614,6 +614,34 @@ namespace Semiodesk.Trinity.Tests.Store
 
         #endregion
 
+        #region xsd:boolean_
+
+        /// <summary>
+        /// The update the changelog gives for legacy <c>xsd:boolean_</c> data rewrites it, in the model's graph.
+        /// </summary>
+        /// <remarks>
+        /// Keep the two in step. The first version named no graph: it changed nothing on four stores, and on
+        /// GraphDB it removed the values from the model.
+        /// </remarks>
+        [Test]
+        public virtual void TheChangelogUpdateRewritesLegacyBooleans()
+        {
+            SeedLiteral(_r1, "semio:test:flag", Typed("true", "boolean_"));
+
+            Assert.AreEqual("true", SelectValue(_r1, "semio:test:flag"), "An unknown datatype reads as its text.");
+
+            Model1.ExecuteUpdate(new SparqlUpdate(@"
+                WITH @model
+                DELETE { ?s ?p ?o } INSERT { ?s ?p ?b }
+                WHERE { ?s ?p ?o FILTER(DATATYPE(?o) = <http://www.w3.org/2001/XMLSchema#boolean_>)
+                        BIND(STRDT(STR(?o), <http://www.w3.org/2001/XMLSchema#boolean>) AS ?b) }")
+                .Bind("@model", Model1));
+
+            Assert.AreEqual(true, SelectValue(_r1, "semio:test:flag"));
+        }
+
+        #endregion
+
         #region Helpers
 
         private static string Typed(string lexical, string datatype)
