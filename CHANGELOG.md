@@ -22,7 +22,7 @@ The authoring model is unchanged. Some values read back as different types now:
 | An IRI in an in-memory, Fuseki, GraphDB or Oxigraph binding | `Uri` | `UriRef` (derives from `Uri`) |
 | An unbound variable in a Virtuoso binding | `DBNull` | absent from the binding |
 
-When upgrading from rc.5:
+When upgrading from rc.6:
 
 - **Code that reads untyped values must handle the new types.** This covers `ListValues` and
   `GetBindings` results. A mapped `DateTime` property still reads an `xsd:date`, as midnight UTC, but
@@ -32,7 +32,7 @@ When upgrading from rc.5:
 - **A literal with the legacy datatype `xsd:boolean_` no longer reads as a `bool`.** It now reads as its
   lexical string. Trinity wrote booleans this way only before November 2017; every listed release since
   1.0.0-rc001 writes `xsd:boolean`. If a store still holds such data, rewrite it to `xsd:boolean`, for
-  for example with:
+  example with:
 
   ```sparql
   DELETE { ?s ?p ?o } INSERT { ?s ?p ?b }
@@ -95,6 +95,41 @@ Found while testing this release, measured on all five stores, and open:
 - **The rc.4 upgrade note overstated one change.** It said that a `string` property over data that is
   all language-tagged "now reads `null`". On rc.3 it already read nothing, unless `Resource.Language` was
   set. Only code that set `Language` behaves differently.
+
+## [2.0.0-rc.6] - 2026-11-23
+
+A security release: rc.5 with its dependencies fixed. No code changed.
+([ADR-0054](doc/adr/0054-vulnerable-dependency-gate.md))
+
+**If you use any rc.5 store adapter on .NET 5 or later, upgrade.** Through
+System.Security.Permissions 5.0.0, every adapter brought System.Drawing.Common 5.0.0 into your
+application, and that version has a critical remote-code-execution advisory. Your project's restore
+showed it; the adapters' own builds did not.
+
+### Security
+
+- **System.Drawing.Common 5.0.0 is gone** from every adapter's dependencies (GHSA-rxg9-xrhp-64gj,
+  critical). GraphDB, Fuseki and Oxigraph no longer reference System.Security.Permissions at all.
+  Virtuoso needs it for the OpenLink provider it bundles, and now references 10.0.15. From 8.0 on,
+  that package's .NET dependencies no longer include System.Drawing.Common.
+- **System.Text.RegularExpressions 4.3.0 is gone** from every adapter's dependencies
+  (GHSA-cmhx-cq75-c4mj, high). It came from System.Data.Common 4.3.0, which no adapter needs —
+  netstandard2.0 provides those types — and which is no longer referenced.
+- **The `trinity-vocab` tool bundles AngleSharp 1.7.1**, not 1.4.0 (GHSA-pgww-w46g-26qg, moderate). The
+  core package already overrode it; the tool did not.
+- **SSH.NET 2023.0.0 is gone from the test projects** (GHSA-q939-rpr3-3284, GHSA-mggc-4xg6-vcxf, high),
+  by moving them to Testcontainers 4.17.0. Test-only; no package ever shipped it.
+
+### Changed
+
+- CI fails when any project in the solution resolves a package with a High or Critical advisory.
+
+### Upgrading from rc.5
+
+- **A project that pins System.Security.Permissions below 10.0.15 gets NU1605** (package downgrade) when
+  it references the Virtuoso adapter. Raise or remove the pin.
+- Nothing else. An application that used System.Data.Common's types only through an adapter still has
+  them: they are part of .NET itself.
 
 ## [2.0.0-rc.5] - 2026-10-05
 
@@ -622,6 +657,7 @@ refused write reports success.
   every `HashSet<Uri>`/`Dictionary<Uri,…>` fragment-blind without a recompile.
   ([ADR-0025](doc/adr/0025-resource-identity-uriref-blanknodes.md))
 
-[Unreleased]: https://github.com/semiodesk/trinity-rdf/compare/v2.0.0-rc.5...develop
+[Unreleased]: https://github.com/semiodesk/trinity-rdf/compare/v2.0.0-rc.6...develop
+[2.0.0-rc.6]: https://github.com/semiodesk/trinity-rdf/releases/tag/v2.0.0-rc.6
 [2.0.0-rc.5]: https://github.com/semiodesk/trinity-rdf/releases/tag/v2.0.0-rc.5
 [2.0.0-rc.4]: https://github.com/semiodesk/trinity-rdf/releases/tag/v2.0.0-rc.4
