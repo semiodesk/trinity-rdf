@@ -67,7 +67,7 @@ mapped/dynamic duality, models & groups, discovery, stores, and querying.
 | [0031](0031-multimodal-query-results.md) | Multi-modal query results (resources / bindings / ASK / count) | Accepted |
 | [0032](0032-data-virtualization-paged-collections.md) | Data virtualization via lazy, paged collections | Accepted |
 | [0033](0033-exception-model.md) | Explicit exception model | Accepted |
-| [0034](0034-rdf-serialization-formats.md) | RDF (de)serialization formats & JSON-LD resource converter | Accepted |
+| [0034](0034-rdf-serialization-formats.md) | RDF (de)serialization formats & JSON resource converter (converter removed by [0055](0055-per-resource-rdf-serialization.md)) | Accepted |
 
 ### Accepted (revival changes made)
 | # | Title | Status |
@@ -91,6 +91,7 @@ mapped/dynamic duality, models & groups, discovery, stores, and querying.
 | [0051](0051-linq-equality-lookup.md) | A LINQ equality on a mapped string looks the resource up by value | Accepted |
 | [0052](0052-one-serializer-for-literals-and-iris.md) | Literals and IRIs reach SPARQL and SQL text through one serializer each (extends [0046](0046-bulk-subject-binding-with-values.md)) | Accepted |
 | [0054](0054-vulnerable-dependency-gate.md) | Vulnerable dependencies fail CI, judged from where a consumer stands | Accepted |
+| [0055](0055-per-resource-rdf-serialization.md) | A single resource is written as RDF; the JSON converter is removed (supersedes the converter in [0034](0034-rdf-serialization-formats.md)) | Accepted |
 
 ### Proposed (revival)
 | # | Title | Status |

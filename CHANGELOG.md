@@ -9,6 +9,38 @@ records the reasoning. Release mechanics are in [`RELEASING.md`](RELEASING.md).
 
 ## [Unreleased]
 
+### Added
+
+- **`resource.Write(stream, format)` writes a single resource** in any RDF format, JSON-LD included. The
+  document holds the resource's own values, mapped and unmapped, and its links. A linked resource's values
+  are not included. ([#51](https://github.com/semiodesk/trinity-rdf/issues/51),
+  [ADR-0055](doc/adr/0055-per-resource-rdf-serialization.md))
+
+### Removed
+
+- **`JsonResourceConverter`, `JsonResourceSerializerSettings` and `JsonLocalizedTextConverter`**, the whole
+  `Semiodesk.Trinity.Serialization` namespace. The converter could not write, and it ignored a changed
+  localized text without an error.
+- The package's direct reference to Newtonsoft.Json. dotNetRDF still depends on it, so it stays in your
+  application's dependency graph.
+
+### Fixed
+
+- **A document holding an emoji could not be read back.** `Write` escaped every character outside the Basic
+  Multilingual Plane in a form no RDF parser accepts: in N-Triples and N-Quads always, in Turtle and N3 for
+  a graph with about one triple per subject, and in their zipped variants.
+
+### Upgrading from rc.6
+
+- **If you used the JSON converter to write a resource**, use
+  `resource.Write(stream, RdfSerializationFormat.JsonLd)`. The output is JSON-LD, so its keys are the
+  properties' IRIs, not the C# names.
+- **If you used it to read one**, load the resource from its model and set the changed properties. There is
+  no replacement that applies a document to a resource.
+- Serializing a resource with plain Newtonsoft.Json gives the same output as before.
+- Turtle and N3 output for a graph with about one triple per subject now uses prefixes. It is smaller, and a
+  large graph of that shape takes about twice as long to write.
+
 ## [2.0.0-rc.6] - 2026-11-23
 
 A security release: rc.5 with its dependencies fixed. No code changed.

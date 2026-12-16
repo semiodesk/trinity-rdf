@@ -67,7 +67,7 @@ The **quality gates** and the pre-commit hook need more (ADR-0049):
 
 ```bash
 dotnet build Semiodesk.Trinity.sln -c Release          # whole solution, SDK-only
-dotnet test Trinity.Tests/Trinity.Tests.csproj         # 1295 passed, 3 skipped (quarantined), 0 failed
+dotnet test Trinity.Tests/Trinity.Tests.csproj         # 1330 passed, 3 skipped (quarantined), 0 failed
 dotnet test tests/Trinity.Generator.Tests/Trinity.Generator.Tests.csproj   # 42 passed
 dotnet test tests/Trinity.Vocabulary.Tests/Trinity.Vocabulary.Tests.csproj # 29 passed
 dotnet pack Trinity/Trinity.csproj -c Release          # -> Semiodesk.Trinity.2.0.0.nupkg
@@ -85,8 +85,8 @@ TRINITY_BENCH_BACKENDS=InMemory dotnet run -c Release --project benchmarks/Trini
   with a Docker daemon running. **They run in CI** as the `stores` matrix job (ADR-0044); the ADR-0036
   exclusion no longer applies, because GitHub-hosted runners ship Docker and this repo is public, so
   standard runners are free. The fast `build` job still runs only the in-memory suites, so a Docker
-  hiccup cannot redden it. Current: **all four green** — Oxigraph 374/375, Fuseki 372/373,
-  GraphDB 371/372, Virtuoso 359/360 (0 failed each; the 1 skipped is the shared blank-node-removal
+  hiccup cannot redden it. Current: **all four green** — Oxigraph 375/376, Fuseki 373/374,
+  GraphDB 372/373, Virtuoso 360/361 (0 failed each; the 1 skipped is the shared blank-node-removal
   quarantine).
 
   The eight inferencing failures that stood here until ADR-0044 were **provisioning gaps, not store
@@ -617,6 +617,20 @@ Invariants that surprise newcomers:
   immutable** — construct graphs with their name. Gotcha: a parsed `@base` overwrites `Graph.BaseUri`,
   and the Sesame/Fuseki connectors still pick the graph they *write* to from `BaseUri`, so the store
   read paths re-assign it after parsing.
+- **Writing one resource as RDF** (ADR-0055): `resource.Write(stream, format)`, an extension on `IResource`,
+  writes the resource's own triples from `ListValues()` — *not* `ListValues(forSerialization: true)`, which
+  despite its name leaves the unmapped ones out. It replaced the Newtonsoft `JsonResourceConverter`. Three
+  things are easy to break. It decides blank nodes by `IsBlankId()`, the **opposite** of `SerializeUri`,
+  because a document leaves the store and Virtuoso's `nodeID://` would become a global IRI. It is a second
+  place that turns a value into a term, so `EveryValueBecomesTheTermCommitWrites` compares it with
+  `SerializeValue` for every type in `XsdTypeMapper`'s table. And the bookkeeping members (`IsNew`,
+  `Model.IsEmpty`, …) are `[IgnoreDataMember]` for the sake of applications that use plain Newtonsoft:
+  without it, serializing a resource runs a query.
+- **dotNetRDF's writers are not used with their defaults** (ADR-0055): N-Triples and N-Quads in their default
+  syntax, and Turtle and N3 in the "high speed mode" they pick for about one triple per subject, write an
+  emoji as two surrogate escapes that no parser accepts. `StoreBase.WriteGraph` sets the right options and
+  zips the plain output itself. **Test a writer with one triple as well as several**: the two take different
+  code paths. `OxigraphConnector` and `VirtuosoManager` still construct default writers on the load path.
 - **LINQ-to-SPARQL** (ADR-0037, supersedes 0007): an **owned provider** under `Trinity/Query/Sparql`
   (own SPARQL AST → serializer → `Model.ExecuteQuery`/`GetResources`); re-linq / Remotion.Linq retired.
   `IModel.AsQueryable<T>()` routes to it, and it emits SPARQL strings — so it's decoupled from

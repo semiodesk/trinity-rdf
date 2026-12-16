@@ -525,7 +525,9 @@ honest.
   the commit rather than on the deserialized object — a test that checked only whether the container
   came back empty passed happily while the data was being deleted.
 
-  Issue #51 covers making this round-trip properly, or retiring the converter for per-resource RDF.
+  **Resolved (2026-12-16):** the converter is gone. `resource.Write(stream, format)` writes a resource as
+  RDF, its containers with every tagged value and the untagged one
+  ([0055](0055-per-resource-rdf-serialization.md)). The guard named above went with the converter.
 - **No IRI or datatype containers.** This ADR covers `rdf:langString` only. The extensible datatype
   registry [0026](0026-xsd-dotnet-datatype-mapping.md) asks for remains future work.
 

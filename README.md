@@ -163,7 +163,9 @@ StoreFactory.LoadProvider<VirtuosoStoreProvider>();
 
 Graphs are read and written in the usual serializations — Turtle, TriG, N-Triples, N3, RDF/XML
 and JSON-LD — via `store.Read(...)`/`store.Write(...)`, with `store.LoadGraphs(...)` as a thin
-helper for seeding schema or background graphs at startup.
+helper for seeding schema or background graphs at startup. A single resource is written with
+`resource.Write(stream, RdfSerializationFormat.JsonLd)`: its own values, mapped and unmapped, with
+linked resources as links.
 
 > The Fuseki backend runs the same store test suite as Virtuoso and GraphDB and passes it in full.
 > It needs Fuseki 5.1.0 or newer: Jena 4.x answers HTTP 500 to any query mentioning a `urn:uuid:`
