@@ -33,7 +33,6 @@ using System.Diagnostics;
 using System.Reflection;
 using System.Linq;
 using System.Collections;
-using Newtonsoft.Json;
 using System.Runtime.Serialization;
 
 namespace Semiodesk.Trinity
@@ -107,13 +106,13 @@ namespace Semiodesk.Trinity
         /// <summary>
         /// New resource which have never been committed need to be treated differently.
         /// </summary>
-        [JsonIgnore]
+        [IgnoreDataMember]
         public bool IsNew { get; set; }
 
         /// <summary>
         /// Indicates if the resources has been disposed.
         /// </summary>
-        [JsonIgnore]
+        [IgnoreDataMember]
         public bool IsDisposed { get; set; }
 
         /// <summary>
@@ -126,7 +125,7 @@ namespace Semiodesk.Trinity
         /// from a resource that genuinely exists and happens to have no properties. This flag is the
         /// difference, and it is set only where such an instance is fabricated.
         /// </remarks>
-        [Browsable(false), JsonIgnore, IgnoreDataMember]
+        [Browsable(false), IgnoreDataMember]
         public bool IsUnresolved { get; internal set; }
 
         /// <summary>
@@ -140,7 +139,7 @@ namespace Semiodesk.Trinity
         /// — but a caller that catches the exception and carries on would otherwise see a silently
         /// short collection. Check this before trusting one whose load threw.
         /// </remarks>
-        [Browsable(false), JsonIgnore, IgnoreDataMember]
+        [Browsable(false), IgnoreDataMember]
         public bool IsPartiallyLoaded => ResourceCache != null && ResourceCache.IsPartiallyLoaded;
 
         /// <summary>
@@ -151,7 +150,7 @@ namespace Semiodesk.Trinity
         /// is also the point at which the persisted state is snapshotted. <see cref="Commit"/> diffs
         /// against that snapshot to write only what actually changed — see <see cref="PersistedValues"/>.
         /// </remarks>
-        [Browsable(false), JsonIgnore, IgnoreDataMember]
+        [Browsable(false), IgnoreDataMember]
         public bool IsSynchronized
         {
             get { return _isSynchronized; }
@@ -230,7 +229,7 @@ namespace Semiodesk.Trinity
         /// <summary>
         /// Indicates this resource is read-only.
         /// </summary>
-        [JsonIgnore]
+        [IgnoreDataMember]
         public virtual bool IsReadOnly { get; internal set; }
 
         /// <summary>
@@ -242,13 +241,6 @@ namespace Semiodesk.Trinity
         #endregion
 
         #region Constructors
-
-        /// <summary>
-        /// Private since a Resource cannot be created without a URI.
-        /// </summary>
-        private Resource()
-        {
-        }
 
         /// <summary>
         /// Create a new resource with a given Uri.
@@ -363,37 +355,6 @@ namespace Semiodesk.Trinity
                 else
                     Debug.WriteLine(string.Format("Mapping resulted in zero results in {0}", thisType.Name));
 #endif
-            }
-        }
-
-        /// <summary>
-        /// Clears every list mapping before deserialization refills it.
-        /// </summary>
-        /// <remarks>
-        /// <para>
-        /// Localized-text containers are deliberately <b>not</b> cleared here, although they are
-        /// multi-valued too. Clearing them was tried and is destructive: the JSON converter loads the
-        /// resource from its model first — which takes the commit snapshot — and Newtonsoft then skips
-        /// a get-only container entirely, so nothing refills it. An <i>unedited</i> round trip
-        /// followed by <c>Commit()</c> therefore deleted every stored value of that property, because
-        /// the ADR-0039 delta saw the snapshot on one side and an empty container on the other. The
-        /// converter sets <c>Model</c> precisely so the result can be committed, so that is the
-        /// intended use, not an exotic one.
-        /// </para>
-        /// <para>
-        /// Leaving them alone means JSON edits to a container are ignored rather than applied — the
-        /// pre-existing limitation, and the lesser one, since it loses an edit rather than the data.
-        /// Issue #51 covers making containers round-trip properly.
-        /// </para>
-        /// </remarks>
-        internal void ClearListPropertyMappings()
-        {
-            foreach (var mapping in _mappings)
-            {
-                if(mapping.Value.IsList)
-                {
-                    mapping.Value.Clear();
-                }
             }
         }
 

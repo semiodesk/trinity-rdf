@@ -26,10 +26,8 @@
 // Copyright (c) Semiodesk GmbH 2023
 
 using NUnit.Framework;
-using Newtonsoft.Json;
 using Semiodesk.Trinity.Ontologies;
 using Semiodesk.Trinity.Query.Sparql;
-using Semiodesk.Trinity.Serialization;
 using Semiodesk.Trinity.Tests.Query;
 using System.Collections.Generic;
 using System.IO;
@@ -1918,24 +1916,6 @@ namespace Semiodesk.Trinity.Tests.Store
                 Assert.AreEqual(7, graph.Triples.Count, json);
                 Assert.IsTrue(expected.ToGraph().Equals(graph), json);
             }
-        }
-
-        [Test]
-        public virtual void TestJsonSerialization()
-        {
-            var expected = Model1.CreateResource<JsonMappingTestClass>();
-            expected.stringTest.Add("Hello World!");
-            expected.stringTest.Add("Hallo Welt!");
-            expected.Commit();
-
-            var json = JsonConvert.SerializeObject(expected);
-            var jsonSettings = new JsonResourceSerializerSettings(Store);
-
-            var actual = JsonConvert.DeserializeObject<JsonMappingTestClass>(json, jsonSettings);
-
-            Assert.AreEqual(expected.Uri, actual.Uri);
-            Assert.AreEqual(expected.Model.Uri, actual.Model.Uri);
-            Assert.AreEqual(2, actual.stringTest.Count);
         }
         
         #endregion

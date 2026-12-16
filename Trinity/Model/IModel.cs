@@ -25,7 +25,7 @@
 //
 // Copyright (c) Semiodesk GmbH 2015-2019
 
-using Newtonsoft.Json;
+using System.Runtime.Serialization;
 using System;
 using System.Collections.Generic;
 using System.Data;
@@ -50,7 +50,7 @@ namespace Semiodesk.Trinity
         /// <summary>
         /// True if the model is empty.
         /// </summary>
-        [JsonIgnore]
+        [IgnoreDataMember]
         bool IsEmpty { get; }
 
         /// <summary>

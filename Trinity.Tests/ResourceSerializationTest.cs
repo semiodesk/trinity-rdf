@@ -421,6 +421,27 @@ namespace Semiodesk.Trinity.Tests
         }
 
         [Test]
+        public void TheBaseUriShortensTheOutput()
+        {
+            var resource = new Resource(Subject);
+            resource.AddProperty(P, "value");
+
+            string document = Write(resource, RdfSerializationFormat.Turtle, baseUri: new Uri("http://example.org/resource"));
+
+            StringAssert.Contains("@base <http://example.org/resource>", document);
+            AssertSameGraph(resource.ToGraph(), Parse(document, RdfSerializationFormat.Turtle), document);
+        }
+
+        [Test]
+        public void AResourceWithoutAUriIsRefused()
+        {
+            var resource = new Resource(Subject) { Uri = null };
+
+            Assert.AreEqual("uri", Assert.Throws<ArgumentNullException>(
+                () => Write(resource, RdfSerializationFormat.Turtle)).ParamName);
+        }
+
+        [Test]
         public void MissingArgumentsAreNamed()
         {
             var resource = new Resource(Subject);

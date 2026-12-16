@@ -540,33 +540,6 @@ new PropertyMapping<LangString>("uniqueLocalizedStringTest", to.uniqueLocalizedS
         #endregion
     }
 
-    public class JsonMappingTestClass : Resource
-    {
-        #region Mapping
-
-        public override IEnumerable<Class> GetTypes()
-        {
-            yield return to.JsonTestClass;
-        }
-
-        protected PropertyMapping<ObservableCollection<string>> stringTestMapping =
-            new PropertyMapping<ObservableCollection<string>>("stringTest", to.stringTest, new ObservableCollection<string>());
-
-        public ObservableCollection<string> stringTest
-        {
-            get { return GetValue(stringTestMapping); }
-            set { SetValue(stringTestMapping, value); }
-        }
-
-        #endregion
-
-        #region Constructors
-
-        public JsonMappingTestClass(Uri uri) : base(uri) { }
-
-        #endregion
-    }
-
     /// <summary>
     /// Counts the calls to <see cref="Equals(object)"/>, so a test can bound how often reading compares
     /// resources: a linear scan per resource shows as a count that grows with the square of the result.

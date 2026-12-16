@@ -24,9 +24,7 @@
 //
 // Copyright (c) Semiodesk GmbH 2026
 
-using Newtonsoft.Json;
 using NUnit.Framework;
-using Semiodesk.Trinity.Serialization;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -712,92 +710,6 @@ namespace Semiodesk.Trinity.Tests
 
             // Writing states an intention, so an unwritable tag is still an error.
             Assert.Throws<ArgumentException>(() => r.AddProperty(p, "x", "de DE"));
-        }
-
-        /// <summary>
-        /// Serializing a container keeps its untagged value.
-        /// </summary>
-        /// <remarks>
-        /// Both containers are <c>IEnumerable&lt;LangString&gt;</c>, so the default handling wrote a
-        /// bare array of tagged values and dropped <c>Invariant</c> — a value the container holds and
-        /// whose absence no reader of the JSON could detect. Reading one back is refused explicitly
-        /// rather than failing as an opaque Newtonsoft constructor error; the redesign is issue #51.
-        /// </remarks>
-        [Test]
-        public void SerializingAContainerKeepsTheUntaggedValue()
-        {
-            var store = StoreFactory.CreateStore("provider=dotnetrdf");
-            var model = store.CreateModel(new Uri("http://example.org/json"));
-            model.Clear();
-
-            var d = model.CreateResource<LocalizedDocument>(new Uri("semio:test:json"));
-            d.Title["de"] = "Hallo";
-            d.Title.Invariant = "plain";
-            d.Commit();
-
-            string json = JsonConvert.SerializeObject(d, new JsonResourceSerializerSettings(store));
-
-            StringAssert.Contains("Hallo", json);
-            StringAssert.Contains("plain", json, "The untagged value is part of the container.");
-
-            // Reading one back is a known limitation, recorded here so it is a stated fact rather
-            // than a surprise: a container is get-only, so Newtonsoft skips the property outright and
-            // the converter is never consulted. An edit made in the JSON is therefore ignored.
-            // The redesign is issue #51.
-            var back = JsonConvert.DeserializeObject<LocalizedDocument>(
-                json.Replace("Hallo", "Servus"), new JsonResourceSerializerSettings(store));
-
-            Assert.AreEqual("Hallo", back.Title["de"],
-                "A JSON edit to a container is ignored, because Newtonsoft skips the get-only property.");
-        }
-
-        /// <summary>
-        /// An unedited JSON round trip followed by <c>Commit()</c> must leave the store alone.
-        /// </summary>
-        /// <remarks>
-        /// This is the guard for a regression that was briefly introduced and is far worse than the
-        /// limitation above. Clearing containers before deserialization looks like the tidy thing to
-        /// do — a list mapping is cleared so the JSON replaces it rather than merging — but every step
-        /// after it is silent. The converter loads the resource from its model, which takes the
-        /// ADR-0039 commit snapshot; the clear empties the container; Newtonsoft then skips the
-        /// get-only property and never refills it; and the delta, seeing the snapshot on one side and
-        /// an empty container on the other, <b>deletes every stored value of that property</b>. The
-        /// converter assigns <c>Model</c> exactly so the result can be committed, so round-trip then
-        /// commit is the intended use.
-        /// <para>
-        /// Asserting only that the deserialized container is empty — which the previous version of the
-        /// test above did — passes happily while that is true. The commit is the assertion that matters.
-        /// </para>
-        /// </remarks>
-        [Test]
-        public void AnUneditedJsonRoundTripDoesNotDisturbTheStore()
-        {
-            var store = StoreFactory.CreateStore("provider=dotnetrdf");
-            var model = store.CreateModel(new Uri("http://example.org/roundtrip"));
-            model.Clear();
-
-            var uri = new Uri("semio:test:roundtrip");
-            var p = new Property(new Uri("semio:test:documentTitle"));
-
-            var d = model.CreateResource<LocalizedDocument>(uri);
-            d.Title["de"] = "Hallo";
-            d.Title.Invariant = "plain";
-            d.Commit();
-
-            Assert.AreEqual(2, StoredValues(model, uri, p).Count, "precondition: both values are stored.");
-
-            var settings = new JsonResourceSerializerSettings(store);
-            var back = JsonConvert.DeserializeObject<LocalizedDocument>(
-                JsonConvert.SerializeObject(d, settings), settings);
-
-            Assert.IsFalse(back.Title.IsEmpty, "The container still holds what the store holds.");
-            Assert.IsFalse(back.HasUnsavedChanges(),
-                "An unedited round trip is not a change; if it looks like one, the commit will act on it.");
-
-            back.Commit();
-
-            Assert.AreEqual(2, StoredValues(model, uri, p).Count,
-                "Committing an unedited round trip must not delete the stored values.");
         }
 
         private static List<string> StoredValues(IModel model, Uri subject, Property property)
