@@ -33,5 +33,27 @@ namespace Semiodesk.Trinity.Tests.Virtuoso
     /// Runs the literal round-trip suite against Virtuoso (ADR-0053).
     /// </summary>
     [TestFixture]
-    public class VirtuosoLiteralRoundTripTest : LiteralRoundTripTest<VirtuosoTestSetup> { }
+    public class VirtuosoLiteralRoundTripTest : LiteralRoundTripTest<VirtuosoTestSetup>
+    {
+        /// <summary>
+        /// The provider reports a time stored with <c>Z</c> and one stored with no zone alike.
+        /// </summary>
+        /// <remarks>
+        /// The server keeps them apart - <c>STR(?o)</c> returns the <c>Z</c> - but the cell does not (measured
+        /// on 7.2), so the time reads without it. Every other form runs.
+        /// </remarks>
+        [TestCase("10:15:00")]
+        [TestCase("10:15:00.25")]
+        [TestCase("10:15:00+02:00")]
+        [TestCase("10:15:00Z")]
+        public override void ATimeReadsAsItsLexicalForm(string lexical)
+        {
+            if (lexical.EndsWith("Z"))
+            {
+                Assert.Inconclusive("Virtuoso's provider does not tell a time with Z from one with no zone.");
+            }
+
+            base.ATimeReadsAsItsLexicalForm(lexical);
+        }
+    }
 }

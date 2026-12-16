@@ -160,9 +160,8 @@ namespace Semiodesk.Trinity.Store.Virtuoso
             {
                 // An xsd:time. The other stores bind it as its lexical string - no CLR type maps it yet
                 // (#83) - and this one handed out the provider type, which made any resource holding one
-                // unreadable: the commit snapshot found no serializer for it. Not ToXSD_String(), which
-                // appends a zone and milliseconds the stored literal did not have.
-                return XsdTypeMapper.DeserializeString(time.ToString(), XsdTime);
+                // unreadable: the commit snapshot found no serializer for it.
+                return XsdTypeMapper.DeserializeString(GetLexicalForm(time), XsdTime);
             }
             else if (cellValue is VirtuosoDateTimeOffset dto)
             {
@@ -170,6 +169,30 @@ namespace Semiodesk.Trinity.Store.Virtuoso
             }
             
             return cellValue;
+        }
+
+        /// <summary>
+        /// The lexical form of an <c>xsd:time</c>, as close to the stored one as the provider allows.
+        /// </summary>
+        /// <remarks>
+        /// Neither of the provider's two forms is it (measured on 7.2). <c>ToString()</c> pads a fraction to
+        /// seven digits and drops the zone. <c>ToXSD_String()</c> always writes milliseconds and a zone, and
+        /// its zone is <c>Z</c> both for a time stored with <c>Z</c> and for one stored with none. So an
+        /// offset is taken from it, and a <c>Z</c> is not: a time stored with <c>Z</c> reads without it.
+        /// </remarks>
+        private static string GetLexicalForm(VirtuosoTimeSpan time)
+        {
+            string lexical = time.ToString();
+
+            if (lexical.IndexOf('.') >= 0)
+            {
+                lexical = lexical.TrimEnd('0').TrimEnd('.');
+            }
+
+            string xsd = time.ToXSD_String();
+            int offset = xsd.LastIndexOfAny(new[] { '+', '-' });
+
+            return offset > 0 ? lexical + xsd.Substring(offset) : lexical;
         }
 
         /// <summary>
@@ -640,7 +663,10 @@ namespace Semiodesk.Trinity.Store.Virtuoso
 
                 foreach (BindingSet binding in bindings)
                 {
-                    UriRef currentUri = binding[_query.GetGlobalScopeVariableNames()[0]] as UriRef;
+                    // An unbound variable is absent from the binding (ADR-0053), so the indexer would throw.
+                    if (!binding.TryGetValue(_query.GetGlobalScopeVariableNames()[0], out object value)) continue;
+
+                    UriRef currentUri = value as UriRef;
 
                     if (currentUri == null) continue;
 

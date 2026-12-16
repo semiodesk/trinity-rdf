@@ -421,14 +421,17 @@ namespace Semiodesk.Trinity.Tests.Store
         /// No CLR type maps <c>xsd:time</c> yet (#83). Virtuoso handed out its own <c>VirtuosoTimeSpan</c>,
         /// for which the commit snapshot found no serializer, so any resource holding one threw on read.
         /// </remarks>
-        [Test]
-        public virtual void ATimeReadsAsItsLexicalForm()
+        [TestCase("10:15:00")]
+        [TestCase("10:15:00.25")]
+        [TestCase("10:15:00+02:00")]
+        [TestCase("10:15:00Z")]
+        public virtual void ATimeReadsAsItsLexicalForm(string lexical)
         {
-            SeedLiteral(_r1, "semio:test:time", Typed("10:15:00", "time"));
+            SeedLiteral(_r1, "semio:test:time", Typed(lexical, "time"));
             SeedLiteral(_r1, "semio:test:day", Typed("2026-09-21", "date"));
 
-            Assert.AreEqual("10:15:00", Model1.GetResource(_r1).ListValues(Property("semio:test:time")).Single(), "unmapped");
-            Assert.AreEqual("10:15:00", SelectValue(_r1, "semio:test:time"), "binding");
+            Assert.AreEqual(lexical, Model1.GetResource(_r1).ListValues(Property("semio:test:time")).Single(), "unmapped");
+            Assert.AreEqual(lexical, SelectValue(_r1, "semio:test:time"), "binding");
             Assert.AreEqual(new DateOnly(2026, 9, 21), Model1.GetResource<DatedThing>(_r1).Day,
                 "A time on the resource must not make it unreadable.");
         }
