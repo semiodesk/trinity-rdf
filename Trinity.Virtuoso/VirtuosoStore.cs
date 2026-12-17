@@ -267,22 +267,22 @@ namespace Semiodesk.Trinity.Store.Virtuoso
 
         public string CreateQuery(ISparqlQuery query)
         {
-            return CreateQuery(query, false);
+            return CreateQuery(query, null);
         }
 
         /// <summary>
         /// Creates the statement that runs a query.
         /// </summary>
         /// <param name="query">The query.</param>
-        /// <param name="asJson"><c>true</c> to get the result as one JSON text, see
-        /// <see cref="VirtuosoJson"/>.</param>
-        internal string CreateQuery(ISparqlQuery query, bool asJson)
+        /// <param name="format">The format to get the result in as one text, see <see cref="VirtuosoJson"/> and
+        /// <see cref="VirtuosoNTriples"/>, or <c>null</c> for a table.</param>
+        internal string CreateQuery(ISparqlQuery query, string format)
         {
             StringBuilder queryBuilder = new StringBuilder();
 
-            if (asJson)
+            if (format != null)
             {
-                queryBuilder.Append("DEFINE output:format \"JSON\" \n");
+                queryBuilder.Append("DEFINE output:format " + SparqlSerializer.SerializeString(format) + " \n");
             }
 
             // Add Virtuoso specific describe mode for Describe queries.
@@ -808,7 +808,8 @@ namespace Semiodesk.Trinity.Store.Virtuoso
                 // IsBlankId, not CanBeQuerySubject: the semantic question — is this a blank node that
                 // needs a server-minted identifier. Virtuoso then mints a nodeID:// IRI, which *is* a
                 // usable query subject, which is exactly why the two questions must stay apart.
-                if (resource.Uri.IsBlankId)
+                // A label can come without the flag, see UriExtensions.CanBeQuerySubject.
+                if (resource.Uri.IsBlankId || SparqlSerializer.SerializeUri(resource.Uri).StartsWith("_:", StringComparison.Ordinal))
                 {
                     // Virtuoso does not support the SPARQL 1.1 BNODE constructor. Therefore,
                     // we add a special id to the resource upon creation which we later
@@ -820,6 +821,14 @@ namespace Semiodesk.Trinity.Store.Virtuoso
 
                 string graph = SparqlSerializer.SerializeIriRef(modelUri);
                 var triples = SerializeTriples(resource, ignoreUnmappedProperties);
+
+                if (guid != null)
+                {
+                    // Written below, once the server has named the node. They need an operation of their own,
+                    // where the label would name another node, and Virtuoso converts even a DATA block holding a
+                    // time on a label as if it were a template (DT011).
+                    triples.RemoveAll(HoldsTime);
+                }
 
                 updateString = triples.Any(HoldsTime)
                     ? "SPARQL { " + BuildGroundUpdate(graph, Array.Empty<string>(), triples) + " }"
@@ -864,8 +873,11 @@ namespace Semiodesk.Trinity.Store.Virtuoso
                 string subject = SparqlSerializer.SerializeUri(resource.Uri);
                 var triples = SerializeTriples(resource, ignoreUnmappedProperties);
 
+                // With a time the two are separate operations after all. The subject stands in a DELETE
+                // template, not only in a pattern as DELETE WHERE would have it: a _: label there matches every
+                // triple of the graph, and in a template Virtuoso refuses it. See DeleteResource.
                 updateString = triples.Any(HoldsTime)
-                    ? string.Format("SPARQL {{ DELETE WHERE {{ GRAPH {0} {{ {1} ?p ?o. }} }} ; {2} }}",
+                    ? string.Format("SPARQL {{ DELETE {{ GRAPH {0} {{ {1} ?p ?o. }} }} WHERE {{ GRAPH {0} {{ {1} ?p ?o. }} }} ; {2} }}",
                         graph, subject, BuildGroundUpdate(graph, Array.Empty<string>(), triples))
                     : string.Format(@"
                     SPARQL
@@ -876,9 +888,6 @@ namespace Semiodesk.Trinity.Store.Virtuoso
             }
 
             ExecuteDirectQuery(updateString, transaction);
-
-            resource.IsNew = false;
-            resource.IsSynchronized = true;
 
             if (!string.IsNullOrEmpty(guid))
             {
@@ -900,7 +909,20 @@ namespace Semiodesk.Trinity.Store.Virtuoso
                     SparqlSerializer.SerializeString(guid));
 
                 ExecuteDirectQuery(updateString, transaction);
+
+                var times = SerializeTriples(resource, ignoreUnmappedProperties).Where(HoldsTime).ToList();
+
+                if (times.Count > 0)
+                {
+                    string insert = BuildGroundUpdate(SparqlSerializer.SerializeIriRef(modelUri), Array.Empty<string>(), times);
+
+                    ExecuteDirectQuery("SPARQL { " + insert + " }", transaction);
+                }
             }
+
+            // Last, because the snapshot it takes must not hold the id property.
+            resource.IsNew = false;
+            resource.IsSynchronized = true;
         }
 
 

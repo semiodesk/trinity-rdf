@@ -26,6 +26,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Semiodesk.Trinity
 {
@@ -40,10 +41,10 @@ namespace Semiodesk.Trinity
     /// one behind, next to the new value (ADR-0056, #79).
     /// </para>
     /// <para>
-    /// Keyed by the <c>predicate object</c> fragment Trinity writes for the value, which is how the commit
-    /// delta names a value too (ADR-0039). Only a literal that differs from it is recorded, so a resource
-    /// Trinity wrote has no records. They are never removed: after an edit away from a value and back, it is
-    /// written as it was stored.
+    /// Keyed by <see cref="HeldValue"/>, which is how the commit delta names a value too (ADR-0039). A value
+    /// gets a record only when one of its literals differs from what Trinity writes for it, so a resource
+    /// Trinity wrote has none. They are never removed: after an edit away from a value and back, it is written
+    /// as it was stored.
     /// </para>
     /// </remarks>
     internal sealed class StoredTerms
@@ -59,7 +60,7 @@ namespace Semiodesk.Trinity
             public readonly List<string> Alternates = new List<string>(0);
         }
 
-        private readonly Dictionary<string, Record> _records = new Dictionary<string, Record>(StringComparer.Ordinal);
+        private readonly Dictionary<HeldValue, Record> _records = new Dictionary<HeldValue, Record>();
 
         #endregion
 
@@ -68,58 +69,85 @@ namespace Semiodesk.Trinity
         /// <summary>
         /// Records a term the store holds for a value.
         /// </summary>
-        /// <param name="own">The fragment Trinity writes for the value.</param>
+        /// <param name="value">The value.</param>
         /// <param name="stored">The stored fragment.</param>
-        public void Add(string own, string stored)
+        public void Add(HeldValue value, string stored)
         {
-            AddTo(GetOrAdd(own).Written, stored);
+            AddTo(GetOrAdd(value).Written, stored);
+        }
+
+        /// <summary>
+        /// Records that the store holds the term Trinity writes for a value, if it has a record.
+        /// </summary>
+        /// <remarks>
+        /// Without one the term is the only one there is, and needs no remembering.
+        /// </remarks>
+        /// <param name="value">The value.</param>
+        public void AddOwn(HeldValue value)
+        {
+            if (_records.TryGetValue(value, out Record record))
+            {
+                AddTo(record.Written, value.Fragment);
+            }
         }
 
         /// <summary>
         /// Records a term the store might hold for a value, which is deleted with it but never written.
         /// </summary>
-        /// <param name="own">The fragment Trinity writes for the value.</param>
+        /// <param name="value">The value.</param>
         /// <param name="alternate">The other fragment.</param>
-        public void AddAlternate(string own, string alternate)
+        public void AddAlternate(HeldValue value, string alternate)
         {
-            AddTo(GetOrAdd(own).Alternates, alternate);
+            AddTo(GetOrAdd(value).Alternates, alternate);
         }
 
         /// <summary>
         /// The fragments a value is written as: what the store held for it, or Trinity's own.
         /// </summary>
-        /// <param name="own">The fragment Trinity writes for the value.</param>
-        public IEnumerable<string> GetWritten(string own)
+        /// <param name="stored">The records of the resource, or <c>null</c> if it has none.</param>
+        /// <param name="value">The value.</param>
+        public static IEnumerable<string> GetWritten(StoredTerms stored, HeldValue value)
         {
-            return _records.TryGetValue(own, out Record record) && record.Written.Count > 0
+            return stored != null && stored._records.TryGetValue(value, out Record record) && record.Written.Count > 0
                 ? record.Written
-                : (IEnumerable<string>)new[] { own };
+                : (IEnumerable<string>)new[] { value.Fragment };
         }
 
         /// <summary>
         /// The fragments to delete so that the store no longer holds a value.
         /// </summary>
         /// <remarks>
-        /// Trinity's own is always among them: a store can hold 7 under two datatypes, and the value they both
-        /// read as is one value.
+        /// Trinity's own only if the store held it. Oxigraph and Virtuoso take <c>"7"^^xsd:int</c> in an update
+        /// for <c>"7"^^xsd:integer</c>, so naming it without need can delete what the same commit keeps.
         /// </remarks>
-        /// <param name="own">The fragment Trinity writes for the value.</param>
-        public IEnumerable<string> GetDeleted(string own)
+        /// <param name="stored">The records of the resource, or <c>null</c> if it has none.</param>
+        /// <param name="value">The value.</param>
+        public static IEnumerable<string> GetDeleted(StoredTerms stored, HeldValue value)
         {
-            yield return own;
+            IEnumerable<string> written = GetWritten(stored, value);
 
-            if (_records.TryGetValue(own, out Record record))
-            {
-                foreach (string term in record.Written) yield return term;
-                foreach (string term in record.Alternates) yield return term;
-            }
+            return stored != null && stored._records.TryGetValue(value, out Record record)
+                ? written.Concat(record.Alternates)
+                : written;
         }
 
-        private Record GetOrAdd(string own)
+        /// <summary>
+        /// Indicates whether a term is the one the store holds for a value, as far as its reader could tell.
+        /// </summary>
+        /// <param name="stored">The records of the resource, or <c>null</c> if it has none.</param>
+        /// <param name="value">The value.</param>
+        /// <param name="term">The fragment of the term.</param>
+        public static bool IsHeldAs(StoredTerms stored, HeldValue value, string term)
         {
-            if (!_records.TryGetValue(own, out Record record))
+            return GetWritten(stored, value).Any(t => HeldValue.IsSameTerm(t, term))
+                || (stored != null && stored._records.TryGetValue(value, out Record record) && record.Alternates.Contains(term));
+        }
+
+        private Record GetOrAdd(HeldValue value)
+        {
+            if (!_records.TryGetValue(value, out Record record))
             {
-                _records[own] = record = new Record();
+                _records[value] = record = new Record();
             }
 
             return record;

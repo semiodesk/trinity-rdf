@@ -50,7 +50,7 @@ namespace Semiodesk.Trinity.Tests.Oxigraph
                 case xsd + "short":
                     return new TypedLiteral("42", new Uri(xsd + "integer"));
                 case xsd + "decimal":
-                case xsd + "double" when literal.Value != "INF":
+                case xsd + "double" when literal.Value == "1.5E0":
                     return new TypedLiteral("1.5", literal.Datatype);
                 case xsd + "boolean":
                     return new TypedLiteral("true", literal.Datatype);

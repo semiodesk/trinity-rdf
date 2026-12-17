@@ -77,6 +77,10 @@ namespace Semiodesk.Trinity.Tests.Virtuoso
         public void ATimeIsATimeOnly()
         {
             Assert.AreEqual(new TimeOnly(10, 15), VirtuosoSparqlQueryResult.ParseCellValue(new VirtuosoTimeSpan(10, 15, 0)));
+
+            // As the driver reports 20:00:00-05:00 and 01:00:00+02:00.
+            Assert.AreEqual(new TimeOnly(20, 0), VirtuosoSparqlQueryResult.ParseCellValue(new VirtuosoTimeSpan(-4, 0, 0)));
+            Assert.AreEqual(new TimeOnly(1, 0), VirtuosoSparqlQueryResult.ParseCellValue(new VirtuosoTimeSpan(25, 0, 0)));
         }
 
         /// <summary>

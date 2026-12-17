@@ -49,31 +49,7 @@ namespace Semiodesk.Trinity.Tests.Virtuoso
         #region Methods
 
         /// <summary>
-        /// A constructed graph holds numbers without quotes, and infinity as no JSON at all.
-        /// </summary>
-        [TestCase("1e+300", "double", "1E+300")]
-        [TestCase("100000", "double", "100000")]
-        [TestCase("inf", "double", "INF")]
-        [TestCase("-inf", "double", "-INF")]
-        [TestCase("nan", "double", "NaN")]
-        [TestCase("0.1000000014901161", "float", "0.1")]
-        [TestCase("123456789012345678901234567890.123456789", "decimal", "123456789012345678901234567890.123456789")]
-        [TestCase("9223372036854775807", "integer", "9223372036854775807")]
-        [TestCase("-5", "integer", "-5")]
-        [TestCase("\"true\"", "boolean", "true")]
-        [TestCase("\"2026\"", "gYear", "2026")]
-        public void AConstructedValueKeepsItsText(string json, string datatype, string expected)
-        {
-            string text = "{\n  \"http://e/s\" : { \"http://e/p\" : [ { \"type\" : \"literal\", \"value\" : " + json
-                + " , \"datatype\" : \"" + Xsd + datatype + "\" } ] }\n}\n";
-
-            Assert.AreEqual(
-                new Statement(new UriRef("http://e/s"), new UriRef("http://e/p"), new TypedLiteral(expected, new Uri(Xsd + datatype))),
-                VirtuosoJson.ReadStatements(text).Single());
-        }
-
-        /// <summary>
-        /// A selected boolean or number is written differently from a constructed one, and reads the same.
+        /// A boolean or number has the text the driver's own result cells give it.
         /// </summary>
         [TestCase("1", "boolean", "true")]
         [TestCase("0", "boolean", "false")]
@@ -90,49 +66,6 @@ namespace Semiodesk.Trinity.Tests.Virtuoso
 
             CollectionAssert.AreEqual(new[] { "o" }, row.Keys);
             Assert.AreEqual(new TypedLiteral(expected, new Uri(Xsd + datatype)), row["o"]);
-        }
-
-        /// <summary>
-        /// A blank node has one identifier in both formats, the one that can be used in an update.
-        /// </summary>
-        [Test]
-        public void ABlankNodeHasOneIdentifier()
-        {
-            Statement statement = VirtuosoJson.ReadStatements(
-                "{ \"_:vb10003\" : { \"http://e/p\" : [ { \"type\" : \"bnode\", \"value\" : \"_:vb10004\" } ] } }").Single();
-
-            var selected = (UriRef)VirtuosoJson.ReadBindings(
-                "{ \"results\": { \"bindings\": [ { \"o\": { \"type\": \"bnode\", \"value\": \"nodeID://b10003\" }} ] } }").Single()["o"];
-
-            Assert.AreEqual("nodeID://b10003", statement.Subject.OriginalString);
-            Assert.IsTrue(statement.Subject.IsBlankId);
-            Assert.AreEqual("nodeID://b10004", ((UriRef)statement.Object).OriginalString);
-            Assert.AreEqual(selected, statement.Subject);
-            Assert.IsTrue(selected.IsBlankId);
-        }
-
-        /// <summary>
-        /// A subject or predicate that is listed twice keeps the triples of both.
-        /// </summary>
-        [Test]
-        public void ARepeatedSubjectKeepsAllItsTriples()
-        {
-            const string a = "{ \"type\" : \"literal\", \"value\" : \"a\" }";
-            const string b = "{ \"type\" : \"literal\", \"value\" : \"b\" , \"lang\" : \"de-at\" }";
-            const string c = "{ \"type\" : \"uri\", \"value\" : \"http://e/c#d\" }";
-
-            var statements = VirtuosoJson.ReadStatements(
-                "{ \"http://e/s\" : { \"http://e/p\" : [ " + a + " , " + b + " ] , \"http://e/p\" : [ " + c + " ] } , \"http://e/s\" : { \"http://e/q\" : [ " + a + " ] } }");
-
-            CollectionAssert.AreEqual(new[]
-            {
-                new Statement(new UriRef("http://e/s"), new UriRef("http://e/p"), "a"),
-                new Statement(new UriRef("http://e/s"), new UriRef("http://e/p"), new LangString("b", "de-at")),
-                new Statement(new UriRef("http://e/s"), new UriRef("http://e/p"), new UriRef("http://e/c#d")),
-                new Statement(new UriRef("http://e/s"), new UriRef("http://e/q"), "a")
-            }, statements);
-
-            CollectionAssert.IsEmpty(VirtuosoJson.ReadStatements("{ }\n"));
         }
 
         #endregion

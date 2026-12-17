@@ -48,7 +48,7 @@ namespace Semiodesk.Trinity.Tests.Virtuoso
                 case xsd + "integer":
                     return new TypedLiteral("42", literal.Datatype);
                 case xsd + "decimal":
-                case xsd + "double" when literal.Value != "INF":
+                case xsd + "double" when literal.Value == "1.5E0":
                     return new TypedLiteral("1.5", literal.Datatype);
                 case xsd + "boolean":
                     return new TypedLiteral("true", literal.Datatype);

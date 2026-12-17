@@ -52,6 +52,8 @@ namespace Semiodesk.Trinity.Tests.Store
 
         private UriRef _r1;
 
+        private UriRef _r2;
+
         #endregion
 
         #region Methods
@@ -62,6 +64,7 @@ namespace Semiodesk.Trinity.Tests.Store
             base.SetUp();
 
             _r1 = BaseUri.GetUriRef("stored-term-1");
+            _r2 = BaseUri.GetUriRef("stored-term-2");
         }
 
         /// <summary>
@@ -92,6 +95,8 @@ namespace Semiodesk.Trinity.Tests.Store
             yield return Case("time", "time", Typed("10:15:00", "time"), t => t.Time = t.Time.AddHours(1), "11:15:00");
             yield return Case("time with Z", "time", Typed("10:15:00Z", "time"), t => t.Time = t.Time.AddHours(1), "11:15:00");
             yield return Case("time with an offset", "time", Typed("10:15:00+02:00", "time"), t => t.Time = t.Time.AddHours(1), "11:15:00");
+            yield return Case("time on the next day in UTC", "time", Typed("20:00:00-05:00", "time"), t => t.Time = t.Time.AddHours(1), "21:00:00");
+            yield return Case("time on the previous day in UTC", "time", Typed("01:00:00+02:00", "time"), t => t.Time = t.Time.AddHours(1), "02:00:00");
             yield return Case("time with a padded fraction", "time", Typed("10:15:00.50", "time"), t => t.Time = new TimeOnly(11, 15), "11:15:00");
             yield return Case("time in a string", "text", Typed("10:15:00+02:00", "time"), t => t.Text = "b", "b");
             yield return Case("gYear", "literal", Typed("2026", "gYear"), t => t.Literal = new TypedLiteral("2027", t.Literal.Datatype), "2027");
@@ -222,6 +227,111 @@ namespace Semiodesk.Trinity.Tests.Store
         }
 
         /// <summary>
+        /// Replacing a value with a literal of another datatype writes that datatype.
+        /// </summary>
+        /// <remarks>
+        /// The <see cref="int"/> read from an <c>xsd:integer</c> and the <c>xsd:int</c> that replaces it have the
+        /// same text in Trinity's own serialization, and were taken for one value: the commit wrote nothing.
+        /// </remarks>
+        [TestCase("7", "integer", "7", "int")]
+        [TestCase("7", "int", "7", "integer")]
+        [TestCase("007", "int", "7", "int")]
+        [TestCase("7", "integer", "7.0", "decimal")]
+        [TestCase("2026-09-21T10:15:00", "dateTime", "2026-09-21T10:15:00Z", "dateTime")]
+        [TestCase("a", "string", "a", "token")]
+        [TestCase("a", "token", "a", "string")]
+        public virtual void ALiteralOfAnotherDatatypeReplacesTheStoredTerm(string text, string datatype, string newText, string newDatatype)
+        {
+            Seed(_r1, "unmapped", Typed(text, datatype));
+            Seed(_r2, "unmapped", Typed(newText, newDatatype));
+
+            var property = new Property(new Uri(Prefix + "unmapped"));
+            var thing = Model1.GetResource<StoredTermThing>(_r1);
+
+            thing.RemoveProperty(property, ExactTerms(_r1, "unmapped").Single());
+
+            CollectionAssert.IsEmpty(thing.ListValues(property));
+
+            thing.AddProperty(property, new TypedLiteral(newText, new Uri(Xsd + newDatatype)));
+            thing.Commit();
+
+            CollectionAssert.AreEqual(StoredTerms(Model1, _r2, "unmapped"), StoredTerms(Model1, _r1, "unmapped"));
+            Assert.IsFalse(thing.HasUnsavedChanges());
+        }
+
+        /// <summary>
+        /// A literal is found and removed by the term the store holds, whatever value it was read as.
+        /// </summary>
+        [TestCase("text", "a", "token")]
+        [TestCase("text", "a", "string")]
+        [TestCase("number", "7", "integer")]
+        [TestCase("unmapped", "a", "string")]
+        [TestCase("unmapped", "007", "int")]
+        [TestCase("literal", "7", "integer")]
+        public virtual void AStoredTermCanBeFoundAndRemoved(string name, string text, string datatype)
+        {
+            Seed(_r1, name, Typed(text, datatype));
+
+            var property = new Property(new Uri(Prefix + name));
+            var literal = ExactTerms(_r1, name).Single();
+            var thing = Model1.GetResource<StoredTermThing>(_r1);
+
+            Assert.IsTrue(thing.HasProperty(property, literal));
+            Assert.IsFalse(thing.HasProperty(property, new TypedLiteral(literal.Value, new Uri("http://example.org/other"))));
+
+            thing.RemoveProperty(property, literal);
+            thing.Commit();
+
+            CollectionAssert.IsEmpty(Stored(_r1, name));
+        }
+
+        /// <summary>
+        /// A new blank node keeps its time, and both are one node.
+        /// </summary>
+        /// <remarks>
+        /// On Virtuoso a time needs an update of its own, and a blank node label names another node in each.
+        /// </remarks>
+        [Test]
+        public virtual void ANewBlankNodeKeepsItsTime()
+        {
+            var time = new Property(new Uri(Prefix + "time"));
+            var number = new Property(new Uri(Prefix + "number"));
+
+            var node = (Resource)Model1.CreateResource(new UriRef("_:timed", true));
+            node.AddProperty(time, new TimeOnly(10, 15));
+            node.AddProperty(number, 7);
+            node.Commit();
+
+            var row = Model1.GetBindings(new SparqlQuery("SELECT ?time ?number WHERE { ?s @time ?time . ?s @number ?number }")
+                .Bind("@time", time.Uri)
+                .Bind("@number", number.Uri)).Single();
+
+            Assert.AreEqual(new TimeOnly(10, 15), row["time"]);
+            Assert.AreEqual(7, row["number"]);
+            Assert.AreEqual(1, Model1.GetBindings(new SparqlQuery("SELECT DISTINCT ?s WHERE { ?s ?p ?o }")).Count());
+        }
+
+        /// <summary>
+        /// Replacing a resource that has not been read drops what it does not carry, also when it has a time.
+        /// </summary>
+        [Test]
+        public virtual void ReplacingAnUnreadResourceWithATimeReplacesItOnly()
+        {
+            Seed(_r1, "number", Typed("7", "integer"));
+            Seed(_r1, "time", Typed("10:15:00", "time"));
+            Seed(_r2, "number", Typed("7", "integer"));
+
+            var thing = new StoredTermThing(_r1) { Time = new TimeOnly(11, 15) };
+            thing.SetModel(Model1);
+            thing.IsNew = false;
+            thing.Commit();
+
+            CollectionAssert.IsEmpty(Stored(_r1, "number"));
+            CollectionAssert.AreEqual(new[] { "11:15:00" }, Stored(_r1, "time"));
+            CollectionAssert.AreEqual(new[] { "7" }, Stored(_r2, "number"));
+        }
+
+        /// <summary>
         /// Clearing a property removes the stored literal.
         /// </summary>
         [Test]
@@ -338,6 +448,31 @@ namespace Semiodesk.Trinity.Tests.Store
         }
 
         /// <summary>
+        /// A value stored under two datatypes is copied as both, whichever was read last.
+        /// </summary>
+        [Test]
+        public virtual void AddingToAnotherModelKeepsBothTermsOfAValue()
+        {
+            foreach (string datatype in new[] { "int", "integer" })
+            {
+                Seed(_r1, "numbers", Typed("7", datatype));
+                Seed(_r1, "unmapped", Typed("7", datatype));
+            }
+
+            var thing = Model1.GetResource<StoredTermThing>(_r1);
+
+            foreach (TypedLiteral literal in ExactTerms(_r1, "unmapped"))
+            {
+                Assert.IsTrue(thing.HasProperty(new Property(new Uri(Prefix + "unmapped")), literal));
+            }
+
+            Model2.AddResource(thing);
+
+            CollectionAssert.AreEqual(StoredTerms(Model1, _r1, "numbers"), StoredTerms(Model2, _r1, "numbers"));
+            CollectionAssert.AreEqual(StoredTerms(Model1, _r1, "unmapped"), StoredTerms(Model2, _r1, "unmapped"));
+        }
+
+        /// <summary>
         /// Adding a resource to another model copies its literals as they are stored.
         /// </summary>
         [TestCase(true)]
@@ -389,6 +524,20 @@ namespace Semiodesk.Trinity.Tests.Store
         protected List<string> Stored(Uri subject, string property)
         {
             return StoredTerms(Model1, subject, property).Select(t => t.Item1).ToList();
+        }
+
+        /// <summary>
+        /// Every stored value as the store hands it out, which is not always what it was given: Oxigraph turns an
+        /// <c>xsd:int</c> into an <c>xsd:integer</c>.
+        /// </summary>
+        protected List<TypedLiteral> ExactTerms(Uri subject, string property)
+        {
+            return Model1.ExecuteQuery(new SparqlQuery("SELECT ?o WHERE { @s @p ?o }")
+                .Bind("@s", subject)
+                .Bind("@p", new Uri(Prefix + property)))
+                .GetBindings(exactTerms: true)
+                .Select(b => b["o"] as TypedLiteral ?? new TypedLiteral((string)b["o"], new Uri(Xsd + "string")))
+                .ToList();
         }
 
         /// <summary>

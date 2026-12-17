@@ -74,7 +74,7 @@ namespace Semiodesk.Trinity.Tests.Store
                 "2026-09-23^^date", "2026-09-23+02:00^^date", "2026-09-23T10:15:00^^dateTime",
                 "2026-09-23T10:15:00Z^^dateTime", "2026-09-23T10:15:00+02:00^^dateTime", "10:15:00^^time",
                 "10:15:00Z^^time", "P14D^^duration", "P1M^^duration", "2026^^gYear", "a^^token", "a^^urn:dt:custom",
-                "1.5E0^^double", "INF^^double", "http://example.org/a^^anyURI"
+                "1.5E0^^double", "INF^^double", "0.30000000000000004^^double", "http://example.org/a^^anyURI"
             })
             {
                 string[] parts = literal.Split("^^");
@@ -191,8 +191,8 @@ namespace Semiodesk.Trinity.Tests.Store
         /// Any text comes back as it was stored, whatever format the store sends it in.
         /// </summary>
         /// <remarks>
-        /// The last three are for Virtuoso, whose JSON is read here: text that looks like its syntax, a date that
-        /// a JSON reader converts, and a character its N-Triples output destroys.
+        /// The last three are for Virtuoso, whose JSON and N-Triples are read here: text that looks like their
+        /// syntax, a date that a JSON reader converts, and a character that needs the long escape.
         /// </remarks>
         [Test]
         public virtual void AnyTextIsReadAsItIsStored()
@@ -200,7 +200,7 @@ namespace Semiodesk.Trinity.Tests.Store
             var datatype = new Uri("http://example.org/datatype");
 
             string[] values = HostileLiterals.Values(Model2.Uri)
-                .Concat(new[] { "\"value\" : 1.5 , inf } ]", "2026-09-23T10:15:00", char.ConvertFromUtf32(0x1F600) })
+                .Concat(new[] { "\"value\" : 1.5 } ] \"^^<a> .", "2026-09-23T10:15:00", char.ConvertFromUtf32(0x1F600) })
                 .ToArray();
 
             var subjects = new Dictionary<UriRef, string>();
@@ -367,8 +367,7 @@ namespace Semiodesk.Trinity.Tests.Store
             var rows = Model1.AsQueryable<StoredTermThing>().Select(t => new { t.Note, t.Literal }).ToList();
 
             CollectionAssert.AreEquivalent(
-                literals.Select((l, i) => new { Note = "note " + i, Literal = l }).Append(new { Note = "other", Literal = (TypedLiteral)null }),
-                rows);
+                literals.Select((l, i) => new { Note = "note " + i, Literal = l }), rows, "A resource without the property has no row.");
         }
 
         #region Helpers

@@ -188,12 +188,20 @@ namespace Semiodesk.Trinity.Store.Virtuoso
         }
 
         /// <remarks>
+        /// <para>
         /// Neither of the driver's two forms is the lexical one (measured on 7.2). <c>ToString()</c> pads a
         /// fraction to seven digits and drops the zone; <c>ToXSD_String()</c> always writes milliseconds.
+        /// </para>
+        /// <para>
+        /// The driver adds the offset to the time in UTC and does not wrap the sum, so it reports
+        /// <c>20:00:00-05:00</c> as minus four hours and <c>01:00:00+02:00</c> as 25.
+        /// </para>
         /// </remarks>
         private static string Format(VirtuosoTimeSpan time)
         {
-            string text = time.Value.ToString("c", CultureInfo.InvariantCulture);
+            long ticks = time.Value.Ticks % TimeSpan.TicksPerDay;
+
+            string text = TimeSpan.FromTicks(ticks < 0 ? ticks + TimeSpan.TicksPerDay : ticks).ToString("c", CultureInfo.InvariantCulture);
 
             return text.IndexOf('.') < 0 ? text : text.TrimEnd('0');
         }
@@ -226,6 +234,77 @@ namespace Semiodesk.Trinity.Store.Virtuoso
         private static string FormatOffset(TimeSpan offset)
         {
             return (offset < TimeSpan.Zero ? "-" : "+") + offset.ToString(@"hh\:mm", CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>
+        /// Reads an IRI or a blank node.
+        /// </summary>
+        /// <remarks>
+        /// A result table and JSON name a blank node <c>nodeID://b1</c>, and N-Triples names the same one
+        /// <c>_:vb1</c> (measured on 7.2). Only the first can be used in an update.
+        /// </remarks>
+        public static UriRef CreateIdentifier(string identifier)
+        {
+            if (identifier.StartsWith("_:v", StringComparison.Ordinal))
+            {
+                identifier = "nodeID://" + identifier.Substring(3);
+            }
+
+            return new UriRef(identifier, identifier.StartsWith("nodeID://", StringComparison.Ordinal));
+        }
+
+        /// <summary>
+        /// Creates a typed literal from a text result.
+        /// </summary>
+        /// <param name="text">The text the server wrote for it.</param>
+        /// <param name="datatype">Its datatype.</param>
+        public static TypedLiteral CreateLiteral(string text, string datatype)
+        {
+            return new TypedLiteral(ReadText(text, datatype), new UriRef(datatype));
+        }
+
+        /// <remarks>
+        /// The server holds a boolean and a floating-point number as a binary value, so there is no stored text
+        /// to preserve, and it writes the number with twenty digits. This gives it the text the driver's result
+        /// cells get.
+        /// </remarks>
+        private static string ReadText(string value, string datatype)
+        {
+            switch (datatype)
+            {
+                case Xsd + "boolean":
+                    return value == "1" ? "true" : value == "0" ? "false" : value;
+
+                case Xsd + "double":
+                    return TryReadDouble(value, out double number) ? XsdTypeMapper.SerializeObject(number) : value;
+
+                case Xsd + "float":
+                    return TryReadDouble(value, out double single) ? XsdTypeMapper.SerializeObject((float)single) : value;
+
+                default:
+                    return value;
+            }
+        }
+
+        private static bool TryReadDouble(string value, out double number)
+        {
+            switch (value.ToUpperInvariant())
+            {
+                case "INF":
+                    number = double.PositiveInfinity;
+                    return true;
+
+                case "-INF":
+                    number = double.NegativeInfinity;
+                    return true;
+
+                case "NAN":
+                    number = double.NaN;
+                    return true;
+
+                default:
+                    return double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out number);
+            }
         }
 
         #endregion

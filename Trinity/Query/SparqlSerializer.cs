@@ -645,9 +645,7 @@ namespace Semiodesk.Trinity
                     continue;
                 }
 
-                string own = SerializePredicateObject(value.Item1, value.Item2);
-
-                foreach (string term in stored?.GetWritten(own) ?? new[] { own })
+                foreach (string term in StoredTerms.GetWritten(stored, new HeldValue(value.Item1, value.Item2)))
                 {
                     result.Append(term).Append("; ");
                 }
@@ -709,24 +707,42 @@ namespace Semiodesk.Trinity
             // from the write by the filter is never mistaken for a deletion.
             var currentForRemoval = ignoreUnmappedProperties ? SerializeValueSet(resource, false) : current;
 
-            deleteTriples = persisted.Where(t => !currentForRemoval.Contains(t)).ToList();
-            insertTriples = current.Where(t => !persisted.Contains(t)).ToList();
+            var removed = persisted.Where(v => !currentForRemoval.Contains(v)).ToList();
+            var added = current.Where(v => !persisted.Contains(v)).ToList();
 
-            // The comparison above is between values, each named by what Trinity writes for it. What the store
-            // holds for a value can be another term, and then that is the one to delete: "7"^^xsd:int deletes
-            // nothing where the store holds "7"^^xsd:integer, and both the old and the new value remained
-            // (ADR-0056, #79).
-            if (resource.StoredTerms is StoredTerms stored)
-            {
-                var kept = new HashSet<string>(currentForRemoval.SelectMany(stored.GetWritten), StringComparer.Ordinal);
+            // The comparison above is between values. What the store holds for one can be another term than
+            // Trinity writes, and then that is the one to delete: "7"^^xsd:int deletes nothing where the store
+            // holds "7"^^xsd:integer, and both the old and the new value remained (ADR-0056, #79).
+            StoredTerms stored = resource.StoredTerms;
 
-                // Not a term some value the resource still holds is written as. DELETE runs before INSERT in
-                // one modify, but a layered view stages the two in the other order.
-                deleteTriples = deleteTriples.SelectMany(stored.GetDeleted).Distinct().Where(t => !kept.Contains(t)).ToList();
-                insertTriples = insertTriples.SelectMany(stored.GetWritten).ToList();
-            }
+            // Two values can share a term: an int and the TypedLiteral the caller replaced it with. It is not
+            // deleted then. In one modify the insert would put it back, but a layered view stages the two in the
+            // other order.
+            deleteTriples = ExceptTerms(removed.SelectMany(v => StoredTerms.GetDeleted(stored, v)), removed, currentForRemoval, stored);
+
+            // Nor is it inserted if it is all there is to write. Beside a delete it is, because the store may
+            // take the two terms for one.
+            insertTriples = deleteTriples.Count > 0
+                ? added.SelectMany(v => StoredTerms.GetWritten(stored, v)).Distinct().ToList()
+                : ExceptTerms(added.SelectMany(v => StoredTerms.GetWritten(stored, v)), added, persisted, stored);
 
             return true;
+        }
+
+        /// <summary>
+        /// The terms of some values, without those that another set of values is written as too.
+        /// </summary>
+        private static List<string> ExceptTerms(IEnumerable<string> terms, List<HeldValue> values, HashSet<HeldValue> others, StoredTerms stored)
+        {
+            if (values.Count == 0)
+            {
+                return new List<string>();
+            }
+
+            var excluded = new HashSet<string>(
+                others.SelectMany(v => StoredTerms.GetWritten(stored, v)).Select(HeldValue.Normalize), StringComparer.Ordinal);
+
+            return terms.Distinct().Where(t => !excluded.Contains(HeldValue.Normalize(t))).ToList();
         }
 
         /// <summary>
@@ -738,21 +754,20 @@ namespace Semiodesk.Trinity
         /// </remarks>
         internal static IEnumerable<string> SerializeWrittenTerms(Resource resource, bool ignoreUnmappedProperties)
         {
-            var values = SerializeValueSet(resource, ignoreUnmappedProperties);
-
-            return resource.StoredTerms is StoredTerms stored ? values.SelectMany(stored.GetWritten) : values;
+            return SerializeValueSet(resource, ignoreUnmappedProperties)
+                .SelectMany(v => StoredTerms.GetWritten(resource.StoredTerms, v));
         }
 
         /// <summary>
-        /// The resource's values, each as the <c>predicate object</c> fragment Trinity writes for it.
+        /// The resource's values, for comparing two states of it.
         /// </summary>
         /// <remarks>
-        /// This identifies a value, for comparing two states of a resource. What the store holds for it can be
-        /// another term; see <see cref="StoredTerms"/>.
+        /// What the store holds for a value can be another term than the one named here; see
+        /// <see cref="StoredTerms"/>.
         /// </remarks>
-        internal static HashSet<string> SerializeValueSet(IResource resource, bool ignoreUnmappedProperties)
+        internal static HashSet<HeldValue> SerializeValueSet(IResource resource, bool ignoreUnmappedProperties)
         {
-            var result = new HashSet<string>(StringComparer.Ordinal);
+            var result = new HashSet<HeldValue>();
 
             foreach (var value in resource.ListValues(ignoreUnmappedProperties))
             {
@@ -761,7 +776,7 @@ namespace Semiodesk.Trinity
                     continue;
                 }
 
-                result.Add(SerializePredicateObject(value.Item1, value.Item2));
+                result.Add(new HeldValue(value.Item1, value.Item2));
             }
 
             return result;

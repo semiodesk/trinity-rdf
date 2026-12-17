@@ -177,14 +177,7 @@ namespace Semiodesk.Trinity.Query.Sparql
                     continue;
                 }
 
-                if (!exactTerms)
-                {
-                    list.Add(CoerceValue(value, elementType));
-                }
-                else if (CoerceTerm(value, elementType) is TypedLiteral literal)
-                {
-                    list.Add(literal);
-                }
+                list.Add(exactTerms ? CoerceTerm(value, elementType) : CoerceValue(value, elementType));
             }
 
             return list;
@@ -295,16 +288,9 @@ namespace Semiodesk.Trinity.Query.Sparql
         /// Coerces an exact term to the expected .NET type.
         /// </summary>
         /// <remarks>
-        /// <para>
         /// A <see cref="TypedLiteral"/> column receives what a property of that type reads: the literal as it is
         /// stored, also where a .NET value exists for it. A query that projects one therefore asks for exact
         /// terms, and its other columns are converted here as they would have been by the reader.
-        /// </para>
-        /// <para>
-        /// Such a property does not read a link or a tagged literal, so those yield <c>null</c>. They are dropped
-        /// here and not by a filter on the language, as a <see cref="string"/> has one: a variable with that
-        /// filter is compared by its text, which would ignore the datatype in a <c>Where</c>.
-        /// </para>
         /// </remarks>
         private static object CoerceTerm(object term, Type type)
         {
@@ -359,6 +345,13 @@ namespace Semiodesk.Trinity.Query.Sparql
             if (type == typeof(string) && XsdTypeMapper.IsReadAsText(value))
             {
                 return value is TypedLiteral literal ? literal.Value : XsdTypeMapper.SerializeObject(value);
+            }
+
+            // A time with a default for resources that have none is projected as text. See
+            // SparqlQueryTranslator.Comparable.
+            if (value is string time && XsdTypeMapper.IsTime(type))
+            {
+                return XsdTypeMapper.DeserializeString(time, XsdTypeMapper.GetXsdTypeUri(type));
             }
 
             return Convert.ChangeType(value, type, CultureInfo.InvariantCulture);

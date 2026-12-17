@@ -66,12 +66,6 @@ namespace Semiodesk.Trinity.Tests.Virtuoso
             Assert.Inconclusive("Virtuoso cannot parse an xsd:time in a filter: DT011.");
         }
 
-        [Test]
-        public override void ATimeFindsItsResourceInLinq()
-        {
-            Assert.Inconclusive("Virtuoso cannot parse an xsd:time in a filter: DT011.");
-        }
-
         /// <summary>
         /// A datatype and a language are read with their names when they are first used after the connection
         /// loaded the names it knows.

@@ -657,6 +657,20 @@ namespace Semiodesk.Trinity
         }
 
         /// <summary>
+        /// Indicates whether a type is the one an <c>xsd:time</c> is read as.
+        /// </summary>
+        /// <param name="type">A .NET type, or <c>null</c>.</param>
+        /// <returns><c>true</c> for <c>TimeOnly</c>, which the netstandard2.0 build does not have.</returns>
+        internal static bool IsTime(Type type)
+        {
+#if NET6_0_OR_GREATER
+            return type == typeof(TimeOnly);
+#else
+            return false;
+#endif
+        }
+
+        /// <summary>
         /// Indicates whether a <see cref="string"/> member receives the text of a value from the store.
         /// </summary>
         /// <remarks>

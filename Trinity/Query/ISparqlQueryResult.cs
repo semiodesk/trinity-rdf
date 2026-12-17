@@ -159,6 +159,12 @@ namespace Semiodesk.Trinity
         /// <summary>
         /// Writes the triples <see cref="GetStatements"/> returns to a stream, without converting their values.
         /// </summary>
+        /// <remarks>
+        /// The text and datatype of a literal are written as they are stored, in every format. The writers
+        /// normalize an IRI, for example to a lower-case host and without a default port, which makes it
+        /// another resource to RDF. <see cref="RdfSerializationFormat.JsonLd"/> does so only for datatypes; for
+        /// full control, serialize <see cref="GetStatements"/> yourself.
+        /// </remarks>
         /// <param name="stream">The stream to write to.</param>
         /// <param name="format">The serialization format.</param>
         /// <param name="leaveOpen">Set this to true to leave the stream open.</param>

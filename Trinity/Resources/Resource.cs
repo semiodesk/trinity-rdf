@@ -177,12 +177,22 @@ namespace Semiodesk.Trinity
         /// Null until the resource has been synchronized at least once. A null snapshot means no delta
         /// can be computed and the writer must fall back to replacing the whole resource.
         /// </remarks>
-        internal HashSet<string> PersistedValues { get; private set; }
+        internal HashSet<HeldValue> PersistedValues { get; private set; }
 
         /// <summary>
         /// The literals the store spells differently from Trinity, or <c>null</c> if there are none.
         /// </summary>
         internal StoredTerms StoredTerms { get; private set; }
+
+        /// <summary>
+        /// The values read since the last snapshot whose literals are what Trinity writes for them.
+        /// </summary>
+        /// <remarks>
+        /// Needed only for a value the store holds twice, as <c>"7"^^xsd:int</c> and as
+        /// <c>"7"^^xsd:integer</c>, and the second can come last. So they are noted as they are, and serialized
+        /// only if the resource turns out to have records.
+        /// </remarks>
+        private List<KeyValuePair<Property, object>> _ownTerms;
 
         /// <summary>
         /// Indicates whether this resource holds values that differ from what is known to be in the
@@ -215,6 +225,16 @@ namespace Semiodesk.Trinity
         /// </summary>
         private void CapturePersistedValues()
         {
+            if (StoredTerms != null && _ownTerms != null)
+            {
+                foreach (var own in _ownTerms)
+                {
+                    StoredTerms.AddOwn(new HeldValue(own.Key, own.Value));
+                }
+            }
+
+            _ownTerms = null;
+
             // Unmapped properties are included: they are part of the resource in the store, and
             // leaving them out would make them look like additions on the next commit.
             PersistedValues = SparqlSerializer.SerializeValueSet(this, false);
@@ -486,15 +506,25 @@ namespace Semiodesk.Trinity
             object value = XsdTypeMapper.DeserializeTerm(term);
             object held = AddValue(property, value, ListReadings(value, term), true);
 
-            if (held == null || (alternates.Length == 0 && XsdTypeMapper.IsWrittenAs(term, held)))
+            if (held == null)
             {
                 return;
             }
 
-            string own = SparqlSerializer.SerializePredicateObject(property, held);
+            bool isOwn = XsdTypeMapper.IsWrittenAs(term, held);
+
+            if (isOwn && alternates.Length == 0)
+            {
+                _ownTerms = _ownTerms ?? new List<KeyValuePair<Property, object>>();
+                _ownTerms.Add(new KeyValuePair<Property, object>(property, held));
+
+                return;
+            }
+
+            var own = new HeldValue(property, held);
 
             StoredTerms = StoredTerms ?? new StoredTerms();
-            StoredTerms.Add(own, SparqlSerializer.SerializePredicateObject(property, term));
+            StoredTerms.Add(own, isOwn ? own.Fragment : SparqlSerializer.SerializePredicateObject(property, term));
 
             foreach (object alternate in alternates)
             {
@@ -1119,34 +1149,34 @@ namespace Semiodesk.Trinity
         /// </summary>
         /// <remarks>
         /// A <see cref="TypedLiteral"/> whose datatype has a .NET type is read back as that type, so
-        /// <c>"7"^^xsd:integer</c> is an <see cref="int"/> after a commit and a reload. Without this, a caller who
-        /// added one could then neither find nor remove it.
+        /// <c>"7"^^xsd:integer</c> is an <see cref="int"/> after a commit and a reload, and a <see cref="string"/>
+        /// property holds the text of an <c>xsd:token</c>. Without this, a caller who added one could then
+        /// neither find nor remove it.
         /// </remarks>
         /// <param name="property">The property.</param>
         /// <param name="value">The value asked for.</param>
         /// <returns>The held value the store has this literal for, or <paramref name="value"/> itself.</returns>
         private object ResolveTypedLiteral(Property property, object value)
         {
-            if (!(value is TypedLiteral literal) || ListValues(property).Contains(literal))
+            if (!(value is TypedLiteral literal) || !SparqlSerializer.IsWritableIriRef(literal.Datatype) || ListValues(property).Contains(literal))
             {
                 return value;
             }
 
-            object native = XsdTypeMapper.DeserializeTerm(literal);
-
-            if (native is TypedLiteral)
-            {
-                return value;
-            }
-
-            object held = GetPropertyMapping(property, native)?.ConvertValue(native) ?? native;
-
-            string own = SparqlSerializer.SerializePredicateObject(property, held);
             string term = SparqlSerializer.SerializePredicateObject(property, literal);
 
-            bool isHeldAs = (StoredTerms?.GetWritten(own) ?? new[] { own }).Contains(term);
+            // The same readings the result reader goes through, so a value is found wherever it was put.
+            foreach (object reading in ListReadings(XsdTypeMapper.DeserializeTerm(literal), literal))
+            {
+                object held = GetPropertyMapping(property, reading)?.ConvertValue(reading) ?? reading;
 
-            return isHeldAs ? native : value;
+                if (!(held is TypedLiteral) && StoredTerms.IsHeldAs(StoredTerms, new HeldValue(property, held), term))
+                {
+                    return reading;
+                }
+            }
+
+            return value;
         }
 
         /// <summary>

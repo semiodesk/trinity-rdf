@@ -526,7 +526,7 @@ namespace Semiodesk.Trinity.Store.Virtuoso
         /// <returns>An enumeration of bound solution variables (BindingSet).</returns>
         public IEnumerable<BindingSet> GetBindings()
         {
-            return GenerateBindings(Execute(false));
+            return GenerateBindings(Execute());
         }
 
         /// <summary>
@@ -546,7 +546,7 @@ namespace Semiodesk.Trinity.Store.Virtuoso
                 throw new ArgumentException("Cannot return bindings for queries of type " + _query.QueryType);
             }
 
-            return VirtuosoJson.ReadBindings(ExecuteJson());
+            return VirtuosoJson.ReadBindings(ExecuteText("JSON"));
         }
 
         /// <summary>
@@ -562,7 +562,7 @@ namespace Semiodesk.Trinity.Store.Virtuoso
 
             if (_query.QueryType != SparqlQueryType.Select)
             {
-                return VirtuosoJson.ReadStatements(ExecuteJson());
+                return VirtuosoNTriples.Read(ExecuteText("NT"));
             }
 
             string[] variables = _query.GetGlobalScopeVariableNames();
@@ -582,18 +582,22 @@ namespace Semiodesk.Trinity.Store.Virtuoso
             _store.Write(stream, GetStatements(), format, leaveOpen);
         }
 
-        private string ExecuteJson()
+        /// <summary>
+        /// Runs the query and returns the result as one text.
+        /// </summary>
+        /// <param name="format">A value for Virtuoso's <c>output:format</c>.</param>
+        private string ExecuteText(string format)
         {
-            return Execute(true).Rows[0][0].ToString();
+            return Execute(format).Rows[0][0].ToString();
         }
 
-        private DataTable Execute(bool asJson)
+        private DataTable Execute(string format = null)
         {
             string queryString = "";
 
             try
             {
-                queryString = _store.CreateQuery(_query, asJson);
+                queryString = _store.CreateQuery(_query, format);
 
                 return _store.ExecuteQuery(queryString, _transaction);
             }

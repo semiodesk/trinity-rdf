@@ -57,5 +57,36 @@ namespace Semiodesk.Trinity.Tests.Virtuoso
 
             StringAssert.Contains("DT011", e.Message);
         }
+
+        /// <summary>
+        /// Virtuoso writes every number without a fraction as an <c>xsd:integer</c> in a commit.
+        /// </summary>
+        /// <remarks>
+        /// Measured on 7.2: the <c>INSERT</c> template a commit uses converts <c>xsd:int</c>, <c>xsd:long</c> and
+        /// even <c>"7.0"^^xsd:decimal</c>, and a <c>DELETE</c> template takes them for one. An
+        /// <c>INSERT DATA</c> block keeps them.
+        /// </remarks>
+        [TestCase("007", "int", "7", "int")]
+        [TestCase("7", "int", "7", "integer")]
+        [TestCase("7", "integer", "7", "int")]
+        [TestCase("7", "integer", "7.0", "decimal")]
+        [TestCase("2026-09-21T10:15:00", "dateTime", "2026-09-21T10:15:00Z", "dateTime")]
+        [TestCase("a", "string", "a", "token")]
+        [TestCase("a", "token", "a", "string")]
+        public override void ALiteralOfAnotherDatatypeReplacesTheStoredTerm(string text, string datatype, string newText, string newDatatype)
+        {
+            if (datatype == "integer" || newDatatype == "integer")
+            {
+                Assert.Inconclusive("Virtuoso turns every integer datatype into xsd:integer in a commit.");
+            }
+
+            base.ALiteralOfAnotherDatatypeReplacesTheStoredTerm(text, datatype, newText, newDatatype);
+        }
+
+        [Test]
+        public override void AddingToAnotherModelKeepsBothTermsOfAValue()
+        {
+            Assert.Inconclusive("Virtuoso turns every integer datatype into xsd:integer in a commit, so one term is left.");
+        }
     }
 }

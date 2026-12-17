@@ -70,8 +70,12 @@ namespace Semiodesk.Trinity.Tests
             _thing.IsSynchronized = true;
 
             StringAssert.DoesNotContain("10:15:00\"", SparqlSerializer.SerializeResource(_thing));
+            Assert.IsTrue(_thing.HasProperty(Property("stamp"), Literal("2026-09-21T10:15:00", "dateTime")));
 
             _thing.Stamp = _thing.Stamp.AddHours(1);
+
+            Assert.IsTrue(_thing.HasProperty(Property("stamp"), Literal("2026-09-21T11:15:00Z", "dateTime")));
+            Assert.IsFalse(_thing.HasProperty(Property("stamp"), Literal("2026-09-21T10:15:00", "dateTime")));
 
             AssertDelta(
                 new[] { Fragment("stamp", "2026-09-21T10:15:00Z", "dateTime"), Fragment("stamp", "2026-09-21T10:15:00", "dateTime") },
@@ -79,8 +83,7 @@ namespace Semiodesk.Trinity.Tests
         }
 
         /// <summary>
-        /// A term that another value still writes is not deleted, or a layered view would stage its removal
-        /// after it staged the addition.
+        /// A term that another value still writes is neither deleted nor inserted.
         /// </summary>
         [Test]
         public void ATermAnotherValueWritesIsNotDeleted()
@@ -91,9 +94,7 @@ namespace Semiodesk.Trinity.Tests
             _thing.Link = null;
             _thing.AddProperty(Property("link"), new AnyUri("https://example.org/a"));
 
-            AssertDelta(
-                new[] { "<semio:test:term:link> <https://example.org/a>" },
-                new[] { Fragment("link", "https://example.org/a", "anyURI") });
+            AssertDelta(new string[0], new string[0]);
         }
 
         /// <summary>
@@ -111,6 +112,65 @@ namespace Semiodesk.Trinity.Tests
             StringAssert.Contains(Fragment("number", "007", "integer"), text);
             StringAssert.Contains(Fragment("text", "a", "token"), text);
             StringAssert.Contains("<semio:test:term:note> \"new\"", text);
+        }
+
+        /// <summary>
+        /// A value the store holds under two terms is written as both, in whichever order they were read.
+        /// </summary>
+        [Test]
+        public void AValueStoredTwiceIsWrittenAsBothTerms([Values] bool ownFirst)
+        {
+            string[] datatypes = ownFirst ? new[] { "int", "integer" } : new[] { "integer", "int" };
+
+            foreach (string datatype in datatypes)
+            {
+                _thing.AddStoredValue(Property("number"), Literal("7", datatype));
+            }
+
+            _thing.IsSynchronized = true;
+
+            string text = SparqlSerializer.SerializeResource(_thing);
+
+            StringAssert.Contains(Fragment("number", "7", "int"), text);
+            StringAssert.Contains(Fragment("number", "7", "integer"), text);
+            Assert.IsTrue(_thing.HasProperty(Property("number"), Literal("7", "int")));
+            Assert.IsTrue(_thing.HasProperty(Property("number"), Literal("7", "integer")));
+            Assert.IsFalse(_thing.HasProperty(Property("number"), Literal("7", "long")));
+        }
+
+        /// <summary>
+        /// A literal the caller adds is written as it is, also when a value of the same text was stored
+        /// differently.
+        /// </summary>
+        [Test]
+        public void ALiteralTheCallerAddsIsWrittenAsItIs()
+        {
+            _thing.AddStoredValue(Property("number"), Literal("7", "integer"));
+            _thing.IsSynchronized = true;
+
+            _thing.Number = null;
+            _thing.AddProperty(Property("number"), Literal("7", "int"));
+
+            AssertDelta(new[] { Fragment("number", "7", "integer") }, new[] { Fragment("number", "7", "int") });
+        }
+
+        /// <summary>
+        /// A literal with the same term as the value it replaces changes nothing.
+        /// </summary>
+        [Test]
+        public void ALiteralEqualToTheStoredTermChangesNothing()
+        {
+            _thing.AddStoredValue(Property("unmapped"), Literal("7", "int"));
+            _thing.AddStoredValue(Property("text"), "a");
+            _thing.IsSynchronized = true;
+
+            _thing.RemoveProperty(Property("unmapped"), 7);
+            _thing.AddProperty(Property("unmapped"), Literal("7", "int"));
+            _thing.Text = null;
+            _thing.AddProperty(Property("text"), Literal("a", "string"));
+
+            AssertDelta(new string[0], new string[0]);
+            Assert.IsFalse(_thing.HasUnsavedChanges());
         }
 
         /// <summary>

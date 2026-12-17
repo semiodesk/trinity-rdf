@@ -547,6 +547,47 @@ namespace Semiodesk.Trinity.Tests.Store
             Assert.AreEqual(_r1, Model1.AsQueryable<StoredTermThing>().Where(t => t.Time == time).Single().Uri);
         }
 
+        /// <summary>
+        /// A <c>TimeOnly</c> compares in LINQ as it does in .NET, also where the stored time has a zone.
+        /// </summary>
+        /// <remarks>
+        /// With <c>!=</c>, <c>&lt;</c> and <c>&gt;</c>, the in-memory store returned nothing.
+        /// </remarks>
+        [Test]
+        public virtual void TimesCompareInLinqAsInDotNet()
+        {
+            string[] times = { "00:00:00", "10:15:00", "10:15:00Z", "10:15:00.500", "12:15:00+02:00", "23:59:59.5-05:00" };
+
+            for (int i = 0; i < times.Length; i++)
+            {
+                SeedLiteral(BaseUri.GetUriRef("time-" + i), Term + "time", Typed(times[i], "time"), StoredTermThing);
+                SeedLiteral(BaseUri.GetUriRef("time-" + i), Term + "times", Typed(times[i], "time"), StoredTermThing);
+            }
+
+            SeedLiteral(BaseUri.GetUriRef("time-none"), Term + "note", "\"no time\"", StoredTermThing);
+
+            var things = Model1.AsQueryable<StoredTermThing>();
+            var expected = things.ToList().Select(t => new { t.Uri, t.Time }).ToList();
+
+            Assert.AreEqual(times.Length + 1, expected.Count);
+
+            foreach (TimeOnly time in new[] { new TimeOnly(0, 0), new TimeOnly(10, 15), new TimeOnly(10, 15, 0, 500), new TimeOnly(12, 0) })
+            {
+                var set = new[] { time, new TimeOnly(12, 15) };
+
+                AssertSame(things.Where(t => t.Time == time), expected.Where(t => t.Time == time).Select(t => t.Uri), "== " + time);
+                AssertSame(things.Where(t => t.Time != time), expected.Where(t => t.Time != time).Select(t => t.Uri), "!= " + time);
+                AssertSame(things.Where(t => t.Time < time), expected.Where(t => t.Time < time).Select(t => t.Uri), "< " + time);
+                AssertSame(things.Where(t => t.Time >= time), expected.Where(t => t.Time >= time).Select(t => t.Uri), ">= " + time);
+                AssertSame(things.Where(t => set.Contains(t.Time)), expected.Where(t => set.Contains(t.Time)).Select(t => t.Uri), "in " + time);
+                AssertSame(things.Where(t => t.Times.Any(x => x > time)), expected.Where(t => t.Time > time).Select(t => t.Uri), "any > " + time);
+            }
+
+            CollectionAssert.AreEqual(expected.Select(t => t.Time).OrderBy(t => t), things.OrderBy(t => t.Time).Select(t => t.Time).ToList());
+            CollectionAssert.AreEquivalent(expected.Select(t => t.Time), things.Select(t => new { t.Time, t.Uri }).ToList().Select(t => t.Time));
+            Assert.AreEqual(expected.Max(t => t.Time), things.Max(t => t.Time));
+        }
+
         #endregion
 
         #region xsd:byte, xsd:unsignedByte and xsd:duration
@@ -693,6 +734,74 @@ namespace Semiodesk.Trinity.Tests.Store
             var literal = StoredLiteral(_r1, Term + "literal");
 
             Assert.AreEqual(_r1, Model1.AsQueryable<StoredTermThing>().Where(t => t.Literal == literal).Single().Uri);
+        }
+
+        /// <summary>
+        /// A <see cref="TypedLiteral"/> compares in LINQ as it does in .NET, by text and datatype.
+        /// </summary>
+        /// <remarks>
+        /// SPARQL's <c>=</c> compares by value, so it also found another datatype with the same value, and
+        /// <c>!=</c> dropped every datatype the store does not know.
+        /// </remarks>
+        [Test]
+        public virtual void TypedLiteralsCompareInLinqAsInDotNet()
+        {
+            string[] terms =
+            {
+                Typed("7", "integer"), Typed("7.0", "decimal"), Typed("7.0E0", "double"), Typed("0.30000000000000004", "double"), Typed("NaN", "double"), Typed("INF", "double"),
+                Typed("a", "token"), Typed("a", "string"), "\"a\"^^<http://example.org/datatype#own>", "\"a\"@de", "<http://example.org/a>",
+                Typed("2026-09-21+02:00", "date"), Typed("2026-09-21T10:15:00Z", "dateTime"), Typed("10:15:00", "time"), Typed("2026", "gYear")
+            };
+
+            for (int i = 0; i < terms.Length; i++)
+            {
+                SeedLiteral(BaseUri.GetUriRef("term-" + i), Term + "literal", terms[i], StoredTermThing);
+                SeedLiteral(BaseUri.GetUriRef("term-" + i), Term + "literals", terms[i], StoredTermThing);
+            }
+
+            var things = Model1.AsQueryable<StoredTermThing>();
+            var expected = things.ToList().Select(t => new { t.Uri, t.Literal, Count = t.Literals.Count }).ToList();
+
+            Assert.AreEqual(terms.Length, expected.Count);
+            Assert.AreEqual(2, expected.Count(t => t.Literal == null), "Neither a tagged literal nor a link is read.");
+
+            foreach (TypedLiteral literal in expected.Select(t => t.Literal).Where(l => l != null))
+            {
+                var set = new[] { literal, new TypedLiteral("a", new Uri(Xsd + "token")) };
+
+                AssertSame(things.Where(t => t.Literal == literal), expected.Where(t => t.Literal == literal).Select(t => t.Uri), "== " + literal);
+                AssertSame(things.Where(t => t.Literal != literal), expected.Where(t => t.Literal != literal).Select(t => t.Uri), "!= " + literal);
+                AssertSame(things.Where(t => set.Contains(t.Literal)), expected.Where(t => set.Contains(t.Literal)).Select(t => t.Uri), "in " + literal);
+                AssertSame(things.Where(t => t.Literals.Any(l => l == literal)), expected.Where(t => t.Literal == literal).Select(t => t.Uri), "any == " + literal);
+            }
+
+            AssertSame(things.Where(t => t.Literal == null), expected.Where(t => t.Literal == null).Select(t => t.Uri), "== null");
+            AssertSame(things.Where(t => t.Literals.Count == 0), expected.Where(t => t.Count == 0).Select(t => t.Uri), "Count");
+
+            var literals = expected.Select(t => t.Literal).Where(l => l != null).ToList();
+
+            CollectionAssert.AreEquivalent(literals, things.Select(t => t.Literal).ToList());
+
+            // A row for each, so the store must not have counted the tagged literal and the link.
+            Assert.AreEqual(literals.Count, things.Select(t => t.Literal).Take(literals.Count).ToList().Count);
+            Assert.AreEqual(literals.Count, things.Select(t => new { t.Literal }).Take(literals.Count).ToList().Count(t => t.Literal != null));
+        }
+
+        /// <summary>
+        /// Two <see cref="TypedLiteral"/> members are compared by text and datatype, too.
+        /// </summary>
+        [Test]
+        public virtual void TwoTypedLiteralMembersCompareInLinqAsInDotNet()
+        {
+            SeedLiteral(_r1, Term + "literal", Typed("7", "integer"), StoredTermThing);
+            SeedLiteral(_r1, Term + "literals", Typed("7", "integer"), StoredTermThing);
+            SeedLiteral(_r2, Term + "literal", Typed("7", "integer"), StoredTermThing);
+            SeedLiteral(_r2, Term + "literals", Typed("7.0", "decimal"), StoredTermThing);
+
+            var things = Model1.AsQueryable<StoredTermThing>();
+
+            AssertSame(things.Where(t => t.Literals.Any(l => l == t.Literal)), new[] { _r1 }, "==");
+            AssertSame(things.Where(t => t.Literals.Any(l => l != t.Literal)), new[] { _r2 }, "!=");
         }
 
         /// <summary>
@@ -1035,6 +1144,12 @@ namespace Semiodesk.Trinity.Tests.Store
                 .Bind("@s", subject)
                 .Bind("@t", new Uri(type))
                 .Bind("@p", new Uri(predicate)));
+        }
+
+        private static void AssertSame(IEnumerable<StoredTermThing> actual, IEnumerable<UriRef> expected, string message)
+        {
+            CollectionAssert.AreEquivalent(
+                expected.Select(u => u.OriginalString), actual.ToList().Select(t => t.Uri.OriginalString), message);
         }
 
         private object SelectValue(Uri subject, string predicate)

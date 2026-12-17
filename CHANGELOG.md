@@ -78,9 +78,13 @@ When upgrading from rc.6:
     `TypedLiteral`. Bound as a parameter, it is written as the same term, so it can be deleted or copied
     as it is stored.
   - `GetStatements()` returns the triples of a CONSTRUCT or DESCRIBE.
-  - `Write(stream, format)` writes those triples, for example as JSON-LD.
+  - `Write(stream, format)` writes those triples, for example as JSON-LD. The literals are exact in every
+    format. Most formats normalize IRIs, for example to a lower-case host; JSON-LD does so only for
+    datatypes.
 - **`TimeOnly`, `byte` and `sbyte` can be used as mapped property types** (#83). They read from and write
   back as `xsd:time`, `xsd:unsignedByte` and `xsd:byte`.
+- **LINQ compares a `TypedLiteral` and a `TimeOnly` as .NET does**: a literal by its text and datatype, and a
+  time without its zone. A floating-point literal is compared by its value.
 - **`AnyUri`, for `xsd:anyURI` literals.** It keeps the lexical form verbatim, compares ordinally, and
   writes back as `"…"^^xsd:anyURI`. It can be used as a mapped property type.
 - **`DateOnly` can be used as a mapped property type** (also `DateOnly?` and `List<DateOnly>`). It reads

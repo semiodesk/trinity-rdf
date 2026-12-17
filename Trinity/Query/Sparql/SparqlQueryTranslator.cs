@@ -28,6 +28,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Linq.Expressions;
 using System.Reflection;
@@ -260,12 +261,17 @@ namespace Semiodesk.Trinity.Query.Sparql
             public GroupGraphPattern Container { get; set; }
 
             /// <summary>
-            /// The language constraint attached when this variable was bound (ADR-0048), if any. Kept
-            /// on the binding because <see cref="UpgradeToOptional"/> has to move it into the OPTIONAL
-            /// group along with the triple: left outside, it would filter away the very rows the
-            /// OPTIONAL exists to keep.
+            /// The filter attached when this variable was bound (ADR-0048, ADR-0056), if any. Kept on the
+            /// binding because <see cref="UpgradeToOptional"/> has to move it into the OPTIONAL group along
+            /// with the triple: left outside, it would filter away the very rows the OPTIONAL exists to keep.
             /// </summary>
-            public SparqlExpression LanguageConstraint { get; set; }
+            public SparqlExpression Constraint { get; set; }
+
+            /// <summary>
+            /// Indicates that the constraint is one on the language, so the value is compared by its text.
+            /// See <see cref="MemberOperand"/>.
+            /// </summary>
+            public bool HasLanguage { get; set; }
         }
 
         private QueryScope ResolveScope(QueryScope scope, ParameterExpression parameter)
@@ -387,7 +393,8 @@ namespace Semiodesk.Trinity.Query.Sparql
                 MemberType = GetMemberType(member.Member),
                 Triple = triple,
                 Container = owner.Patterns,
-                LanguageConstraint = MemberLanguageConstraint(member, variable, language)
+                Constraint = MemberConstraint(member, variable, language),
+                HasLanguage = MemberLanguage(member, language) != null
             };
 
             if (optional)
@@ -395,9 +402,9 @@ namespace Semiodesk.Trinity.Query.Sparql
                 var group = new GroupGraphPattern();
                 group.Add(triple);
 
-                if (binding.LanguageConstraint != null)
+                if (binding.Constraint != null)
                 {
-                    group.AddFilter(binding.LanguageConstraint);
+                    group.AddFilter(binding.Constraint);
                 }
 
                 binding.IsOptional = true;
@@ -407,9 +414,9 @@ namespace Semiodesk.Trinity.Query.Sparql
             {
                 owner.Patterns.Add(triple);
 
-                if (binding.LanguageConstraint != null)
+                if (binding.Constraint != null)
                 {
-                    owner.Patterns.AddFilter(binding.LanguageConstraint);
+                    owner.Patterns.AddFilter(binding.Constraint);
                 }
             }
 
@@ -467,7 +474,7 @@ namespace Semiodesk.Trinity.Query.Sparql
         /// </remarks>
         private static string BindingKey(MemberExpression member, string language)
         {
-            string tag = language ?? ImpliedLanguage(GetMemberType(member.Member));
+            string tag = MemberLanguage(member, language);
 
             return tag == null ? PathKey(member) : PathKey(member) + "@" + tag;
         }
@@ -491,23 +498,58 @@ namespace Semiodesk.Trinity.Query.Sparql
         }
 
         /// <summary>
-        /// The language constraint a mapped member implies for the variable it binds, or <c>null</c>.
+        /// The language tag a mapped member is constrained to, empty for none at all, or <c>null</c> if it is
+        /// not constrained.
+        /// </summary>
+        private static string MemberLanguage(MemberExpression member, string language)
+        {
+            return language ?? ImpliedLanguage(GetMemberType(member.Member));
+        }
+
+        /// <summary>
+        /// The filter a mapped member implies for the variable it binds, or <c>null</c>.
         /// </summary>
         /// <remarks>
+        /// <para>
         /// The single place that decides <i>whether</i> a member is constrained and <i>to what</i>.
         /// Where the resulting filter is placed genuinely differs — a mandatory binding puts it beside
         /// the triple, an OPTIONAL binding has to put it inside the group — so placement stays with the
         /// caller, but the rule does not.
+        /// </para>
+        /// <para>
+        /// A <see cref="TypedLiteral"/> member reads every literal but a tagged one, and no link. Those were
+        /// dropped from the result on the client, after the store had counted them for a <c>LIMIT</c>. The
+        /// test for both is on the datatype, which an IRI does not have: with <c>LANG(?v) = ""</c>, Virtuoso
+        /// 7.2 loses the integers and the dates (ADR-0056).
+        /// </para>
         /// </remarks>
-        private static SparqlExpression MemberLanguageConstraint(MemberExpression member, VariableTerm variable, string language)
+        private static SparqlExpression MemberConstraint(MemberExpression member, VariableTerm variable, string language)
         {
-            string tag = language ?? ImpliedLanguage(GetMemberType(member.Member));
+            string tag = MemberLanguage(member, language);
 
-            return tag == null ? null : LanguageConstraintFor(variable, tag);
+            if (tag != null)
+            {
+                return LanguageConstraintFor(variable, tag);
+            }
+
+            return HoldsTypedLiterals(GetMemberType(member.Member))
+                ? new SparqlBinaryExpression(
+                    SparqlBinaryOperator.NotEqual,
+                    new SparqlFunctionExpression("DATATYPE", new SparqlVariableExpression(variable.Name)),
+                    new SparqlConstantExpression(new IriTerm(RdfLangString)))
+                : null;
+        }
+
+        private static readonly Uri RdfLangString = new Uri("http://www.w3.org/1999/02/22-rdf-syntax-ns#langString");
+
+        private static bool HoldsTypedLiterals(Type memberType)
+        {
+            return memberType != null
+                && (memberType == typeof(TypedLiteral) || typeof(IEnumerable<TypedLiteral>).IsAssignableFrom(memberType));
         }
 
         /// <summary>
-        /// Emits the triple pattern reaching a mapped member into a group, with its language constraint.
+        /// Emits the triple pattern reaching a mapped member into a group, with its constraint.
         /// </summary>
         /// <remarks>
         /// Every site that reaches a mapped member by emitting its own pattern goes through here.
@@ -522,7 +564,7 @@ namespace Semiodesk.Trinity.Query.Sparql
         {
             group.Add(new TriplePattern(parent, new IriTerm(GetPredicate(member)), variable));
 
-            SparqlExpression constraint = MemberLanguageConstraint(member, variable, language);
+            SparqlExpression constraint = MemberConstraint(member, variable, language);
 
             if (constraint != null)
             {
@@ -560,13 +602,13 @@ namespace Semiodesk.Trinity.Query.Sparql
             var group = new GroupGraphPattern();
             group.Add(binding.Triple);
 
-            // The language constraint moves with the triple. Left behind in the enclosing group it
-            // would be evaluated against an unbound variable and drop exactly the rows the OPTIONAL
-            // was introduced to keep (ADR-0048).
-            if (binding.LanguageConstraint != null)
+            // The constraint moves with the triple. Left behind in the enclosing group it would be
+            // evaluated against an unbound variable and drop exactly the rows the OPTIONAL was
+            // introduced to keep (ADR-0048).
+            if (binding.Constraint != null)
             {
-                binding.Container.Filters.Remove(binding.LanguageConstraint);
-                group.AddFilter(binding.LanguageConstraint);
+                binding.Container.Filters.Remove(binding.Constraint);
+                group.AddFilter(binding.Constraint);
             }
 
             int index = binding.Container.Patterns.IndexOf(binding.Triple);
@@ -1469,7 +1511,23 @@ namespace Semiodesk.Trinity.Query.Sparql
                 return TranslateChainComparison(scope, op, chain, constant, inDisjunction);
             }
 
-            return new SparqlBinaryExpression(MapComparison(op), TranslateOperand(scope, left), TranslateOperand(scope, right));
+            SparqlExpression first = TranslateOperand(scope, left);
+            SparqlExpression second = TranslateOperand(scope, right);
+
+            if (left.Type == typeof(TypedLiteral) && right.Type == typeof(TypedLiteral))
+            {
+                // Two terms, neither a constant; see TermComparison.
+                var equal = new SparqlBinaryExpression(
+                    SparqlBinaryOperator.And,
+                    new SparqlBinaryExpression(
+                        SparqlBinaryOperator.Equal, new SparqlFunctionExpression("STR", first), new SparqlFunctionExpression("STR", second)),
+                    new SparqlBinaryExpression(
+                        SparqlBinaryOperator.Equal, new SparqlFunctionExpression("DATATYPE", first), new SparqlFunctionExpression("DATATYPE", second)));
+
+                return op == ExpressionType.NotEqual ? new SparqlUnaryExpression(SparqlUnaryOperator.Not, equal) : (SparqlExpression)equal;
+            }
+
+            return new SparqlBinaryExpression(MapComparison(op), first, second);
         }
 
         private SparqlExpression TranslateChainComparison(QueryScope scope, ExpressionType op, ChainInfo chain, ConstantExpression constant, bool inDisjunction = false)
@@ -1485,9 +1543,7 @@ namespace Semiodesk.Trinity.Query.Sparql
                         throw new NotSupportedException("Comparing the query source against null is not supported.");
                     }
 
-                    VariableTerm subject = ResolveScope(scope, chain.RootParameter).Subject;
-
-                    return new SparqlBinaryExpression(MapComparison(op), new SparqlVariableExpression(subject.Name), new SparqlConstantExpression(ToTerm(value)));
+                    return ValueComparison(op, SubjectOperand(scope, chain), value);
                 }
 
                 // ChainKind.Localized has no case of its own. It had one, placed before `default`, and
@@ -1586,7 +1642,7 @@ namespace Semiodesk.Trinity.Query.Sparql
                         return new SparqlBinaryExpression(
                             MapComparison(op),
                             Coalesce(binding.Variable, chain.MemberType),
-                            new SparqlConstantExpression(ToTerm(value)));
+                            new SparqlConstantExpression(ToComparable(value)));
                     }
 
                     return BindingComparison(op, binding, value);
@@ -1864,6 +1920,7 @@ namespace Semiodesk.Trinity.Query.Sparql
             ChainInfo chain = TryGetChain(itemExpression);
 
             SparqlExpression value;
+            VariableTerm variable = null;
             MemberBinding binding = null;
             bool matchesUnbound = false;
 
@@ -1881,36 +1938,39 @@ namespace Semiodesk.Trinity.Query.Sparql
                 binding = BindChain(scope, chain, matchesUnbound);
 
                 value = MemberOperand(binding);
+                variable = binding.Variable;
             }
             else
             {
                 value = TranslateOperand(scope, itemExpression);
+
+                if (chain != null && chain.Kind == ChainKind.Subject)
+                {
+                    variable = ResolveScope(scope, chain.RootParameter).Subject;
+                }
             }
 
             // A set of language-tagged literals cannot go in an IN list: SPARQL's IN is a chain of
             // '=' comparisons, and dotNetRDF 3.5.2 evaluates each of those ignoring the tag, so
             // `IN ("a"@de, "b"@fr)` would match a value tagged anything at all. Expanded into an
-            // explicit disjunction of lexical-and-tag comparisons it stays exact (ADR-0048).
-            if (values.Any(item => item is LangString))
+            // explicit disjunction of lexical-and-tag comparisons it stays exact (ADR-0048). The same goes
+            // for a set of literals with their datatypes, which '=' compares by value (ADR-0056).
+            if (values.Any(item => item is LangString || item is TypedLiteral))
             {
-                if (binding == null)
+                if (variable == null)
                 {
                     throw new NotSupportedException(
-                        "A collection of language-tagged literals can only be tested against a mapped " +
-                        "property, because each element has to be compared as lexical form and tag " +
-                        "rather than as a single term.");
+                        "A collection of literals can only be tested against a mapped property or an " +
+                        "element of one, because each has to be compared as lexical form and tag or " +
+                        "datatype rather than as a single term.");
                 }
 
                 SparqlExpression union = null;
 
                 foreach (object item in values)
                 {
-                    SparqlExpression comparison = item is LangString tagged
-                        ? TaggedComparison(ExpressionType.Equal, binding.Variable, tagged)
-                        : new SparqlBinaryExpression(
-                            SparqlBinaryOperator.Equal,
-                            new SparqlVariableExpression(binding.Variable.Name),
-                            new SparqlConstantExpression(ToTerm(item)));
+                    SparqlExpression comparison = ValueComparison(
+                        ExpressionType.Equal, new SparqlVariableExpression(variable.Name), item);
 
                     union = union == null
                         ? comparison
@@ -1928,7 +1988,7 @@ namespace Semiodesk.Trinity.Query.Sparql
 
             foreach (object item in values)
             {
-                membership.Set.Add(new SparqlConstantExpression(ToTerm(item)));
+                membership.Set.Add(new SparqlConstantExpression(ToComparable(item)));
             }
 
             if (matchesUnbound)
@@ -2025,7 +2085,7 @@ namespace Semiodesk.Trinity.Query.Sparql
             switch (expression)
             {
                 case ConstantExpression constant:
-                    return new SparqlConstantExpression(ToTerm(constant.Value));
+                    return new SparqlConstantExpression(ToComparable(constant.Value));
 
                 case MethodCallExpression call when call.Method.Name == "ToLower" && IsStringInstanceCall(call):
                     return new SparqlFunctionExpression("LCASE", TranslateOperand(scope, call.Object));
@@ -2052,7 +2112,7 @@ namespace Semiodesk.Trinity.Query.Sparql
                     switch (chain.Kind)
                     {
                         case ChainKind.Subject:
-                            return new SparqlVariableExpression(ResolveScope(scope, chain.RootParameter).Subject.Name);
+                            return SubjectOperand(scope, chain);
 
                         case ChainKind.Length:
                             return new SparqlFunctionExpression("STRLEN", new SparqlVariableExpression(BindChain(scope, chain, false).Variable.Name));
@@ -2069,7 +2129,7 @@ namespace Semiodesk.Trinity.Query.Sparql
 
         /// <summary>
         /// The expression that reads a bound member in a filter: its lexical form when the variable
-        /// carries a language constraint, the bare variable otherwise.
+        /// carries a language constraint, what <see cref="Comparable"/> makes of it otherwise.
         /// </summary>
         /// <remarks>
         /// <para>
@@ -2089,9 +2149,46 @@ namespace Semiodesk.Trinity.Query.Sparql
         {
             var variable = new SparqlVariableExpression(binding.Variable.Name);
 
-            return binding.LanguageConstraint == null
-                ? (SparqlExpression)variable
-                : new SparqlFunctionExpression("STR", variable);
+            return binding.HasLanguage
+                ? new SparqlFunctionExpression("STR", variable)
+                : Comparable(variable, binding.MemberType);
+        }
+
+        /// <summary>The operand that stands for the parameter of a lambda, such as an element in <c>Any</c>.</summary>
+        private SparqlExpression SubjectOperand(QueryScope scope, ChainInfo chain)
+        {
+            return Comparable(
+                new SparqlVariableExpression(ResolveScope(scope, chain.RootParameter).Subject.Name), chain.RootParameter.Type);
+        }
+
+        /// <summary>
+        /// The form in which a variable is compared: itself, or for an <c>xsd:time</c> its text with the zone and
+        /// trailing zeros cut off.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// That is the time a <c>TimeOnly</c> reads (ADR-0056), and as text it also sorts right. SPARQL defines
+        /// no comparison of two <c>xsd:time</c>, and every store has its own idea of it: measured, dotNetRDF 3.5.2
+        /// finds nothing with <c>!=</c>, <c>&lt;</c> and <c>&gt;</c>; Jena, RDF4J and Oxigraph take the zone into
+        /// account, the last one unlike the others; and Virtuoso 7.2 cannot parse such a constant.
+        /// </para>
+        /// <para>
+        /// The outer <c>STR</c> is for Virtuoso, where no result of <c>REPLACE</c> is less or greater than
+        /// anything.
+        /// </para>
+        /// </remarks>
+        private static SparqlExpression Comparable(SparqlVariableExpression variable, Type type)
+        {
+            if (!XsdTypeMapper.IsTime(type))
+            {
+                return variable;
+            }
+
+            return new SparqlFunctionExpression("STR", new SparqlFunctionExpression(
+                "REPLACE",
+                new SparqlFunctionExpression("STR", variable),
+                new SparqlConstantExpression(new LiteralTerm(@"^([0-9:]+(\.[0-9]*[1-9])?)\.?0*(Z|[-+][0-9:]+)?$")),
+                new SparqlConstantExpression(new LiteralTerm("$1"))));
         }
 
         private SparqlExpression TranslateOrderKey(LambdaExpression lambda)
@@ -2103,7 +2200,7 @@ namespace Semiodesk.Trinity.Query.Sparql
                 // Identity ordering over a value projection, e.g. `.Select(x => x.Age).OrderBy(i => i)`.
                 if (_kind == QueryExecutionKind.Bindings && _projection != null)
                 {
-                    return new SparqlVariableExpression(_projection.Variable.Name);
+                    return Comparable(new SparqlVariableExpression(_projection.Variable.Name), _projection.MemberType);
                 }
 
                 throw new NotSupportedException("Identity ordering is only supported after a value projection.");
@@ -2690,13 +2787,10 @@ namespace Semiodesk.Trinity.Query.Sparql
         /// <summary>Builds <c>COALESCE(?v, default(T))</c> for an optionally bound value-type member.</summary>
         private static SparqlFunctionExpression Coalesce(VariableTerm variable, Type type)
         {
-            object defaultValue = TypeHelper.GetDefaultValue(type);
-            var defaultTerm = new LiteralTerm(XsdTypeMapper.SerializeObject(defaultValue), XsdTypeMapper.GetXsdTypeUri(type));
-
             return new SparqlFunctionExpression(
                 "COALESCE",
-                new SparqlVariableExpression(variable.Name),
-                new SparqlConstantExpression(defaultTerm));
+                Comparable(new SparqlVariableExpression(variable.Name), type),
+                new SparqlConstantExpression(ToComparable(TypeHelper.GetDefaultValue(type))));
         }
 
         #endregion
@@ -2804,7 +2898,7 @@ namespace Semiodesk.Trinity.Query.Sparql
             }
             else
             {
-                argument = new SparqlVariableExpression(_projection.Variable.Name);
+                argument = Comparable(new SparqlVariableExpression(_projection.Variable.Name), type);
             }
 
             select.Projections.Add(new Projection(
@@ -3124,26 +3218,123 @@ namespace Semiodesk.Trinity.Query.Sparql
             }
         }
 
+        /// <summary>
+        /// The term a constant is compared as: for a time its text, as <see cref="Comparable"/> has it for the
+        /// other side.
+        /// </summary>
+        private static SparqlTerm ToComparable(object value)
+        {
+            return value != null && XsdTypeMapper.IsTime(value.GetType())
+                ? new LiteralTerm(XsdTypeMapper.SerializeObject(value))
+                : ToTerm(value);
+        }
+
         private static SparqlExpression BindingComparison(ExpressionType op, MemberBinding binding, object value)
         {
-            if (value is LangString langString)
-            {
-                return TaggedComparison(op, binding.Variable, langString);
-            }
+            return value is LangString || value is TypedLiteral
+                ? ValueComparison(op, new SparqlVariableExpression(binding.Variable.Name), value)
+                : ValueComparison(op, MemberOperand(binding), value);
+        }
 
-            if (binding.LanguageConstraint != null && value is string text)
+        /// <summary>
+        /// Compares an operand with a constant. For a <see cref="LangString"/> and a <see cref="TypedLiteral"/> the
+        /// operand has to be the bare variable.
+        /// </summary>
+        private static SparqlExpression ValueComparison(ExpressionType op, SparqlExpression operand, object value)
+        {
+            switch (value)
+            {
+                case LangString langString:
+                    return TaggedComparison(op, operand, langString);
+
+                case TypedLiteral literal:
+                    return TermComparison(op, operand, literal);
+
+                default:
+                    return new SparqlBinaryExpression(MapComparison(op), operand, new SparqlConstantExpression(ToComparable(value)));
+            }
+        }
+
+        /// <summary>
+        /// Compares a bound variable with a literal as lexical form <b>and</b> datatype.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// SPARQL's <c>=</c> compares by value: <c>"7"^^xsd:integer</c> also finds <c>7.0</c> and an
+        /// <c>xsd:int</c>, and <c>!=</c> is an error, so it drops the row, for a datatype the store does not know.
+        /// A <see cref="TypedLiteral"/> is a term. <c>sameTerm</c> says that, but Oxigraph cannot parse it as it
+        /// is sent (#78).
+        /// </para>
+        /// <para>
+        /// The lexical form is <c>STR</c> of the literal, not its text, because a store that rewrites a literal
+        /// rewrites this one too: for <c>2026-09-21+02:00</c> dotNetRDF's <c>STR</c> is <c>2026-09-20Z</c>, and
+        /// Oxigraph and Virtuoso store <c>007</c> as <c>7</c>. Two exceptions, both for Virtuoso 7.2. It cannot
+        /// parse an <c>xsd:time</c>, <c>NaN</c> or infinity as a constant, so those are compared with their text.
+        /// And its <c>STR</c> of a variable rounds a double that needs 17 digits, so a double is compared as a
+        /// number, and <c>1.5E0</c> finds <c>1.5</c> on every store. Not with <c>=</c>: from <c>?v = 7.0E0</c>
+        /// Virtuoso infers the datatype of <c>?v</c>, and finds the integer too.
+        /// </para>
+        /// </remarks>
+        private static SparqlExpression TermComparison(ExpressionType op, SparqlExpression variable, TypedLiteral literal)
+        {
+            string datatype = literal.Datatype.OriginalString;
+
+            SparqlExpression equal = new SparqlBinaryExpression(
+                SparqlBinaryOperator.And,
+                datatype == Xsd + "double" || datatype == Xsd + "float"
+                    ? FloatComparison(variable, literal)
+                    : new SparqlBinaryExpression(
+                        SparqlBinaryOperator.Equal,
+                        new SparqlFunctionExpression("STR", variable),
+                        datatype == Xsd + "time"
+                            ? (SparqlExpression)new SparqlConstantExpression(new LiteralTerm(literal.Value))
+                            : new SparqlFunctionExpression("STR", new SparqlConstantExpression(ToTerm(literal)))),
+                new SparqlBinaryExpression(
+                    SparqlBinaryOperator.Equal,
+                    new SparqlFunctionExpression("DATATYPE", variable),
+                    new SparqlConstantExpression(new IriTerm(literal.Datatype))));
+
+            return op == ExpressionType.NotEqual ? new SparqlUnaryExpression(SparqlUnaryOperator.Not, equal) : equal;
+        }
+
+        /// <summary>
+        /// Compares a bound variable with a floating-point number; see <see cref="TermComparison"/>.
+        /// </summary>
+        /// <remarks>
+        /// <c>NaN</c> and the infinities are told by their text, which Virtuoso writes in lower case. A finite
+        /// number has to exclude them first: comparing with them is an error in Oxigraph and dotNetRDF, and
+        /// <c>!=</c> would drop the row.
+        /// </remarks>
+        private static SparqlExpression FloatComparison(SparqlExpression variable, TypedLiteral literal)
+        {
+            var text = new SparqlFunctionExpression("UCASE", new SparqlFunctionExpression("STR", variable));
+
+            if (!double.TryParse(literal.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double number)
+                || double.IsNaN(number) || double.IsInfinity(number))
             {
                 return new SparqlBinaryExpression(
-                    MapComparison(op),
-                    MemberOperand(binding),
-                    new SparqlConstantExpression(new LiteralTerm(text)));
+                    SparqlBinaryOperator.Equal, text, new SparqlConstantExpression(new LiteralTerm(literal.Value.ToUpperInvariant())));
             }
 
+            var isFinite = new SparqlInExpression(text, true);
+
+            foreach (string special in new[] { "NAN", "INF", "-INF" })
+            {
+                isFinite.Set.Add(new SparqlConstantExpression(new LiteralTerm(special)));
+            }
+
+            var constant = new SparqlConstantExpression(ToTerm(literal));
+
             return new SparqlBinaryExpression(
-                MapComparison(op),
-                new SparqlVariableExpression(binding.Variable.Name),
-                new SparqlConstantExpression(ToTerm(value)));
+                SparqlBinaryOperator.And,
+                isFinite,
+                new SparqlBinaryExpression(
+                    SparqlBinaryOperator.And,
+                    new SparqlBinaryExpression(SparqlBinaryOperator.GreaterThanOrEqual, variable, constant),
+                    new SparqlBinaryExpression(SparqlBinaryOperator.LessThanOrEqual, variable, constant)));
         }
+
+        private const string Xsd = "http://www.w3.org/2001/XMLSchema#";
 
         /// <summary>
         /// Compares a bound variable against a language-tagged constant as lexical form <b>and</b> tag.
@@ -3154,10 +3345,8 @@ namespace Semiodesk.Trinity.Query.Sparql
         /// localized indexer produces, reached from the other direction — a <c>LangString</c> constant
         /// compared against a <c>LangString</c>-typed mapping.
         /// </remarks>
-        private static SparqlExpression TaggedComparison(ExpressionType op, VariableTerm variable, LangString value)
+        private static SparqlExpression TaggedComparison(ExpressionType op, SparqlExpression reference, LangString value)
         {
-            var reference = new SparqlVariableExpression(variable.Name);
-
             var lexical = new SparqlBinaryExpression(
                 MapComparison(op),
                 new SparqlFunctionExpression("STR", reference),

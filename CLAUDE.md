@@ -67,7 +67,7 @@ The **quality gates** and the pre-commit hook need more (ADR-0049):
 
 ```bash
 dotnet build Semiodesk.Trinity.sln -c Release          # whole solution, SDK-only
-dotnet test Trinity.Tests/Trinity.Tests.csproj         # 1685 passed, 3 skipped (quarantined), 0 failed
+dotnet test Trinity.Tests/Trinity.Tests.csproj         # 1717 passed, 3 skipped (quarantined), 0 failed
 dotnet test tests/Trinity.Generator.Tests/Trinity.Generator.Tests.csproj   # 42 passed
 dotnet test tests/Trinity.Vocabulary.Tests/Trinity.Vocabulary.Tests.csproj # 29 passed
 dotnet pack Trinity/Trinity.csproj -c Release          # -> Semiodesk.Trinity.2.0.0.nupkg
@@ -85,8 +85,8 @@ TRINITY_BENCH_BACKENDS=InMemory dotnet run -c Release --project benchmarks/Trini
   with a Docker daemon running. **They run in CI** as the `stores` matrix job (ADR-0044); the ADR-0036
   exclusion no longer applies, because GitHub-hosted runners ship Docker and this repo is public, so
   standard runners are free. The fast `build` job still runs only the in-memory suites, so a Docker
-  hiccup cannot redden it. Current: **all four green** — Oxigraph 658/659, Fuseki 661/662,
-  GraphDB 660/661, Virtuoso 664/665 (0 failed each; the 1 skipped is the shared blank-node-removal
+  hiccup cannot redden it. Current: **all four green** — Oxigraph 686/687, Fuseki 690/691,
+  GraphDB 689/690, Virtuoso 694/695 (0 failed each; the 1 skipped is the shared blank-node-removal
   quarantine; the `Assert.Inconclusive` overrides are not counted). CI runs them, and the `build` job,
   with `TZ=Europe/Berlin`: on a UTC runner Virtuoso's `xsd:date` shift read correctly (ADR-0053).
 
@@ -487,7 +487,9 @@ Invariants that surprise newcomers:
   taken whenever `IsSynchronized` became true, so concurrent writers touching different values no longer
   erase each other. **It names the term the store holds, not the one Trinity would write** (0056): an `int?`
   read from `"7"^^xsd:integer` is deleted as that, or both values stay. `Resource.StoredTerms` records a
-  term only where the two differ; the readers feed it through `Resource.AddStoredValue`, so **a result
+  term only where the two differ. Values are compared as `HeldValue`, **not by their fragment alone**: a
+  `TypedLiteral` is written as it is, so replacing that `int` with `"7"^^xsd:int` is a change. Never delete
+  Trinity's own form "to be safe": Oxigraph and Virtuoso take it for the `xsd:integer` the same commit keeps. The readers feed it through `Resource.AddStoredValue`, so **a result
   reader passes the term, never the converted value**, and any new write path takes its fragments from
   `SparqlSerializer` (`TrySerializeResourceDelta`, `SerializeWrittenTerms`), which apply the records. It
   still **does not cascade** (0029) — linked resources you changed must be committed
@@ -499,8 +501,9 @@ Invariants that surprise newcomers:
 - **Query results are multi-modal** (0031): `GetResources`/`GetBindings`/`GetAnwser`(sic)/`Count` —
   pick the accessor matching the query form (with offset/limit paging). `GetBindings(exactTerms: true)`,
   `GetStatements()` and `Write(stream, format)` return the stored terms unconverted (0056). On Virtuoso they
-  fetch **JSON** (`VirtuosoJson`): the driver's cells do not tell `10:15:00Z` from `10:15:00`, and the server's
-  N-Triples and Turtle output corrupts characters outside the BMP.
+  fetch **text**, because the driver's cells do not tell `10:15:00Z` from `10:15:00`: a SELECT as JSON
+  (`VirtuosoJson`), a CONSTRUCT as N-Triples (`VirtuosoNTriples`). Not RDF/JSON, which rounds a 17-digit
+  double, and not dotNetRDF's N-Triples parser, which gives `"a"` the datatype `xsd:string`: two terms there.
 - **Datatype & i18n mapping** (0026/0027/0048): `XsdTypeMapper` (culture-invariant via `XmlConvert`).
   A language-tagged literal is a **`LangString`** — one type, replacing the four shapes 0027 lived with.
   It **validates** the tag against the SPARQL/Turtle `LANGTAG` grammar `[a-zA-Z]+('-'[a-zA-Z0-9]+)*`
@@ -535,13 +538,16 @@ Invariants that surprise newcomers:
     the problem: `XmlConvert` writes `Unspecified` as it stands, as UTC.
   - `xsd:time` reads as `TimeOnly` (net8.0; a `TypedLiteral` on netstandard2.0), `xsd:unsignedByte` as `byte`
     and `xsd:byte` as `sbyte` (0056). On Virtuoso a time works only in a `DATA` block: a commit sends its
-    times in one (`VirtuosoStore.BuildGroundUpdate`), a query cannot compare with one, and staging an edit of
-    one in a layered view throws. **Only the times go there**: `DELETE DATA` would not find an integer that a
-    template converted.
+    times in one (`VirtuosoStore.BuildGroundUpdate`), a query cannot have one as a parameter, and staging an
+    edit of one in a layered view throws. **Only the times go there**: `DELETE DATA` would not find an integer
+    that a template converted. A new blank node's times follow once the server has named it.
   - **Every other literal reads as a `TypedLiteral`**, text and datatype verbatim (0056): a datatype with no
     .NET type, text its datatype cannot read, and an `xsd:duration` with years or months. It used to become a
     `string`, and so an `xsd:string` on the next write. A mapped `string` still reads the text
     (`XsdTypeMapper.IsReadAsText`); a mapped `TypedLiteral` takes every literal without a language tag.
+  - **LINQ compares both as .NET does** (0056), never with a bare `=` or `<`: `TermComparison` tests text and
+    datatype of a `TypedLiteral` (`=` compares by value, and `!=` loses unknown datatypes), and `Comparable`
+    turns an `xsd:time` into text without its zone, on both sides (stores disagree or return nothing).
   - `xsd:anyURI` reads as **`AnyUri`**, kept verbatim and written back as a literal. It used to be a
     `Uri`, which is written as an IRI. It has no conversion to `Uri` or `string`. A `UriRef` property still
     receives an absolute, writable one **read from the store** (`AddPropertyToMapping`, only with
@@ -615,7 +621,7 @@ Invariants that surprise newcomers:
   and `Label["en"]` in one query *the same* variable, so the constraints met as
   `LANG(?v)="de" && LANG(?v)="en"` — unsatisfiable. Constraining at comparison time instead left every
   other consumer of that variable reading it bound to all languages.
-  **Four functions own this and nothing else may re-derive it:** `MemberLanguageConstraint` decides
+  **Four functions own this and nothing else may re-derive it:** `MemberConstraint` decides
   *whether and to what*; `AddMemberPattern` emits a member's triple with it; `BindingKey` computes the
   cache key; `MemberOperand` turns a constrained binding into a filter operand (`STR(?v)`). Fixing
   this per call site is how it keeps regressing — first the tag was applied only on `== constant`,

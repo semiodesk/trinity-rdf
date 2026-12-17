@@ -51,11 +51,18 @@ The result reader passes a resource the term and not the value (`Resource.AddSto
 converts it, and records the term if Trinity would write the value it now holds differently. A resource
 Trinity wrote itself has no records, so it costs no memory.
 
-- **Deleting** a value deletes the recorded terms and Trinity's own form. A store can hold `7` as both
-  `xsd:int` and `xsd:integer`, and the mapping shows one value for them.
-- **Writing** a value nobody changed writes the recorded term. A commit that replaces a whole resource,
-  or copies it into another model, no longer changes datatypes.
+- **Deleting** a value deletes the terms the store held for it. A store can hold `7` as both `xsd:int` and
+  `xsd:integer`. The mapping shows one value for them, and deleting it deletes both.
+- **Writing** a value nobody changed writes the same terms. A commit that replaces a whole resource, or
+  copies it into another model, no longer changes datatypes.
+- **A `TypedLiteral` is written exactly as it is**, never as a recorded term. Replacing an `int` read from
+  `"7"^^xsd:integer` with `"7"^^xsd:int` is how a caller corrects a datatype. So the commit compares more
+  than the text of the two: they are the same in Trinity's own form, and a commit that compared only that
+  wrote nothing.
 - **A term that another value still writes is not deleted.**
+
+`HasProperty` and `RemoveProperty` find a value by the term the store holds for it, too. A `TypedLiteral`
+for an `xsd:token` finds the text in a `string` property.
 
 This sits in the shared serializer, so single commits, bulk updates and layered staging use it on all five
 stores.
@@ -75,13 +82,28 @@ A zone offset of a time is accepted and dropped, as for a date, and the stored t
 `netstandard2.0` build reads a time as a `TypedLiteral`. A `TimeSpan` property does not receive an
 `xsd:time`: a length of time is not a time of day.
 
+### Comparing in LINQ
+A query answers what the same comparison answers in .NET.
+
+- **A `TypedLiteral` is compared by its text and datatype.** SPARQL's `=` compares by value. It found `7.0`
+  for `"7"^^xsd:integer`, and `!=` dropped every row with a datatype the store does not know. A double is
+  compared by its value, because Virtuoso's `STR` rounds one that needs 17 digits.
+- **A `TimeOnly` is compared by its text**, with the zone and trailing zeros cut off. SPARQL defines no
+  comparison of two `xsd:time`. The in-memory store found nothing for `!=`, `<` and `>`, the others
+  disagree about the zone, and Virtuoso refuses the constant. As text it works on all of them. On Oxigraph
+  LINQ on a value type still fails, for another reason (#78).
+- **A `TypedLiteral` member binds no link and no tagged literal**, as the property reads none. They were
+  dropped on the client before, so a `Take(10)` could return fewer rows than there are.
+
 ### Reading exact terms
 Three members on `ISparqlQueryResult`:
 
 - `GetBindings(exactTerms: true)` returns each term as a `UriRef`, `string`, `LangString` or
   `TypedLiteral`.
 - `GetStatements()` returns the triples of a CONSTRUCT or DESCRIBE, or of a SELECT that projects triples.
-- `Write(stream, format)` writes those triples.
+- `Write(stream, format)` writes those triples. The literals are exact in every format. dotNetRDF's writers
+  normalize IRIs, for example to a lower-case host and without a default port. Only JSON-LD keeps those of
+  resources and properties, and not those of datatypes.
 
 Binding such a term as a parameter writes the same term. There is still no way to add or remove a single
 triple on a model (ADR-0016). `Statement` is a query result, not a way to write.
@@ -93,17 +115,22 @@ way. That breaks custom implementations, which is acceptable in a release candid
 All of this was measured on 7.2.
 
 - **The driver does not report a missing zone.** `10:15:00` and `10:15:00Z` arrive alike. Deleting such a
-  value therefore names both terms. Exact terms do not go through the driver's cells at all: the result is
-  fetched as JSON, which has the zone.
-- **Its N-Triples and Turtle output is not usable.** It writes a character outside the Basic Multilingual
-  Plane with a four-digit escape, so an emoji comes back as another character and four digits.
+  value therefore names both terms. Exact terms do not go through the driver's cells at all: a SELECT is
+  fetched as JSON and a CONSTRUCT as N-Triples, and both have the zone.
+- **RDF/JSON, its other format for a CONSTRUCT, is not exact.** It writes a double with 16 digits, so one
+  that needs 17 comes back as another number. JSON and N-Triples write 20.
+- **The driver does not wrap a time at midnight.** It reported `01:00:00+02:00` as 25 hours and
+  `20:00:00-05:00` as minus four, and the resource had no time. The reader now wraps it.
 - **The driver loads the names of datatypes and languages once per connection.** One first used later had
   no name, and the literal read as a plain string. The reader now asks the driver to load them again.
 - **The server cannot convert an `xsd:time` in a template or a pattern** (`DT011`), only in a `DATA`
-  block. A commit sends its times in one. A layered view stages with a pattern, so staging an edit of a
-  time **throws** there. It looked like a commit that worked, because that error was swallowed (#50).
-- **A template turns every integer datatype into `xsd:integer`.** `INSERT DATA` keeps them. Trinity commits
-  through templates, so an `int` is stored as `xsd:integer`. The other values are therefore not sent in
+  block, and not even there if the block has a blank node label. A commit sends its times in a block of
+  their own, and those of a new blank node once the server has named it. A layered view stages with a
+  pattern, so staging an edit of a time **throws** there. It looked like a commit that worked, because
+  that error was swallowed (#50).
+- **A template turns every integer datatype into `xsd:integer`**, and `"7.0"^^xsd:decimal` too. `INSERT DATA`
+  keeps them. Trinity commits through templates, so an `int` is stored as `xsd:integer`, also one the
+  caller gives as a `TypedLiteral`. The other values are therefore not sent in
   `DATA` blocks with the times: `DELETE DATA` would not find an `xsd:int` an earlier commit wrote.
   Changing all commits to `DATA` blocks would keep the datatypes, but it changes what is stored for every
   existing user, so it is not done here.
@@ -128,7 +155,8 @@ All of this was measured on 7.2.
   - `LiteralRoundTripTest` reads and writes each datatype on every path.
   - `ExactTermsTest` reads exact terms, deletes and copies them, and writes constructed graphs in five
     formats.
-  - `StoredTermsTest`, `VirtuosoCellParsingTest` and `VirtuosoJsonTest` need no store.
+  - `StoredTermsTest`, `VirtuosoCellParsingTest`, `VirtuosoJsonTest` and `VirtuosoNTriplesTest` need no
+    store.
 
 ## Also fixed
 - **`Rollback()` took the commit snapshot before it restored the mapped values.** The next edit was then
