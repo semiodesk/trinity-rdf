@@ -151,10 +151,7 @@ namespace Semiodesk.Trinity.Benchmarks
 
         private static void Flush(IStore store, Uri graph, StringBuilder buffer)
         {
-            // Written as N-Triples, read as Turtle, of which N-Triples is a subset: Virtuoso's
-            // Read(string, ...) has its own parser switch with no N-Triples case and throws
-            // NotSupportedException, while every backend reads Turtle. SerializationBenchmarks reads
-            // N-Triples on purpose, so that defect stays visible there.
+            // Written as N-Triples, read as Turtle, of which N-Triples is a subset.
             store.Read(buffer.ToString(), graph, RdfSerializationFormat.Turtle, update: true);
             buffer.Clear();
         }

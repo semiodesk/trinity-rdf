@@ -10,7 +10,8 @@ records the reasoning. Release mechanics are in [`RELEASING.md`](RELEASING.md).
 ## [Unreleased]
 
 Reads a literal into a type that can hold it and writes it back as the same datatype, gives query
-bindings one contract on every store, and writes a single resource in any RDF format.
+bindings one contract on every store, and writes a single resource in any RDF format. It also fixes a loss of
+data: adding a link to a collection could delete the links already in it.
 ([ADR-0053](doc/adr/0053-literal-datatypes-that-round-trip.md),
 [ADR-0055](doc/adr/0055-per-resource-rdf-serialization.md))
 
@@ -56,8 +57,16 @@ When upgrading from rc.6:
 - **If you used it to read one**, load the resource from its model and set the changed properties. There is
   no replacement that applies a document to a resource.
 - Serializing a resource with plain Newtonsoft.Json gives the same output as before.
-- Turtle and N3 output for a graph with about one triple per subject now uses prefixes. It is smaller, and a
-  large graph of that shape takes about twice as long to write.
+- **Turtle, N3, TriG, N-Triples and N-Quads documents look different.** They state the same triples, but lists
+  and blank nodes are no longer abbreviated to `( … )` and `[ … ]`, and a number carries its datatype. This
+  matters only if you compare the text. RDF/XML no longer abbreviates lists either.
+- **Virtuoso: a JSON-LD, TriG or N-Quads document read from a stream goes into the graph you pass**, as on
+  every other store, even if it names graphs of its own. To keep those names, read a TriG document from a file.
+- **Virtuoso: text with an emoji that an earlier release loaded with `Read` is probably damaged in the store.**
+  Only a `Read` with `update: true` of a document without blank nodes kept it. Load such documents again.
+  Values written with `Commit()` are not affected.
+- **Virtuoso: a blank node with a mapped type is now refused as a query subject**, for example by
+  `GetResource` and `Rollback()`, as every other blank node already was.
 
 ### Added
 
@@ -82,6 +91,33 @@ When upgrading from rc.6:
 
 ### Fixed
 
+**Links between resources:**
+
+- **Adding a link to a collection nobody had read yet deleted all its other links on `Commit()`.** This
+  affects `AddProperty` with a linked resource. The same happened to the links still missing after loading a
+  large collection had failed halfway.
+- **Setting a linked property without reading it first had no effect.** The next read brought the old link
+  back, and `Commit()` wrote it ([#30](https://github.com/semiodesk/trinity-rdf/issues/30)). `RemoveProperty`
+  on such a link did nothing.
+- **`GetResources<T>()` could leave out a blank node**, depending on the order of the query's rows, on every
+  store but Virtuoso. On Virtuoso such a resource lost the mark that it is a blank node, and was then written
+  to a document as an IRI that names nothing.
+
+**Reading documents:**
+
+- **Virtuoso could not read N-Triples, RDF/JSON, JSON-LD, TriG or N-Quads from a string, nor a JSON-LD, TriG
+  or N-Quads document without a graph name from a stream**
+  ([#55](https://github.com/semiodesk/trinity-rdf/issues/55)).
+- **Virtuoso: reading from an http address with `update: true` replaced the graph** instead of adding to it.
+- **Virtuoso: an emoji was damaged when a document was loaded**, in values and IRIs, so no query found it
+  ([#76](https://github.com/semiodesk/trinity-rdf/issues/76)).
+- **Oxigraph: loading a document with about one triple per subject failed with HTTP 400 if it held an emoji.**
+  A list that continues into itself ended the process with a stack overflow.
+- **In-memory: a TriG file lost its triples without a graph name to the default graph**, kept only one of two
+  graphs with the same target, and `Read` returned `null`. The triples now go into the graph you pass.
+
+**Literals:**
+
 - **An `xsd:integer` beyond the `Int32` range threw on every read** (#54). It now reads as an `Int64`, or as
   a `decimal` if it is larger still, and lands in a mapped `long` or `decimal`.
   - A value that fits is still an `Int32`, so `int` properties are unaffected.
@@ -102,18 +138,36 @@ When upgrading from rc.6:
 - **An `xsd:anyURI` became an IRI when it was written back**, which turned it into a link to a resource.
 - **Virtuoso: a computed IRI such as `DATATYPE(?o)` was bound as an OpenLink `SqlExtendedString`**, and
   an unbound variable as `DBNull`.
+
+**Writing documents**, for `IModel.Write` and `IStore.Write`:
+
+- **An IRI was written in its normalized form, which is another resource.** `http://example.org:80/a` came out
+  as `http://example.org/a`. The five text formats now write it as spelled. RDF/XML and RDF/JSON still
+  normalize it.
+- **A decimal without a fraction became an integer** in Turtle, N3 and TriG, and **a blank node that links to
+  itself became two** in Turtle and N3.
+- **A list that continues into itself ended the process with a stack overflow** in Turtle and N3, or was never
+  finished in those two and RDF/XML.
 - **A document holding an emoji could not be read back.** `Write` escaped every character outside the Basic
   Multilingual Plane in a form no RDF parser accepts: in N-Triples and N-Quads always, in Turtle and N3 for
   a graph with about one triple per subject, and in their zipped variants.
 
 ### Changed
 
+- Exports in the five text formats are faster and smaller. Writing 200,000 triples takes half the time in
+  Turtle and a quarter of it in N-Triples, and the Turtle file is about a third smaller.
 - CI runs the `build` and `stores` jobs with `TZ=Europe/Berlin`, so that time-zone defects show up.
 
 ### Known issues
 
 Found while testing this release, measured on all five stores, and open:
 
+- **A resource read from a model and written with `resource.Write` can change a datatype** that has no .NET
+  type: an `xsd:integer` is written as `xsd:int`, an `xsd:gYear` as a plain string. `IModel.Write` keeps them.
+  ([ADR-0055](doc/adr/0055-per-resource-rdf-serialization.md) has the list.)
+- **Fuseki: replacing a graph percent-encodes every IRI with a character outside ASCII**, so
+  `http://example.org/Müller` is not found afterwards. Reading with `update: true` is not affected. The cause
+  is in dotNetRDF's connector. See [`known-test-failures.md`](doc/known-test-failures.md).
 - **Oxigraph: a LINQ comparison, ordering, aggregate or projection on a value-type member fails with
   HTTP 400**, as does any caller query using `isLiteral`, `COALESCE` or 11 other builtins (#78).
 - **Editing a value whose stored term differs from what Trinity writes leaves the old value behind**,

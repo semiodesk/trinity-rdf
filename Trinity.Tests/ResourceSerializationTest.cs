@@ -739,6 +739,58 @@ namespace Semiodesk.Trinity.Tests
             }
         }
 
+        /// <summary>
+        /// A resource read from a model is written from its .NET values, so a datatype without a .NET type of
+        /// its own is not kept. <c>model.Write</c> keeps every one (ADR-0055).
+        /// </summary>
+        /// <remarks>
+        /// Records the limit the documentation of <c>resource.Write</c> states. A case that starts to keep its
+        /// datatype is an improvement: move it to the kept ones, and correct the documentation.
+        /// </remarks>
+        [TestCase("42", "integer", "42", "int")]
+        [TestCase("5000000000", "integer", "5000000000", "long")]
+        [TestCase("99999999999999999999", "integer", "99999999999999999999", "decimal")]
+        [TestCase("7", "nonNegativeInteger", "7", "unsignedLong")]
+        [TestCase("P1Y2M", "duration", "P425D", "duration")]
+        [TestCase("2026-12-16T10:00:00+02:00", "dateTime", "2026-12-16T08:00:00Z", "dateTime")]
+        [TestCase("2026", "gYear", "2026", "string")]
+        [TestCase("10:30:00", "time", "10:30:00", "string")]
+        [TestCase("x", "http://example.org/custom", "x", "string")]
+        // These are kept.
+        [TestCase("2026-12-16", "date", "2026-12-16", "date")]
+        [TestCase("http://example.org/a b", "anyURI", "http://example.org/a b", "anyURI")]
+        [TestCase("P1DT2H", "duration", "P1DT2H", "duration")]
+        [TestCase("5.00", "decimal", "5.00", "decimal")]
+        public void ADatatypeWithoutADotNetTypeIsKeptOnlyByTheModel(string value, string type, string writtenValue, string writtenType)
+        {
+            string ToTerm(string lexical, string name)
+            {
+                string iri = name.StartsWith("http") ? name : "http://www.w3.org/2001/XMLSchema#" + name;
+
+                return name == "string" ? $"\"{lexical}\"" : $"\"{lexical}\"^^<{iri}>";
+            }
+
+            string stored = $"<{Subject.OriginalString}> <{P.Uri.OriginalString}> {ToTerm(value, type)} .";
+            string written = $"<{Subject.OriginalString}> <{P.Uri.OriginalString}> {ToTerm(writtenValue, writtenType)} .";
+
+            var model = StoreFactory.CreateStore("provider=dotnetrdf").GetModel(new Uri("http://example.org/datatypes"));
+            model.Clear();
+
+            using (var content = new MemoryStream(Encoding.UTF8.GetBytes(stored)))
+            {
+                model.Read(content, RdfSerializationFormat.Turtle, true);
+            }
+
+            Assert.AreEqual(written, Write(model.GetResource(Subject), RdfSerializationFormat.NTriples).Trim());
+
+            using (var stream = new MemoryStream())
+            {
+                model.Write(stream, RdfSerializationFormat.NTriples, leaveOpen: true);
+
+                Assert.AreEqual(stored, Encoding.UTF8.GetString(stream.ToArray()).Trim());
+            }
+        }
+
         [Test]
         public void TheStreamIsClosedUnlessLeftOpen()
         {

@@ -158,7 +158,8 @@ the clean signal, because the store's own work happens in another process.
   fail.
 - **Virtuoso cannot read N-Triples, JSON-LD, TriG or N-Quads from a string** (#55). Its string path has
   its own parser switch with no N-Triples case, and it passes quad-format content to a dotNetRDF overload
-  that takes a file name. The harness seeds as Turtle for that reason.
+  that takes a file name. The harness seeds as Turtle for that reason. *Fixed since: it reads through the
+  parser the other stores share, and both benchmark rows now run there.*
 - **Virtuoso refuses any single statement over 10,000 entries** (#70). `Read` of more than about 10k
   triples throws. Everything else writes nothing, because the error is swallowed (#50):
   - materializing a view past 10,000 effective triples, where `Refresh()`'s own check then throws;

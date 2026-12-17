@@ -22,6 +22,10 @@ URI, and the actual `Resource` is materialized on first access
 - **Lazy loading is always on — there is currently no switch to disable it** or to force
   eager loading. This can cause surprise N+1-style fetches, and it makes a resource's ability
   to resolve links depend on its `Model` still being available/open.
+- **A property therefore has two halves: the values it holds and the links still waiting.** Both belong to the
+  resource. Code that reads only the held values sees a resource with links missing, and `Commit()` took those
+  for removed and deleted them until [0055](0055-per-resource-rdf-serialization.md). Code that sets a property
+  has to drop its waiting links, or the old value comes back (#30).
 - The cache is per-resource state; combined with the `Resource` finalizer/`Dispose`, it adds
   GC and lifetime considerations.
 

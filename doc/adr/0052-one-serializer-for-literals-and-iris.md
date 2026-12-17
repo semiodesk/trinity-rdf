@@ -142,7 +142,7 @@ than a loud refusal at the call.
 ### Not in this change
 - `SerializeFetchUris` writes `PREFIX <name>` and drops the namespace IRI (a correctness defect, not one
   that lets text through); it needs a prefix table to fix.
-- The remaining stale `Compile Remove` entries #60 lists.
+- The remaining stale `Compile Remove` entries #60 lists. *Removed since.*
 - The graph-name spelling by `AbsoluteUri` (#53), which this change guards but does not re-spell.
 
 ## Related

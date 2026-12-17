@@ -67,7 +67,7 @@ The **quality gates** and the pre-commit hook need more (ADR-0049):
 
 ```bash
 dotnet build Semiodesk.Trinity.sln -c Release          # whole solution, SDK-only
-dotnet test Trinity.Tests/Trinity.Tests.csproj         # 1383 passed, 3 skipped (quarantined), 0 failed
+dotnet test Trinity.Tests/Trinity.Tests.csproj         # 1669 passed, 3 skipped (quarantined), 0 failed
 dotnet test tests/Trinity.Generator.Tests/Trinity.Generator.Tests.csproj   # 42 passed
 dotnet test tests/Trinity.Vocabulary.Tests/Trinity.Vocabulary.Tests.csproj # 29 passed
 dotnet pack Trinity/Trinity.csproj -c Release          # -> Semiodesk.Trinity.2.0.0.nupkg
@@ -85,8 +85,8 @@ TRINITY_BENCH_BACKENDS=InMemory dotnet run -c Release --project benchmarks/Trini
   with a Docker daemon running. **They run in CI** as the `stores` matrix job (ADR-0044); the ADR-0036
   exclusion no longer applies, because GitHub-hosted runners ship Docker and this repo is public, so
   standard runners are free. The fast `build` job still runs only the in-memory suites, so a Docker
-  hiccup cannot redden it. Current: **all four green** — Oxigraph 428/429, Fuseki 430/431,
-  GraphDB 429/430, Virtuoso 421/422 (0 failed each; the 1 skipped is the shared blank-node-removal
+  hiccup cannot redden it. Current: **all four green** — Oxigraph 518/519, Fuseki 517/518,
+  GraphDB 519/520, Virtuoso 518/519 (0 failed each; the 1 skipped is the shared blank-node-removal
   quarantine; the `Assert.Inconclusive` overrides are not counted). CI runs them, and the `build` job,
   with `TZ=Europe/Berlin`: on a UTC runner Virtuoso's `xsd:date` shift read correctly (ADR-0053).
 
@@ -419,7 +419,13 @@ Invariants that surprise newcomers:
   a store may honor or ignore; there is no capability model. Custom stores implement `IStore`
   (its docstrings are stale — trust the code).
 - **Lazy loading of linked resources is always on** (0023, via `ResourceCache`) — not disablable.
-  A latent bug (#30) lives here: `SetValue` doesn't invalidate the cache (ADR-0029).
+  **A property has two halves: the values it holds and the links still waiting in the cache**, and both count.
+  `ListValues` returns both, because it is what the commit delta compares and what a document is written from.
+  It used to return the waiting ones only while the property held nothing, so `AddProperty` on an unread
+  collection made `Commit()` **delete every other link from the store**. `SetValue`, `AddProperty` on a single
+  value and `RemoveProperty` drop the waiting links they replace; without that the old value comes back (#30).
+  `InterruptedLoadTest` and `ResourceWriteSemanticsTest` are the guards. Still wrong: `HasProperty(p, link)` is
+  `false` for a waiting link.
 - **Bulk subject constraints are `VALUES`, never an equality chain** (0046): the lazy load under every
   mapped-property dereference binds its subjects with `VALUES ?s { … }`, emitted *before* the pattern,
   in batches of 1000, via the shared `SparqlSerializer.GenerateSubjectBinding(s)`. The chain it
@@ -451,7 +457,10 @@ Invariants that surprise newcomers:
   capability on one backend is worse than none. Guards therefore call `CanBeQuerySubject()`, which is
   named for the decision so a guard asking the other question *looks* wrong; `IsBlankId` stays where
   the question really is "is this a blank node" (`CreateResource`'s existence check, the stores'
-  mint-an-identifier branch). The guard itself is **one shared `QuerySubject.Require`**, because the
+  mint-an-identifier branch). The flag lives on the `UriRef`, so **code that builds a resource from a result cell
+  has to pass it on**: Virtuoso's `FindResourceTypes` dropped it, and its twin in `dotNetRDFQueryResult` ignored
+  a blank node's type, so `GetResources<T>()` left such nodes out depending on row order. The guard itself is
+  **one shared `QuerySubject.Require`**, because the
   contract was documented as uniform while `ModelGroup` had none — and its `ContainsResource` puts the
   identifier in a bare pattern position, where a `_:` label matches *everything* and answered `true`
   for any non-empty group. The test that enforces this **discovers** its call sites by reflecting over
@@ -661,18 +670,26 @@ Invariants that surprise newcomers:
   read paths re-assign it after parsing.
 - **Writing one resource as RDF** (ADR-0055): `resource.Write(stream, format)`, an extension on `IResource`,
   writes the resource's own triples from `ListValues()` — *not* `ListValues(forSerialization: true)`, which
-  despite its name leaves the unmapped ones out. It replaced the Newtonsoft `JsonResourceConverter`. Three
+  despite its name leaves the unmapped ones out. It replaced the Newtonsoft `JsonResourceConverter`. Some
   things are easy to break. It decides blank nodes by `IsBlankId()`, the **opposite** of `SerializeUri`,
   because a document leaves the store and Virtuoso's `nodeID://` would become a global IRI. It is a second
   place that turns a value into a term, so `EveryValueBecomesTheTermCommitWrites` compares it with
-  `SerializeValue` for every type in `XsdTypeMapper`'s table. And the bookkeeping members (`IsNew`,
+  `SerializeValue` for every type in `XsdTypeMapper`'s table. It writes .NET values, so a stored datatype without
+  a .NET type changes (`xsd:integer` → `xsd:int`, `xsd:gYear` → plain string); `model.Write` is the exact export.
+  And the bookkeeping members (`IsNew`,
   `Model.IsEmpty`, …) are `[IgnoreDataMember]` for the sake of applications that use plain Newtonsoft:
   without it, serializing a resource runs a query.
-- **dotNetRDF's writers are not used with their defaults** (ADR-0055): N-Triples and N-Quads in their default
-  syntax, and Turtle and N3 in the "high speed mode" they pick for about one triple per subject, write an
-  emoji as two surrogate escapes that no parser accepts. `StoreBase.WriteGraph` sets the right options and
-  zips the plain output itself. **Test a writer with one triple as well as several**: the two take different
-  code paths. `OxigraphConnector` and `VirtuosoManager` still construct default writers on the load path.
+- **The five text formats are written by our own `RdfTextWriter`** (ADR-0055), because dotNetRDF's writers
+  change what they are given: normalized IRIs, `5` for a decimal, a self-linked blank node split in two, an
+  emoji as two surrogate escapes no parser accepts, and a stack overflow or an endless loop on a cyclic list.
+  Never abbreviate in it anything that can be read as something else. RDF/XML, RDF/JSON and JSON-LD stay on
+  dotNetRDF, written from a graph, which merges IRIs that differ only in spelling: `resource.Write` refuses what
+  would be lost, `model.Write` does not.
+  **Wherever a dotNetRDF writer is still used, never with its defaults**: `HighSpeedModePermitted = false` and at
+  most `WriterCompressionLevel.Medium` (no list search), or `NTriplesSyntax.Rdf11`. `OxigraphConnector` and
+  `VirtuosoManager` load graphs through one each. Fuseki's is inside dotNetRDF's connector and cannot be
+  configured: a replace there percent-encodes non-ASCII IRIs (`doc/known-test-failures.md`). **Test a writer with
+  one triple as well as several**, and a load both with `update` and without: they take different code paths.
 - **LINQ-to-SPARQL** (ADR-0037, supersedes 0007): an **owned provider** under `Trinity/Query/Sparql`
   (own SPARQL AST → serializer → `Model.ExecuteQuery`/`GetResources`); re-linq / Remotion.Linq retired.
   `IModel.AsQueryable<T>()` routes to it, and it emits SPARQL strings — so it's decoupled from
@@ -694,7 +711,10 @@ Invariants that surprise newcomers:
   dotNetRDF's catch-all header, Oxigraph answered `SELECT` and `ASK` in **CSV** despite its q=0.1, and the
   `ASK` as a bare `true` nothing could parse.
   `StoreBase.TryParse` is shared for the same reason `GroupByTargetGraph` is — GraphDB's copy had no
-  TriG case, so TriG read from a string or stream was handed to the RDF/XML parser.
+  TriG case, so TriG read from a string or stream was handed to the RDF/XML parser. Virtuoso kept two switches
+  of its own until #55, with the same kind of gaps. The rule they share: a string or a stream goes into the graph
+  the caller names, whatever graphs the document names; only a TriG **file** keeps its graph names.
+  `DocumentReadTest` (every format, string and stream, `update` or not) and `MultiGraphTrigTest` run on all five.
   **A Graph Store `SaveGraph` is a `PUT`, i.e. a replace**: `Read(update: true)` must add through
   `UpdateGraph` (or Oxigraph's `AppendGraph`), and until the PR #46 review Fuseki and GraphDB lost data
   here. **Name graphs by `OriginalString`, never `AbsoluteUri`**, which lower-cases the host. dotNetRDF's

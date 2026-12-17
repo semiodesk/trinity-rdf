@@ -142,8 +142,6 @@ here: it needs an out-of-process toolchain, and this harness is in-process so th
 - **Some cells fail because Trinity has a defect there, and are left failing so it stays visible.**
   ADR-0050 records each one. Fix the defect, not the workload.
   - `WideResourceBenchmarks` on Oxigraph: a mapped `long` above `int.MaxValue` overflows on read (#54).
-  - `SerializationBenchmarks`' N-Triples and JSON-LD reads on Virtuoso: its string read path has no
-    N-Triples parser and treats a quad-format document as a file name (#55).
   - Every materialized layered cell on Virtuoso: a view past 10,000 effective triples cannot be
     materialized there (#70).
   - On Virtuoso, the timed rows whose single statement crosses 10,000 entries (#70):

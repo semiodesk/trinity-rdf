@@ -52,6 +52,18 @@ namespace Semiodesk.Trinity
         /// Blank nodes are written as blank nodes, under labels that mean something only inside the
         /// document.
         /// </para>
+        /// <para>
+        /// <b>The values are the resource's .NET values, not the literals in the store.</b> A resource read
+        /// from a model is therefore written with another datatype where .NET has no type for the stored one:
+        /// an <c>xsd:integer</c> as <c>xsd:int</c>, <c>xsd:long</c> or <c>xsd:decimal</c>, and an
+        /// <c>xsd:gYear</c>, an <c>xsd:time</c> or a datatype of your own as a plain string. An
+        /// <c>xsd:duration</c> with years or months is written in days, and an <c>xsd:dateTime</c> in UTC.
+        /// For an exact copy, export the model with <see cref="IModel.Write(Stream, RdfSerializationFormat, INamespaceMap, Uri, bool)"/>.
+        /// </para>
+        /// <para>
+        /// IRIs are written exactly as they are spelled. RDF/XML and RDF/JSON cannot do that for an IRI that
+        /// is not in its normalized form, such as <c>http://example.org:80/a</c>, and refuse it.
+        /// </para>
         /// </remarks>
         /// <param name="resource">The resource to serialize.</param>
         /// <param name="stream">The stream to write to.</param>
@@ -60,7 +72,10 @@ namespace Semiodesk.Trinity
         /// <param name="baseUri">Base URI for shortening URIs in formats that support it.</param>
         /// <param name="leaveOpen">Indicates if the stream should be left open after writing completes.</param>
         /// <exception cref="ArgumentException">The resource holds a value of a type RDF has no term for.</exception>
-        /// <exception cref="NotSupportedException">The resource holds an IRI that cannot be written verbatim.</exception>
+        /// <exception cref="NotSupportedException">
+        /// The resource holds an IRI that cannot be written verbatim, in any format or in this one; or, for
+        /// RDF/XML, RDF/JSON and JSON-LD, two links that differ only in how the IRI is spelled.
+        /// </exception>
         public static void Write(this IResource resource, Stream stream, RdfSerializationFormat format, INamespaceMap namespaces = null, Uri baseUri = null, bool leaveOpen = false)
         {
             if (stream == null)
