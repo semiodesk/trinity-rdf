@@ -49,7 +49,8 @@ one with a .NET type. That is the mapped way to write a datatype Trinity does no
 ### The resource remembers how a literal is stored
 The result reader passes a resource the term and not the value (`Resource.AddStoredValue`). The resource
 converts it, and records the term if Trinity would write the value it now holds differently. A resource
-Trinity wrote itself has no records, so it costs no memory.
+Trinity wrote itself has no records, so it costs no memory. An IRI can be the second term of a value: a
+`UriRef` property reads `<http://a/b>` and `"http://a/b"^^xsd:anyURI` as one, and replacing it deletes both.
 
 - **Deleting** a value deletes the terms the store held for it. A store can hold `7` as both `xsd:int` and
   `xsd:integer`. The mapping shows one value for them, and deleting it deletes both.
@@ -105,7 +106,8 @@ Three members on `ISparqlQueryResult`:
   normalize IRIs, for example to a lower-case host and without a default port. Only JSON-LD keeps those of
   resources and properties, and not those of datatypes.
 
-Binding such a term as a parameter writes the same term. There is still no way to add or remove a single
+Binding such a term as a parameter writes the same term. A blank node is the exception: its label is a
+variable in a pattern, and a `DELETE DATA` refuses it. There is still no way to add or remove a single
 triple on a model (ADR-0016). `Statement` is a query result, not a way to write.
 
 They are interface members and not extension methods, because each store has to fetch the result in its own

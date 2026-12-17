@@ -67,7 +67,7 @@ The **quality gates** and the pre-commit hook need more (ADR-0049):
 
 ```bash
 dotnet build Semiodesk.Trinity.sln -c Release          # whole solution, SDK-only
-dotnet test Trinity.Tests/Trinity.Tests.csproj         # 1717 passed, 3 skipped (quarantined), 0 failed
+dotnet test Trinity.Tests/Trinity.Tests.csproj         # 1718 passed, 3 skipped (quarantined), 0 failed
 dotnet test tests/Trinity.Generator.Tests/Trinity.Generator.Tests.csproj   # 42 passed
 dotnet test tests/Trinity.Vocabulary.Tests/Trinity.Vocabulary.Tests.csproj # 29 passed
 dotnet pack Trinity/Trinity.csproj -c Release          # -> Semiodesk.Trinity.2.0.0.nupkg
@@ -85,8 +85,8 @@ TRINITY_BENCH_BACKENDS=InMemory dotnet run -c Release --project benchmarks/Trini
   with a Docker daemon running. **They run in CI** as the `stores` matrix job (ADR-0044); the ADR-0036
   exclusion no longer applies, because GitHub-hosted runners ship Docker and this repo is public, so
   standard runners are free. The fast `build` job still runs only the in-memory suites, so a Docker
-  hiccup cannot redden it. Current: **all four green** — Oxigraph 686/687, Fuseki 690/691,
-  GraphDB 689/690, Virtuoso 694/695 (0 failed each; the 1 skipped is the shared blank-node-removal
+  hiccup cannot redden it. Current: **all four green** — Oxigraph 687/688, Fuseki 691/692,
+  GraphDB 690/691, Virtuoso 696/697 (0 failed each; the 1 skipped is the shared blank-node-removal
   quarantine; the `Assert.Inconclusive` overrides are not counted). CI runs them, and the `build` job,
   with `TZ=Europe/Berlin`: on a UTC runner Virtuoso's `xsd:date` shift read correctly (ADR-0053).
 
@@ -489,8 +489,9 @@ Invariants that surprise newcomers:
   read from `"7"^^xsd:integer` is deleted as that, or both values stay. `Resource.StoredTerms` records a
   term only where the two differ. Values are compared as `HeldValue`, **not by their fragment alone**: a
   `TypedLiteral` is written as it is, so replacing that `int` with `"7"^^xsd:int` is a change. Never delete
-  Trinity's own form "to be safe": Oxigraph and Virtuoso take it for the `xsd:integer` the same commit keeps. The readers feed it through `Resource.AddStoredValue`, so **a result
-  reader passes the term, never the converted value**, and any new write path takes its fragments from
+  Trinity's own form "to be safe": Oxigraph and Virtuoso take it for the `xsd:integer` the same commit
+  keeps. The readers feed it through `Resource.AddStoredValue`, so **a result reader passes the term, never
+  the converted value** (and an IRI with `fromModel: true`), and any new write path takes its fragments from
   `SparqlSerializer` (`TrySerializeResourceDelta`, `SerializeWrittenTerms`), which apply the records. It
   still **does not cascade** (0029) — linked resources you changed must be committed
   individually. `HasUnsavedChanges()` is a per-resource dirty check (there is no aggregate one);

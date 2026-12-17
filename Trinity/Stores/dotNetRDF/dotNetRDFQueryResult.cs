@@ -384,7 +384,7 @@ namespace Semiodesk.Trinity.Store
 
                         if (currentResource.HasPropertyMapping(p, uri.GetType()))
                         {
-                            currentResource.AddPropertyToMapping(p, uri, false);
+                            currentResource.AddPropertyToMapping(p, uri, true);
                         }
                         else if (cache.ContainsKey(uri.OriginalString))
                         {

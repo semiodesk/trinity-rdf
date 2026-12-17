@@ -448,6 +448,23 @@ namespace Semiodesk.Trinity.Tests.Store
         }
 
         /// <summary>
+        /// A link stored as an IRI and as an <c>xsd:anyURI</c> literal is one value of a <see cref="UriRef"/>
+        /// property, so replacing it replaces both.
+        /// </summary>
+        [Test]
+        public virtual void ReplacingALinkStoredTwiceReplacesBothTerms()
+        {
+            Seed(_r1, "link", "<https://example.org/a>");
+            Seed(_r1, "link", Typed("https://example.org/a", "anyURI"));
+
+            var thing = Model1.GetResource<StoredTermThing>(_r1);
+            thing.Link = new UriRef("https://example.org/b");
+            thing.Commit();
+
+            CollectionAssert.AreEqual(new[] { "https://example.org/b" }, Stored(_r1, "link"));
+        }
+
+        /// <summary>
         /// A value stored under two datatypes is copied as both, whichever was read last.
         /// </summary>
         [Test]

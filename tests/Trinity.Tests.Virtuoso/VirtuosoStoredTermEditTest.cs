@@ -83,6 +83,37 @@ namespace Semiodesk.Trinity.Tests.Virtuoso
             base.ALiteralOfAnotherDatatypeReplacesTheStoredTerm(text, datatype, newText, newDatatype);
         }
 
+        /// <summary>
+        /// A time whose text is not one is stored as it is, and so is the rest of the commit.
+        /// </summary>
+        /// <remarks>
+        /// The times go into an operation of their own, after the delete. A server refusing this one would leave
+        /// the resource without the old value and without the new one.
+        /// </remarks>
+        [Test]
+        public void ATimeWithTextThatIsNotOneIsStored()
+        {
+            var uri = BaseUri.GetUriRef("malformed-time");
+            var xsd = "http://www.w3.org/2001/XMLSchema#";
+
+            var thing = Model1.CreateResource<StoredTermThing>(uri);
+            thing.Literal = new TypedLiteral("a", new UriRef(xsd + "token"));
+            thing.Note = "old";
+            thing.Commit();
+
+            var time = new TypedLiteral("25:99:00", new UriRef(xsd + "time"));
+
+            thing = Model1.GetResource<StoredTermThing>(uri);
+            thing.Literal = time;
+            thing.Note = "new";
+            thing.Commit();
+
+            var stored = Model1.GetResource<StoredTermThing>(uri);
+
+            Assert.AreEqual("new", stored.Note);
+            Assert.AreEqual(time, stored.Literal);
+        }
+
         [Test]
         public override void AddingToAnotherModelKeepsBothTermsOfAValue()
         {

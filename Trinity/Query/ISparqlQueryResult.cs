@@ -136,8 +136,10 @@ namespace Semiodesk.Trinity
         ///   its datatype.</description></item>
         /// </list>
         /// <para>
-        /// Each can be bound as a query parameter, and is then written as the same term. So a value can be
-        /// deleted with <c>DELETE DATA</c>, or copied into another graph, as it is stored (ADR-0056).
+        /// Each but a blank node can be bound as a query parameter, and is then written as the same term. So a
+        /// value can be deleted with <c>DELETE DATA</c>, or copied into another graph, as it is stored
+        /// (ADR-0056). A blank node's label means nothing to another query: in a pattern it is a variable, which
+        /// matches everything.
         /// </para>
         /// </remarks>
         /// <param name="exactTerms"><c>true</c> for the exact terms, <c>false</c> for the same values as

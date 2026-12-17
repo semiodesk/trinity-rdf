@@ -185,14 +185,15 @@ namespace Semiodesk.Trinity
         internal StoredTerms StoredTerms { get; private set; }
 
         /// <summary>
-        /// The values read since the last snapshot whose literals are what Trinity writes for them.
+        /// The values read since the last snapshot whose terms are what Trinity writes for them, or <c>null</c>
+        /// as long as there is nothing in <see cref="StoredTerms"/>.
         /// </summary>
         /// <remarks>
         /// Needed only for a value the store holds twice, as <c>"7"^^xsd:int</c> and as
-        /// <c>"7"^^xsd:integer</c>, and the second can come last. So they are noted as they are, and serialized
-        /// only if the resource turns out to have records.
+        /// <c>"7"^^xsd:integer</c>, in either order. A resource Trinity wrote has no such value, and noting each
+        /// of its values all the same made reading measurably slower.
         /// </remarks>
-        private List<KeyValuePair<Property, object>> _ownTerms;
+        private List<Tuple<Property, object>> _ownTerms;
 
         /// <summary>
         /// Indicates whether this resource holds values that differ from what is known to be in the
@@ -225,11 +226,11 @@ namespace Semiodesk.Trinity
         /// </summary>
         private void CapturePersistedValues()
         {
-            if (StoredTerms != null && _ownTerms != null)
+            if (_ownTerms != null)
             {
-                foreach (var own in _ownTerms)
+                foreach (var own in _ownTerms.Where(v => v.Item2 != null))
                 {
-                    StoredTerms.AddOwn(new HeldValue(own.Key, own.Value));
+                    StoredTerms.AddOwn(new HeldValue(own.Item1, own.Item2));
                 }
             }
 
@@ -471,7 +472,7 @@ namespace Semiodesk.Trinity
         [EditorBrowsable(EditorBrowsableState.Never)]
         public virtual void AddPropertyToMapping(Property property, object value, bool fromModel)
         {
-            AddValue(property, value, fromModel ? ListReadings(value, value) : new[] { value }, fromModel);
+            AddValue(property, value, fromModel);
         }
 
         /// <summary>
@@ -503,27 +504,41 @@ namespace Semiodesk.Trinity
                 term = literal.Value;
             }
 
-            object value = XsdTypeMapper.DeserializeTerm(term);
-            object held = AddValue(property, value, ListReadings(value, term), true);
+            AddValue(property, XsdTypeMapper.DeserializeTerm(term), true, term, alternates);
+        }
 
-            if (held == null)
-            {
-                return;
-            }
-
-            bool isOwn = XsdTypeMapper.IsWrittenAs(term, held);
+        /// <summary>
+        /// Remembers which term the store holds for a value that is about to be added.
+        /// </summary>
+        /// <param name="property">The property.</param>
+        /// <param name="held">The value, as it will be held.</param>
+        /// <param name="term">The literal, or <c>null</c> for an IRI, which is written as it is read.</param>
+        /// <param name="alternates">See <see cref="AddStoredValue"/>.</param>
+        private void RememberTerm(Property property, object held, object term, object[] alternates)
+        {
+            bool isOwn = term == null || XsdTypeMapper.IsWrittenAs(term, held);
 
             if (isOwn && alternates.Length == 0)
             {
-                _ownTerms = _ownTerms ?? new List<KeyValuePair<Property, object>>();
-                _ownTerms.Add(new KeyValuePair<Property, object>(property, held));
+                if (StoredTerms != null)
+                {
+                    _ownTerms = _ownTerms ?? new List<Tuple<Property, object>>();
+                    _ownTerms.Add(Tuple.Create(property, held));
+                }
 
                 return;
+            }
+
+            if (StoredTerms == null)
+            {
+                // The first one. Everything read before it was the term Trinity writes.
+                _ownTerms = ListValues().ToList();
+
+                StoredTerms = new StoredTerms();
             }
 
             var own = new HeldValue(property, held);
 
-            StoredTerms = StoredTerms ?? new StoredTerms();
             StoredTerms.Add(own, isOwn ? own.Fragment : SparqlSerializer.SerializePredicateObject(property, term));
 
             foreach (object alternate in alternates)
@@ -544,7 +559,8 @@ namespace Semiodesk.Trinity
         }
 
         /// <summary>
-        /// The forms in which a property may receive a value from the store, in order of preference.
+        /// The other forms in which a property may receive a value from the store, in order of preference, if
+        /// it does not accept the value itself.
         /// </summary>
         /// <remarks>
         /// Only for a value from the store. One the caller adds is held as it is: an <see cref="AnyUri"/> in a
@@ -555,8 +571,6 @@ namespace Semiodesk.Trinity
         /// <param name="term">The literal as it is stored.</param>
         private static IEnumerable<object> ListReadings(object value, object term)
         {
-            yield return value;
-
             // A UriRef property keeps reading the xsd:anyURI literals another writer stored (ADR-0053).
             if (value is AnyUri anyUri && anyUri.TryGetIri(out UriRef iri))
             {
@@ -585,15 +599,16 @@ namespace Semiodesk.Trinity
         /// Puts a value into the mapped property that accepts it, or among the unmapped values.
         /// </summary>
         /// <param name="property">The property.</param>
-        /// <param name="value">The value, which is what is held if no mapped property accepts any reading.</param>
-        /// <param name="readings">The forms in which a mapped property may receive it.</param>
+        /// <param name="value">The value, which is what is held if no mapped property accepts it or, when it comes
+        /// from the store, one of its <see cref="ListReadings"/>.</param>
         /// <param name="fromModel">True if the value comes from the store.</param>
-        /// <returns>The value as it is held, or <c>null</c> if it is not held as a value.</returns>
-        private object AddValue(Property property, object value, IEnumerable<object> readings, bool fromModel)
+        /// <param name="term">The literal as it is stored, if it is one that comes from the store.</param>
+        /// <param name="alternates">See <see cref="AddStoredValue"/>.</param>
+        private void AddValue(Property property, object value, bool fromModel, object term = null, params object[] alternates)
         {
             if (value == null)
             {
-                return null;
+                return;
             }
 
             if (property.Uri.OriginalString == "http://www.w3.org/1999/02/22-rdf-syntax-ns#type")
@@ -614,24 +629,35 @@ namespace Semiodesk.Trinity
                 }
                 else
                 {
-                    return null;
+                    return;
                 }
 
                 if (GetTypes().Any(t => t.Uri == uri))
                 {
-                    return null;
+                    return;
                 }
             }
 
-            foreach (object reading in readings)
+            object reading = value;
+            IPropertyMapping propertyMapping = GetPropertyMapping(property, value);
+
+            if (propertyMapping == null && fromModel)
             {
-                IPropertyMapping propertyMapping = GetPropertyMapping(property, reading);
-
-                if (propertyMapping == null)
+                foreach (object other in ListReadings(value, term ?? value))
                 {
-                    continue;
-                }
+                    propertyMapping = GetPropertyMapping(property, other);
 
+                    if (propertyMapping != null)
+                    {
+                        reading = other;
+
+                        break;
+                    }
+                }
+            }
+
+            if (propertyMapping != null)
+            {
                 // yes, so we try to set or add it
                 if (fromModel && reading is IResource
                     && !typeof(Uri).IsAssignableFrom(propertyMapping.DataType)
@@ -640,12 +666,22 @@ namespace Semiodesk.Trinity
                     // we generate the resource from the model, so we cache all mapped resources
                     ResourceCache.CacheValue(propertyMapping, (reading as IResource).Uri);
 
-                    return null;
+                    return;
+                }
+
+                if (fromModel)
+                {
+                    RememberTerm(property, propertyMapping.ConvertValue(reading), term, alternates);
                 }
 
                 propertyMapping.SetOrAddMappedValue(reading);
 
-                return propertyMapping.ConvertValue(reading);
+                return;
+            }
+
+            if (term != null)
+            {
+                RememberTerm(property, value, term, alternates);
             }
 
             // no, we add it to the property
@@ -657,8 +693,6 @@ namespace Semiodesk.Trinity
             {
                 _properties.Add(property, new HashSet<object>() { value });
             }
-
-            return value;
         }
 
         /// <summary>
@@ -1164,9 +1198,10 @@ namespace Semiodesk.Trinity
             }
 
             string term = SparqlSerializer.SerializePredicateObject(property, literal);
+            object native = XsdTypeMapper.DeserializeTerm(literal);
 
-            // The same readings the result reader goes through, so a value is found wherever it was put.
-            foreach (object reading in ListReadings(XsdTypeMapper.DeserializeTerm(literal), literal))
+            // In the forms the result reader tries, so a value is found wherever it was put.
+            foreach (object reading in ListReadings(native, literal).Prepend(native))
             {
                 object held = GetPropertyMapping(property, reading)?.ConvertValue(reading) ?? reading;
 
