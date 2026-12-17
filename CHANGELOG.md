@@ -9,12 +9,68 @@ records the reasoning. Release mechanics are in [`RELEASING.md`](RELEASING.md).
 
 ## [Unreleased]
 
+Reads a literal into a type that can hold it and writes it back as the same datatype, gives query
+bindings one contract on every store, and writes a single resource in any RDF format.
+([ADR-0053](doc/adr/0053-literal-datatypes-that-round-trip.md),
+[ADR-0055](doc/adr/0055-per-resource-rdf-serialization.md))
+
+The authoring model is unchanged. Some values read back as different types now:
+
+| Value | Was | Now |
+|---|---|---|
+| `xsd:date` | `DateTime` | `DateOnly` |
+| `xsd:anyURI` | `Uri` | `AnyUri` |
+| An IRI in an in-memory, Fuseki, GraphDB or Oxigraph binding | `Uri` | `UriRef` (derives from `Uri`) |
+| An unbound variable in a Virtuoso binding | `DBNull` | absent from the binding |
+
+When upgrading from rc.6:
+
+- **Code that reads untyped values must handle the new types.** This covers `ListValues` and
+  `GetBindings` results. A mapped `DateTime` property still reads an `xsd:date`, as midnight UTC, but
+  it writes it back as an `xsd:dateTime`. Declare the property as `DateOnly` to keep the datatype.
+- **A mapped `UriRef` property still reads an `xsd:anyURI`, if the text is an absolute IRI.** A value you
+  don't change stays a literal in the store. If you change it, the new value is written as an IRI, which
+  is a link to a resource, and the old literal stays behind (#79), as in rc.6. Declare the property as
+  `AnyUri` to keep the datatype.
+- **Code that tested a Virtuoso binding for `DBNull` should use `TryGetValue`.** That already worked on
+  every other store.
+- **A literal with the legacy datatype `xsd:boolean_` no longer reads as a `bool`.** It now reads as its
+  lexical string. Trinity wrote booleans this way only before November 2017; every listed release since
+  1.0.0-rc001 writes `xsd:boolean`. If a store still holds such data, run this once per model, with the
+  model's URI in place of `http://example.org/model`:
+
+  ```sparql
+  WITH <http://example.org/model>
+  DELETE { ?s ?p ?o } INSERT { ?s ?p ?b }
+  WHERE { ?s ?p ?o FILTER(DATATYPE(?o) = <http://www.w3.org/2001/XMLSchema#boolean_>)
+          BIND(STRDT(STR(?o), <http://www.w3.org/2001/XMLSchema#boolean>) AS ?b) }
+  ```
+
+  Keep the `WITH`. Without it, the update changes nothing on most stores, and on GraphDB it removes the
+  values from the model.
+- **The package now ships a `net8.0` assembly beside `netstandard2.0`.** `DateOnly` exists only in
+  `net8.0`. On `netstandard2.0`, an `xsd:date` reads as a `DateTime` at midnight UTC.
+- **If you used the JSON converter to write a resource**, use
+  `resource.Write(stream, RdfSerializationFormat.JsonLd)`. The output is JSON-LD, so its keys are the
+  properties' IRIs, not the C# names.
+- **If you used it to read one**, load the resource from its model and set the changed properties. There is
+  no replacement that applies a document to a resource.
+- Serializing a resource with plain Newtonsoft.Json gives the same output as before.
+- Turtle and N3 output for a graph with about one triple per subject now uses prefixes. It is smaller, and a
+  large graph of that shape takes about twice as long to write.
+
 ### Added
 
 - **`resource.Write(stream, format)` writes a single resource** in any RDF format, JSON-LD included. The
   document holds the resource's own values, mapped and unmapped, and its links. A linked resource's values
   are not included. ([#51](https://github.com/semiodesk/trinity-rdf/issues/51),
   [ADR-0055](doc/adr/0055-per-resource-rdf-serialization.md))
+- **`AnyUri`, for `xsd:anyURI` literals.** It keeps the lexical form verbatim, compares ordinally, and
+  writes back as `"…"^^xsd:anyURI`. It can be used as a mapped property type.
+- **`DateOnly` can be used as a mapped property type** (also `DateOnly?` and `List<DateOnly>`). It reads
+  from and writes back as `xsd:date`.
+- **`AddProperty` and `RemoveProperty` take an `AnyUri`, and on `Resource` a `DateOnly`**, so both can be
+  written without a mapping.
 
 ### Removed
 
@@ -26,20 +82,52 @@ records the reasoning. Release mechanics are in [`RELEASING.md`](RELEASING.md).
 
 ### Fixed
 
+- **An `xsd:integer` beyond the `Int32` range threw on every read** (#54). It now reads as an `Int64`, or as
+  a `decimal` if it is larger still, and lands in a mapped `long` or `decimal`.
+  - A value that fits is still an `Int32`, so `int` properties are unaffected.
+  - On Oxigraph, a `long` that Trinity wrote above `Int32` can now be read back. Oxigraph stores every
+    `xsd:long` as an `xsd:integer`.
+- **One literal that its datatype could not read made the whole query throw.** Examples are an integer
+  too large for any numeric type, or `"abc"^^xsd:int`. Such a value now reads as its lexical string,
+  lands among the unmapped values, and the rest of the read succeeds.
+- **Virtuoso: an `xsd:date` came back shifted by the machine's UTC offset.** On a UTC+2 machine,
+  `2026-09-21` read as `2026-09-20T22:00Z`.
+- **A zone-less `xsd:dateTime` read as `Kind=Unspecified` in memory and as `Utc` on Virtuoso.** A caller
+  converting it with `ToUniversalTime()` shifted it by the machine's UTC offset. It now reads as UTC on
+  every store.
+- **Virtuoso: a resource holding an `xsd:time` value could not be read.** `GetResource` threw, because
+  Virtuoso handed the value back as its own `VirtuosoTimeSpan`. The value now reads as its lexical
+  string, as on the other stores (a .NET type for it is still open, #83). One difference remains: a time
+  stored with a `Z` reads without it, because Virtuoso's driver does not report the `Z`.
+- **An `xsd:anyURI` became an IRI when it was written back**, which turned it into a link to a resource.
+- **Virtuoso: a computed IRI such as `DATATYPE(?o)` was bound as an OpenLink `SqlExtendedString`**, and
+  an unbound variable as `DBNull`.
 - **A document holding an emoji could not be read back.** `Write` escaped every character outside the Basic
   Multilingual Plane in a form no RDF parser accepts: in N-Triples and N-Quads always, in Turtle and N3 for
   a graph with about one triple per subject, and in their zipped variants.
 
-### Upgrading from rc.6
+### Changed
 
-- **If you used the JSON converter to write a resource**, use
-  `resource.Write(stream, RdfSerializationFormat.JsonLd)`. The output is JSON-LD, so its keys are the
-  properties' IRIs, not the C# names.
-- **If you used it to read one**, load the resource from its model and set the changed properties. There is
-  no replacement that applies a document to a resource.
-- Serializing a resource with plain Newtonsoft.Json gives the same output as before.
-- Turtle and N3 output for a graph with about one triple per subject now uses prefixes. It is smaller, and a
-  large graph of that shape takes about twice as long to write.
+- CI runs the `build` and `stores` jobs with `TZ=Europe/Berlin`, so that time-zone defects show up.
+
+### Known issues
+
+Found while testing this release, measured on all five stores, and open:
+
+- **Oxigraph: a LINQ comparison, ordering, aggregate or projection on a value-type member fails with
+  HTTP 400**, as does any caller query using `isLiteral`, `COALESCE` or 11 other builtins (#78).
+- **Editing a value whose stored term differs from what Trinity writes leaves the old value behind**,
+  for example an `int?` property over `xsd:integer` data on the in-memory store, Fuseki and GraphDB (#79).
+- **A LINQ comparison on a nullable value-type member throws `NullReferenceException`** (#84).
+- **Virtuoso binds a computed boolean as an `Int32`** (#80). It also **changes numbers on the server**:
+  integers at or beyond 64 bits, `long.MinValue` included, and `xsd:decimal` precision (#81).
+- **In-memory: `xsd:dateTime("…")` casts a zone-less value in the machine's time zone** (#82, dotNetRDF).
+
+### Corrected
+
+- **The rc.4 upgrade note overstated one change.** It said that a `string` property over data that is
+  all language-tagged "now reads `null`". On rc.3 it already read nothing, unless `Resource.Language` was
+  set. Only code that set `Language` behaves differently.
 
 ## [2.0.0-rc.6] - 2026-11-23
 

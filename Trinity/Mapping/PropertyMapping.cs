@@ -230,7 +230,11 @@ namespace Semiodesk.Trinity
                                                  typeof(UInt64), typeof(UInt64?),
                                                  typeof(DateTime), typeof(DateTime?),
                                                  typeof(TimeSpan), typeof(TimeSpan?),
-                                                 typeof(System.Uri), typeof(LangString)};
+                                                 typeof(System.Uri), typeof(LangString), typeof(AnyUri)};
+#if NET6_0_OR_GREATER
+            allowed.Add(typeof(DateOnly));
+            allowed.Add(typeof(DateOnly?));
+#endif
 
             // Membership in 'allowed' is exact type identity, which rejects every subclass. That
             // used to make UriRef -- the type ADR-0025 tells callers to prefer for identity -- an
@@ -451,6 +455,13 @@ namespace Semiodesk.Trinity
 
                         return;
                     }
+                    else if (DateConversion.TryConvert(value, _genericType, out object dateItem))
+                    {
+                        list.Add(dateItem);
+                        _isUnsetValue = false;
+
+                        return;
+                    }
                     else if (typeof(Uri).IsAssignableFrom(_genericType) && typeof(Resource).IsAssignableFrom(t))
                     {
                         list.Add((value as Resource).Uri);
@@ -481,6 +492,13 @@ namespace Semiodesk.Trinity
                 else if (t.IsValueType && NumericConversion.TryConvert(value, _dataType, out object converted))
                 {
                     _value = (T)converted;
+                    _isUnsetValue = false;
+
+                    return;
+                }
+                else if (DateConversion.TryConvert(value, _dataType, out object date))
+                {
+                    _value = (T)date;
                     _isUnsetValue = false;
 
                     return;
@@ -571,6 +589,12 @@ namespace Semiodesk.Trinity
                     ((IList)_value).Remove(uriItem.ToUriRef());
                     return;
                 }
+                // Symmetric for the same reason: a date added to a DateTime collection was converted.
+                else if (DateConversion.TryConvert(value, _genericType, out object dateItem))
+                {
+                    ((IList)_value).Remove(dateItem);
+                    return;
+                }
             }
             else
             {
@@ -582,7 +606,8 @@ namespace Semiodesk.Trinity
                 }
                 // As above: the add path widens a plain Uri into a UriRef mapping, so the remove path
                 // has to accept the same value or the property can be set but never cleared.
-                else if (_dataType == typeof(UriRef) && value is Uri)
+                else if ((_dataType == typeof(UriRef) && value is Uri)
+                    || DateConversion.IsConvertible(value.GetType(), _dataType))
                 {
                     _value = default(T);
                     _isUnsetValue = true;
@@ -652,6 +677,8 @@ namespace Semiodesk.Trinity
             else
             {
                 return (mappingType.IsAssignableFrom(type)
+                    // SetOrAddMappedValue performs this conversion; the gate must agree with it.
+                    || DateConversion.IsConvertible(type, mappingType)
                     || typeof(Resource).IsAssignableFrom(mappingType) && typeof(Resource).IsAssignableFrom(type)
                     || (typeof(Uri).IsAssignableFrom(mappingType) && typeof(Resource).IsAssignableFrom(type))
                     // A plain Uri widens into a UriRef mapping; SetOrAddMappedValue performs the

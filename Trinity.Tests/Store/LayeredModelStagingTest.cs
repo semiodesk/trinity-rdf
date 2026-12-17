@@ -284,6 +284,35 @@ namespace Semiodesk.Trinity.Tests.Store
             Assert.IsTrue(Baseline.ContainsResource(R1), "but still present in the baseline");
         }
 
+        /// <summary>
+        /// Adding a resource to the view stages its values as they are: an <see cref="AnyUri"/> under a
+        /// <see cref="UriRef"/> property stays a literal, and a link stays a link.
+        /// </summary>
+        /// <remarks>
+        /// The copy used to pass every value off as read from the store, and an anyURI read from the store
+        /// lands in a <see cref="UriRef"/> property, which is written as an IRI (ADR-0053).
+        /// </remarks>
+        [Test]
+        public virtual void AddResourceThroughTheViewStagesValuesAsTheyAre()
+        {
+            var publisher = new Property(new Uri("semio:test:publisher"));
+            var related = new Property(new Uri("semio:test:related"));
+
+            var sheet = new Datasheet(R1);
+            sheet.AddProperty(publisher, new AnyUri("https://example.org/acme"));
+            sheet.AddProperty(related, new Resource(R2));
+
+            View.AddResource(sheet);
+
+            // The bindings, not the resource: reading it back converts the anyURI by design.
+            object Stored(Property property) => Additions.GetBindings(new SparqlQuery("SELECT ?o WHERE { @s @p ?o }")
+                .Bind("@s", R1)
+                .Bind("@p", property)).Single()["o"];
+
+            Assert.AreEqual(new AnyUri("https://example.org/acme"), Stored(publisher));
+            Assert.AreEqual(R2, Stored(related));
+        }
+
         #endregion
 
         #region Accept and discard

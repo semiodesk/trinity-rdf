@@ -363,7 +363,9 @@ namespace Semiodesk.Trinity.Store
             {
                 IUriNode uriNode = p as IUriNode;
 
-                return uriNode.Uri;
+                // A UriRef, as Virtuoso returns: a System.Uri compares fragment-blind (ADR-0025), and a
+                // caller could not treat the two stores' bindings alike.
+                return uriNode.Uri.ToUriRef();
             }
             else if (p.NodeType == NodeType.Literal)
             {

@@ -61,6 +61,9 @@ namespace Semiodesk.Trinity.Tests
         [RdfProperty("http://example.org/numeric/intValue")]
         public partial int IntValue { get; set; }
 
+        [RdfProperty("http://example.org/numeric/longValue")]
+        public partial long LongValue { get; set; }
+
         [RdfProperty("http://example.org/numeric/nullableShort")]
         public partial short? NullableShort { get; set; }
 

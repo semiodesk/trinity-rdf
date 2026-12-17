@@ -1190,7 +1190,9 @@ namespace Semiodesk.Trinity
 
             foreach (var value in resource.ListValues())
             {
-                staged.AddPropertyToMapping(value.Item1, value.Item2, true);
+                // Only a linked resource is marked as coming from the model, so that it is cached and loaded
+                // on demand. A literal comes from the caller here, and an AnyUri has to stay one (ADR-0053).
+                staged.AddPropertyToMapping(value.Item1, value.Item2, value.Item2 is IResource);
             }
 
             staged.Commit();

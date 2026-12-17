@@ -84,7 +84,8 @@ namespace Semiodesk.Trinity.Tests
             12.50m,
             1.5e300,
             1.5f,
-            new Uri("http://example.org/a%20b#c"),
+            new AnyUri("http://example.org/a%20b#c"),
+            new DateOnly(2026, 12, 16),
         };
 
         #endregion
@@ -139,6 +140,7 @@ namespace Semiodesk.Trinity.Tests
                 "text",
                 new LangString("Straße", "de-AT"),
                 new UriRef("http://example.org/a#1"),
+                new Uri("http://example.org/a%20b#c"),
                 new Resource(new Uri("http://example.org/a#2")),
                 new Class(new Uri("http://example.org/a#3")),
                 StoreFactory.CreateStore("provider=dotnetrdf").GetModel(new Uri("http://example.org/model")),

@@ -2676,9 +2676,14 @@ namespace Semiodesk.Trinity.Query.Sparql
         }
 
         /// <summary>A member type that maps to an RDF literal (projectable as a column value).</summary>
+        /// <remarks>
+        /// <see cref="AnyUri"/> is named because it is a class: like a string it has no default value, so it
+        /// binds mandatorily, which every caller derives from <c>IsValueType</c>.
+        /// </remarks>
         private static bool IsScalarType(Type type)
         {
-            return type == typeof(string) || (type.IsValueType && XsdTypeMapper.HasXsdTypeUri(type));
+            return type == typeof(string) || type == typeof(AnyUri)
+                || (type.IsValueType && XsdTypeMapper.HasXsdTypeUri(type));
         }
 
         /// <summary>Builds <c>COALESCE(?v, default(T))</c> for an optionally bound value-type member.</summary>
