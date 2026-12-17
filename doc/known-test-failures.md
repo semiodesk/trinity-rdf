@@ -64,6 +64,22 @@ dotNetRDF compares graph nodes by `Uri` equality, so IRIs differing only by host
 dot-segments or percent-encoding are one node in a graph result (`DescribeAnswerMatchTest`). The fix for the three stores is
 the same connector override Oxigraph has; it was left out of the Oxigraph PR to keep that PR reviewable.
 
+**Replacing a graph on Fuseki has two more defects**, skipped in `FusekiDocumentReadTest`. It goes through
+dotNetRDF's `FusekiConnector.SaveGraph`, which sends RDF/XML written with that writer's defaults. `update: true`
+takes another path and has neither.
+
+`AnEmojiInAnIriIsLoadedUnchanged`: the writer uses `Uri.AbsoluteUri` for every IRI, which percent-encodes
+characters outside ASCII. `http://example.org/Müller` is stored as `http://example.org/M%C3%BCller`, another
+resource, and is not found under the name it was read with (measured; the same family as #53). Literals are not
+affected.
+
+Two cases of `ACyclicListIsLoaded`: the writer abbreviates lists. When the `rdf:rest` of a node is both
+`rdf:nil` and part of a cycle, the search for lists never ends, so `Read(update: false)` hangs. Such a document
+is valid RDF but very unusual, and a plain cycle is no problem. Oxigraph's adapter had the same defect, with a
+stack overflow, and no longer does, because it is our own code (ADR-0055).
+
+The fix for both is the same connector override as for the exact-IRI defect above.
+
 **No store suite has a failing test.** Virtuoso and GraphDB each carried four *failing* inferencing
 tests until ADR-0044; both turned out to be provisioning gaps — Virtuoso's rule set was declared only
 in the `ontologies.config` that ADR-0011 retired, and GraphDB's reasoner had no `nco` class hierarchy

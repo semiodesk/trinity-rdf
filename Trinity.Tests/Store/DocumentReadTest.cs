@@ -222,6 +222,114 @@ namespace Semiodesk.Trinity.Tests.Store
             Assert.IsTrue(Model1.ContainsResource(new Uri("http://example.org/new")));
         }
 
+        /// <summary>
+        /// Text outside the ASCII range, an emoji included, is loaded unchanged and can be looked up (#76).
+        /// </summary>
+        /// <remarks>
+        /// The adapters send a loaded graph on as text of their own. dotNetRDF's writers write an emoji as the
+        /// escapes of its two UTF-16 halves, <c>\uD83D\uDE00</c>, unless told otherwise, and the Turtle one only
+        /// does so for a graph of about one triple per subject. So the size of the graph decides the code path
+        /// there, and on Virtuoso adding or replacing, and a blank node, do.
+        /// </remarks>
+        [Test]
+        public void TextOutsideAsciiIsLoadedUnchanged(
+            [Values("emoji 😀", "Müller", "漢字", "😀")] string value,
+            [Values] bool update,
+            [Values] bool manyTriples,
+            [Values] bool blankNode)
+        {
+            var subject = BaseUri.GetUriRef("text");
+            var document = new StringBuilder($"<{subject}> a <{NCO.EmailAddress}> ; <{NCO.emailAddress}> \"{value}\" .\n");
+
+            if (manyTriples)
+            {
+                foreach (int n in Enumerable.Range(0, 10))
+                {
+                    document.Append($"<{subject}> <http://example.org/p> {n} .\n");
+                }
+            }
+
+            if (blankNode)
+            {
+                document.Append("[] <http://example.org/p> \"x\" .\n");
+            }
+
+            Store.Read(document.ToString(), Model1.Uri, RdfSerializationFormat.Turtle, update);
+
+            var resource = Model1.GetResource<EmailAddress>(subject);
+
+            Assert.AreEqual(value, resource.Address, "The value is stored unchanged.");
+
+            Assert.AreEqual(1, Model1.AsQueryable<EmailAddress>().Count(r => r.Address == value),
+                "The value is found.");
+
+            var query = new SparqlQuery("SELECT ?s WHERE { ?s ?p ?o . FILTER(STR(?o) = @value) }").Bind("@value", value);
+
+            Assert.AreEqual(1, Model1.ExecuteQuery(query).GetBindings().Count(), "The value is found by a filter.");
+        }
+
+        /// <summary>
+        /// The same for a graph that is nothing but one triple, which takes a path of its own in dotNetRDF.
+        /// </summary>
+        [Test]
+        public void AnEmojiInAGraphOfOneTripleIsLoadedUnchanged([Values] bool update)
+        {
+            var subject = BaseUri.GetUriRef("text");
+
+            Store.Read($"<{subject}> <{P.Uri}> \"😀\" .", Model1.Uri, RdfSerializationFormat.Turtle, update);
+
+            Assert.AreEqual("😀", Model1.GetResource(subject).GetValue(P));
+        }
+
+        /// <summary>
+        /// And for an IRI, where a damaged character makes another resource of it.
+        /// </summary>
+        [Test]
+        public virtual void AnEmojiInAnIriIsLoadedUnchanged([Values] bool update)
+        {
+            var subject = new UriRef("http://example.org/😀");
+
+            Store.Read($"<{subject}> <{P.Uri}> \"x\" .", Model1.Uri, RdfSerializationFormat.Turtle, update);
+
+            Assert.IsTrue(Model1.ContainsResource(subject));
+        }
+
+        /// <summary>
+        /// Ends <see cref="ACyclicListIsLoaded"/> as inconclusive for a case a store is known to hang on.
+        /// </summary>
+        protected virtual void SkipIfReadingNeverEnds(string triples, bool update) { }
+
+        /// <summary>
+        /// A document in which a list contains or continues into itself is loaded like any other.
+        /// </summary>
+        /// <remarks>
+        /// It is valid RDF. Oxigraph's adapter sent the graph on through a dotNetRDF writer which abbreviates
+        /// lists, and looking for them ended the process with a stack overflow.
+        /// </remarks>
+        [Test]
+        public void ACyclicListIsLoaded(
+            [Values(
+                "<http://example.org/s> <http://example.org/p> _:a . _:a rdf:first 1 ; rdf:rest _:a .",
+                "<http://example.org/s> <http://example.org/p> _:a . _:a rdf:first 1 ; rdf:rest _:b . _:b rdf:first 2 ; rdf:rest _:b .",
+                "_:a rdf:first 1 ; rdf:rest rdf:nil, _:a .",
+                "_:a rdf:first 1 ; rdf:rest _:b . _:b rdf:first 2 ; rdf:rest rdf:nil, _:a .")]
+            string triples,
+            [Values] bool update)
+        {
+            SkipIfReadingNeverEnds(triples, update);
+
+            string document = $"@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> . {triples}";
+
+            var expected = new Graph();
+            StoreBase.TryParse(new StringReader(document), expected, RdfSerializationFormat.Turtle);
+
+            // The time limit is for the endless loop; nothing can report the stack overflow.
+            var reading = Task.Run(() => Store.Read(document, Model1.Uri, RdfSerializationFormat.Turtle, update));
+
+            Assert.IsTrue(reading.Wait(TimeSpan.FromSeconds(30)), "Reading the document does not end.");
+            Assert.AreEqual(expected.Triples.Count, Count(Model1));
+        }
+
         private static int GetFreePort()
         {
             var probe = new TcpListener(IPAddress.Loopback, 0);
