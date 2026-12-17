@@ -647,6 +647,65 @@ namespace Semiodesk.Trinity.Tests.Store
         }
 
         /// <summary>
+        /// A blank node with a mapped type is read as that type and is still a blank node, as a resource and
+        /// as the target of a link.
+        /// </summary>
+        /// <remarks>
+        /// On Virtuoso the type decides which class is created, and on that path the identifier lost the
+        /// mark that tells <c>nodeID://b10000</c> from an IRI. Written as a document it became one. The
+        /// other stores ignored the type of a blank node, so one that the answer named as the target of a
+        /// link first was missing from the result. The order of the rows differs from run to run, hence ten
+        /// of them.
+        /// </remarks>
+        [Test]
+        public void ABlankNodeWithAMappedTypeStaysABlankNode()
+        {
+            const int count = 10;
+
+            var parentUri = BaseUri.GetUriRef("parent");
+
+            var turtle = new StringBuilder("@prefix foaf: <http://xmlns.com/foaf/0.1/> . ");
+
+            turtle.Append($"<{parentUri.OriginalString}> a foaf:Person ; foaf:firstName 'Parent' . ");
+
+            for (int i = 0; i < count; i++)
+            {
+                // Linked through a mapped and an unmapped property.
+                turtle.Append($"<{parentUri.OriginalString}> foaf:knows _:c{i} ; foaf:maker _:c{i} . ");
+                turtle.Append($"_:c{i} a foaf:Person ; foaf:firstName 'Child' . ");
+            }
+
+            Store.Read(turtle.ToString(), Model1.Uri, RdfSerializationFormat.Turtle, true);
+
+            // All at once, so that each link leads to a resource the same answer describes.
+            var people = Model1.GetResources<Person>().ToList();
+
+            Assert.AreEqual(count + 1, people.Count);
+
+            var parent = people.Single(p => p.FirstName == "Parent");
+            var children = people.Where(p => p.FirstName == "Child").ToList();
+
+            Assert.AreEqual(count, children.Count);
+            Assert.IsTrue(children.All(c => c.Uri.IsBlankId));
+            Assert.IsFalse(parent.Uri.IsBlankId);
+            Assert.AreEqual(2 * count, parent.ListValues().Select(v => v.Item2).OfType<IResource>().Count(r => r.Uri.IsBlankId));
+
+            foreach (var person in people)
+            {
+                var stream = new MemoryStream();
+                person.Write(stream, RdfSerializationFormat.NTriples);
+
+                string document = Encoding.UTF8.GetString(stream.ToArray());
+
+                StringAssert.Contains("_:", document);
+                StringAssert.DoesNotContain("nodeID:", document);
+            }
+
+            Assert.Throws<ArgumentException>(() => Model1.GetResource<Person>(children[0].Uri),
+                "No query can address a blank node (ADR-0046).");
+        }
+
+        /// <summary>
         /// Blank nodes are not legal in a SPARQL DELETE template, so a delta that removes a
         /// blank-node-valued triple cannot name it directly — a hazard the old whole-resource rewrite
         /// never hit because it deleted through variables.

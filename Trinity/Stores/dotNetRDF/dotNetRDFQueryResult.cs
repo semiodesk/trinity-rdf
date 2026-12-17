@@ -400,6 +400,7 @@ namespace Semiodesk.Trinity.Store
         {
             Dictionary<string, object> result = new Dictionary<string, object>();
             Dictionary<string, List<Class>> types = new Dictionary<string, List<Class>>();
+            HashSet<string> blankNodes = new HashSet<string>();
 
             INode s;
             string p;
@@ -418,9 +419,17 @@ namespace Semiodesk.Trinity.Store
 
                 if (o.NodeType == NodeType.Uri && p == "http://www.w3.org/1999/02/22-rdf-syntax-ns#type")
                 {
-                    if( s is IUriNode)
+                    // A blank node has a type like any other resource. Left out here, it was created
+                    // without one if the answer named it as the target of a link first, and was then
+                    // missing from the resources of that type - depending on the order of the rows.
+                    if (s is IUriNode || s is IBlankNode)
                     {
-                        string suri = ((IUriNode)s).Uri.OriginalString;
+                        string suri = s is IUriNode uriNode ? uriNode.Uri.OriginalString : s.ToString();
+
+                        if (s is IBlankNode)
+                        {
+                            blankNodes.Add(suri);
+                        }
 
                         string obj = ((IUriNode)o).Uri.OriginalString;
 
@@ -456,7 +465,7 @@ namespace Semiodesk.Trinity.Store
                     }
 #endif
 
-                    object resource = Activator.CreateInstance(classType[0], new Uri(subject));
+                    object resource = Activator.CreateInstance(classType[0], new UriRef(subject, blankNodes.Contains(subject)));
                     if (resource is Resource res)
                     {
                         res.Model = _model;
