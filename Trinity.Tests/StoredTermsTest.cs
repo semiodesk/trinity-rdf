@@ -177,6 +177,49 @@ namespace Semiodesk.Trinity.Tests
             CollectionAssert.IsEmpty(_thing.Numbers);
         }
 
+        /// <summary>
+        /// Each value the unmapped API takes can be added, found and removed.
+        /// </summary>
+        [Test]
+        public void AnUnmappedValueCanBeAddedAndRemoved()
+        {
+            Property property = Property("unmapped");
+
+            _thing.AddProperty(property, (sbyte)-1);
+            _thing.AddProperty(property, (byte)200);
+            _thing.AddProperty(property, new TimeOnly(10, 15));
+            _thing.AddProperty(property, Literal("a", "token"));
+
+            CollectionAssert.AreEqual(new object[] { (sbyte)-1, (byte)200, new TimeOnly(10, 15), Literal("a", "token") }, _thing.ListValues(property));
+
+            _thing.RemoveProperty(property, (sbyte)-1);
+            _thing.RemoveProperty(property, (byte)200);
+            _thing.RemoveProperty(property, new TimeOnly(10, 15));
+            _thing.RemoveProperty(property, Literal("a", "token"));
+
+            CollectionAssert.IsEmpty(_thing.ListValues(property));
+        }
+
+        /// <summary>
+        /// A statement compares by its terms, so a string and a literal of the same text differ.
+        /// </summary>
+        [Test]
+        public void AStatementComparesByItsTerms()
+        {
+            var subject = new UriRef("http://example.org/a#1");
+            var statement = new Statement(subject, Property("text").Uri, "a");
+
+            Assert.IsTrue(statement == new Statement(new UriRef("http://example.org/a#1"), Property("text").Uri, "a"));
+            Assert.IsTrue(statement != new Statement(new UriRef("http://example.org/a#2"), Property("text").Uri, "a"));
+            Assert.IsTrue(statement != new Statement(subject, Property("note").Uri, "a"));
+            Assert.IsTrue(statement != new Statement(subject, Property("text").Uri, Literal("a", "token")));
+            Assert.IsFalse(statement == null);
+            Assert.AreEqual("http://example.org/a#1 semio:test:term:text a", statement.ToString());
+
+            Assert.Throws<ArgumentNullException>(() => new Statement(subject, Property("text").Uri, null));
+            Assert.Throws<ArgumentException>(() => new Statement(subject, Property("text").Uri, 7));
+        }
+
         #region Helpers
 
         private static Property Property(string name)

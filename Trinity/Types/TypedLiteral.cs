@@ -95,6 +95,17 @@ namespace Semiodesk.Trinity
 
         #region Methods
 
+        private static readonly UriRef XsdString = new UriRef("http://www.w3.org/2001/XMLSchema#string");
+
+        /// <summary>
+        /// The literal a <see cref="string"/> stands for.
+        /// </summary>
+        /// <param name="text">The text.</param>
+        internal static TypedLiteral FromString(string text)
+        {
+            return new TypedLiteral(text, XsdString);
+        }
+
         /// <summary>
         /// Returns the text of the literal.
         /// </summary>

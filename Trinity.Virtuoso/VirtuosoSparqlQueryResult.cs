@@ -27,6 +27,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text;
 using System.Data;
@@ -525,16 +526,77 @@ namespace Semiodesk.Trinity.Store.Virtuoso
         /// <returns>An enumeration of bound solution variables (BindingSet).</returns>
         public IEnumerable<BindingSet> GetBindings()
         {
+            return GenerateBindings(Execute(false));
+        }
+
+        /// <summary>
+        /// Returns the bindings of a SELECT query, as .NET values or as the exact RDF terms.
+        /// </summary>
+        /// <param name="exactTerms"><c>true</c> for the exact terms.</param>
+        /// <returns>An enumeration of bound solution variables (BindingSet).</returns>
+        public IEnumerable<BindingSet> GetBindings(bool exactTerms)
+        {
+            if (!exactTerms)
+            {
+                return GetBindings();
+            }
+
+            if (_query.QueryType != SparqlQueryType.Select)
+            {
+                throw new ArgumentException("Cannot return bindings for queries of type " + _query.QueryType);
+            }
+
+            return VirtuosoJson.ReadBindings(ExecuteJson());
+        }
+
+        /// <summary>
+        /// Returns the triples of the result with their exact RDF terms.
+        /// </summary>
+        /// <returns>An enumeration of statements.</returns>
+        public IEnumerable<Statement> GetStatements()
+        {
+            if (!_query.ProvidesStatements())
+            {
+                throw new ArgumentException("The given query cannot be resolved into statements.");
+            }
+
+            if (_query.QueryType != SparqlQueryType.Select)
+            {
+                return VirtuosoJson.ReadStatements(ExecuteJson());
+            }
+
+            string[] variables = _query.GetGlobalScopeVariableNames();
+
+            return GetBindings(true).Select(b =>
+                new Statement((UriRef)b[variables[0]], (UriRef)b[variables[1]], b[variables[2]]));
+        }
+
+        /// <summary>
+        /// Writes the triples of the result to a stream, without converting their values.
+        /// </summary>
+        /// <param name="stream">The stream to write to.</param>
+        /// <param name="format">The serialization format.</param>
+        /// <param name="leaveOpen">Set this to true to leave the stream open.</param>
+        public void Write(Stream stream, RdfSerializationFormat format, bool leaveOpen = false)
+        {
+            _store.Write(stream, GetStatements(), format, leaveOpen);
+        }
+
+        private string ExecuteJson()
+        {
+            return Execute(true).Rows[0][0].ToString();
+        }
+
+        private DataTable Execute(bool asJson)
+        {
             string queryString = "";
+
             try
             {
-                queryString = _store.CreateQuery(_query);
-                using (DataTable queryResults = _store.ExecuteQuery(queryString, _transaction))
-                {
-                    return GenerateBindings(queryResults);
-                }
+                queryString = _store.CreateQuery(_query, asJson);
+
+                return _store.ExecuteQuery(queryString, _transaction);
             }
-            
             catch (Exception e)
             {
                 #if DEBUG

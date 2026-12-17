@@ -540,7 +540,7 @@ namespace Semiodesk.Trinity
             }
             else if (term is string plain)
             {
-                yield return new TypedLiteral(plain, XsdString);
+                yield return TypedLiteral.FromString(plain);
             }
 
             // A string or localized property keeps reading the text of every datatype that had no .NET type
@@ -550,8 +550,6 @@ namespace Semiodesk.Trinity
                 yield return literal.Value;
             }
         }
-
-        private static readonly UriRef XsdString = new UriRef("http://www.w3.org/2001/XMLSchema#string");
 
         /// <summary>
         /// Puts a value into the mapped property that accepts it, or among the unmapped values.

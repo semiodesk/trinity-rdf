@@ -267,7 +267,23 @@ namespace Semiodesk.Trinity.Store.Virtuoso
 
         public string CreateQuery(ISparqlQuery query)
         {
+            return CreateQuery(query, false);
+        }
+
+        /// <summary>
+        /// Creates the statement that runs a query.
+        /// </summary>
+        /// <param name="query">The query.</param>
+        /// <param name="asJson"><c>true</c> to get the result as one JSON text, see
+        /// <see cref="VirtuosoJson"/>.</param>
+        internal string CreateQuery(ISparqlQuery query, bool asJson)
+        {
             StringBuilder queryBuilder = new StringBuilder();
+
+            if (asJson)
+            {
+                queryBuilder.Append("DEFINE output:format \"JSON\" \n");
+            }
 
             // Add Virtuoso specific describe mode for Describe queries.
             if (query.QueryType == SparqlQueryType.Describe)

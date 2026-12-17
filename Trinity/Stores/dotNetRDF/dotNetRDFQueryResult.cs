@@ -28,6 +28,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using VDS.RDF;
 using VDS.RDF.Query;
@@ -135,6 +136,16 @@ namespace Semiodesk.Trinity.Store
         /// <returns>An enumeration of variable bindings.</returns>
         public IEnumerable<BindingSet> GetBindings()
         {
+            return GetBindings(false);
+        }
+
+        /// <summary>
+        /// Returns the variable bindings of a SELECT query, as .NET values or as the exact RDF terms.
+        /// </summary>
+        /// <param name="exactTerms"><c>true</c> for the exact terms.</param>
+        /// <returns>An enumeration of variable bindings.</returns>
+        public IEnumerable<BindingSet> GetBindings(bool exactTerms)
+        {
             if (_query.QueryType == SparqlQueryType.Select)
             {
                 foreach (SparqlResult result in _queryResults)
@@ -145,7 +156,7 @@ namespace Semiodesk.Trinity.Store
                     {
                         if (r.Value != null)
                         {
-                            b.Add(r.Key, ParseCellValue(r.Value));
+                            b.Add(r.Key, exactTerms ? ParseTerm(r.Value) : ParseCellValue(r.Value));
                         }
                     }
 
@@ -156,6 +167,48 @@ namespace Semiodesk.Trinity.Store
             {
                 throw new ArgumentException("Cannot return bindings for queries of type " + _query.QueryType.ToString());
             }
+        }
+
+        /// <summary>
+        /// Returns the triples of the result with their exact RDF terms.
+        /// </summary>
+        /// <returns>An enumeration of statements.</returns>
+        /// <exception cref="ArgumentException">Thrown if the query does not provide statements.</exception>
+        public IEnumerable<Statement> GetStatements()
+        {
+            if (!_query.ProvidesStatements())
+            {
+                throw new ArgumentException("The given query cannot be resolved into statements.");
+            }
+
+            // Read at once: the triples are behind a cursor, which GetResources moves as well.
+            var result = new List<Statement>(_tripleProvider.Count);
+
+            _tripleProvider.Reset();
+
+            while (_tripleProvider.HasNext)
+            {
+                result.Add(new Statement(
+                    (UriRef)ParseTerm(_tripleProvider.S),
+                    _tripleProvider.P.ToUriRef(),
+                    ParseTerm(_tripleProvider.O)));
+
+                _tripleProvider.SetNext();
+            }
+
+            return result;
+        }
+
+        /// <summary>
+        /// Writes the triples of the result to a stream, without converting their values.
+        /// </summary>
+        /// <param name="stream">The stream to write to.</param>
+        /// <param name="format">The serialization format.</param>
+        /// <param name="leaveOpen">Set this to true to leave the stream open.</param>
+        /// <exception cref="ArgumentException">Thrown if the query does not provide statements.</exception>
+        public void Write(Stream stream, RdfSerializationFormat format, bool leaveOpen = false)
+        {
+            _store.Write(stream, GetStatements(), format, leaveOpen);
         }
 
         /// <summary>
@@ -428,7 +481,9 @@ namespace Semiodesk.Trinity.Store
             string p;
             INode o;
 
-            //_tripleProvider.Reset();
+            // The cursor is at the end if the result has been read before, and then no resource had a type.
+            _tripleProvider.Reset();
+
             // Collect all types for every resource in the types dictionary.
             // I was going to use _queryResults.Select(), but that doesn't work with Virtuoso.
             while (_tripleProvider.HasNext)

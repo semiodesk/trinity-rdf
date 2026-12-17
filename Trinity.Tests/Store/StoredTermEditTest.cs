@@ -340,17 +340,26 @@ namespace Semiodesk.Trinity.Tests.Store
         /// <summary>
         /// Adding a resource to another model copies its literals as they are stored.
         /// </summary>
-        [Test]
-        public virtual void AddingToAnotherModelKeepsTheStoredTerm()
+        [TestCase(true)]
+        [TestCase(false)]
+        public virtual void AddingToAnotherModelKeepsTheStoredTerm(bool typed)
         {
             Seed(_r1, "number", Typed("7", "integer"));
             Seed(_r1, "day", Typed("2026-09-21+02:00", "date"));
 
-            var copy = Model2.AddResource(Model1.GetResource<StoredTermThing>(_r1));
+            if (typed)
+            {
+                Model2.AddResource(Model1.GetResource<StoredTermThing>(_r1));
+            }
+            else
+            {
+                Model2.AddResource(Model1.GetResource(_r1));
+            }
 
             CollectionAssert.AreEqual(StoredTerms(Model1, _r1, "number"), StoredTerms(Model2, _r1, "number"));
             CollectionAssert.AreEqual(StoredTerms(Model1, _r1, "day"), StoredTerms(Model2, _r1, "day"));
 
+            var copy = Model2.GetResource<StoredTermThing>(_r1);
             copy.Number = 8;
             copy.Commit();
 

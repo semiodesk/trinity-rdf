@@ -576,6 +576,60 @@ namespace Semiodesk.Trinity
         }
 
         /// <summary>
+        /// Writes statements to the given stream, with their terms as they are.
+        /// </summary>
+        /// <param name="stream">Stream to which the content should be written.</param>
+        /// <param name="statements">The statements.</param>
+        /// <param name="format">The serialization format.</param>
+        /// <param name="leaveOpen">Indicates if the stream should be left open after writing completes.</param>
+        public void Write(Stream stream, IEnumerable<Statement> statements, RdfSerializationFormat format, bool leaveOpen = false)
+        {
+            using (var graph = new Graph())
+            {
+                // By identifier, so one blank node stays one. Its label is not kept: a store's own form of it,
+                // such as Virtuoso's nodeID://b1, is no label in any of the formats.
+                var blankNodes = new Dictionary<string, INode>();
+
+                // Not the UriRef itself: its hash code differs from a Uri's, so dotNetRDF would not find such a
+                // node where it looks one up by a Uri of its own, as its writers do.
+                Uri ToUri(UriRef uri) => new Uri(uri.OriginalString);
+
+                INode ToNode(object term)
+                {
+                    switch (term)
+                    {
+                        case UriRef uri when uri.IsBlankId:
+                            if (!blankNodes.TryGetValue(uri.OriginalString, out INode blankNode))
+                            {
+                                blankNodes[uri.OriginalString] = blankNode = graph.CreateBlankNode();
+                            }
+
+                            return blankNode;
+
+                        case UriRef uri:
+                            return graph.CreateUriNode(ToUri(uri));
+
+                        case LangString langString:
+                            return graph.CreateLiteralNode(langString.Value, langString.Language);
+
+                        case TypedLiteral literal:
+                            return graph.CreateLiteralNode(literal.Value, ToUri(literal.Datatype));
+
+                        default:
+                            return graph.CreateLiteralNode((string)term);
+                    }
+                }
+
+                foreach (Statement statement in statements)
+                {
+                    graph.Assert(new Triple(ToNode(statement.Subject), ToNode(statement.Predicate), ToNode(statement.Object)));
+                }
+
+                Write(stream, graph, format, leaveOpen);
+            }
+        }
+
+        /// <summary>
         /// Writes a serialized graph to the given stream. See allowed <see cref="RdfSerializationFormat">formats</see>.
         /// </summary>
         /// <param name="stream">Stream to which the content should be written.</param>
