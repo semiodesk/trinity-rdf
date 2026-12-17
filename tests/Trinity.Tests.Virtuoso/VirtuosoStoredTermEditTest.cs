@@ -59,12 +59,13 @@ namespace Semiodesk.Trinity.Tests.Virtuoso
         }
 
         /// <summary>
-        /// Virtuoso writes every number without a fraction as an <c>xsd:integer</c> in a commit.
+        /// Virtuoso writes every integer datatype as an <c>xsd:integer</c> in a commit.
         /// </summary>
         /// <remarks>
         /// Measured on 7.2: the <c>INSERT</c> template a commit uses converts <c>xsd:int</c>, <c>xsd:long</c> and
-        /// even <c>"7.0"^^xsd:decimal</c>, and a <c>DELETE</c> template takes them for one. An
-        /// <c>INSERT DATA</c> block keeps them.
+        /// the other integer datatypes; an <c>INSERT DATA</c> block keeps them. A decimal stays an
+        /// <c>xsd:decimal</c>. Deleting matches by value, in a template and in <c>DELETE DATA</c>, so it takes
+        /// these and <c>"7.0"^^xsd:decimal</c> for one.
         /// </remarks>
         [TestCase("007", "int", "7", "int")]
         [TestCase("7", "int", "7", "integer")]
