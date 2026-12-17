@@ -130,13 +130,12 @@ All of this was measured on 7.2.
   their own, and those of a new blank node once the server has named it. A layered view stages with a
   pattern, so staging an edit of a time **throws** there. It looked like a commit that worked, because
   that error was swallowed (#50).
-- **A template turns every integer datatype into `xsd:integer`**: `xsd:int`, `xsd:long`, `xsd:short`,
-  `xsd:byte`, `xsd:unsignedInt` and `xsd:nonNegativeInteger` were measured. `INSERT DATA` keeps them. A
+- **A template turns every integer datatype into `xsd:integer`**, among them `xsd:int`, `xsd:long`,
+  `xsd:short`, `xsd:byte`, `xsd:unsignedInt` and `xsd:nonNegativeInteger`. `INSERT DATA` keeps them. A
   decimal stays an `xsd:decimal`, though `"7.0"` comes back as `"7"`. Trinity commits through templates, so
-  an `int` is stored as `xsd:integer`, also one the caller gives as a `TypedLiteral`. The other values are
-  therefore not sent in `DATA` blocks with the times: `DELETE DATA` would not find an `xsd:int` an earlier
-  commit wrote. Changing all commits to `DATA` blocks would keep the datatypes, but it changes what is
-  stored for every existing user, so it is not done here.
+  an `int` is stored as `xsd:integer`, also one the caller gives as a `TypedLiteral`. Sending every value in
+  a `DATA` block would keep the datatypes, but a commit would then store `xsd:int` where every earlier one
+  stored `xsd:integer`, a change for every existing user. So only the times go into one.
 - **Deleting matches by value**, in a template and in `DELETE DATA` alike. Naming `"7"^^xsd:integer` also
   deletes a separate `"7"^^xsd:int` or `"7.0"^^xsd:decimal` of the same subject and predicate. That is the
   effect of the filter rejected above, and on this store a commit has it in either form.

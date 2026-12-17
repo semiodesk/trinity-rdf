@@ -540,8 +540,10 @@ Invariants that surprise newcomers:
   - `xsd:time` reads as `TimeOnly` (net8.0; a `TypedLiteral` on netstandard2.0), `xsd:unsignedByte` as `byte`
     and `xsd:byte` as `sbyte` (0056). On Virtuoso a time works only in a `DATA` block: a commit sends its
     times in one (`VirtuosoStore.BuildGroundUpdate`), a query cannot have one as a parameter, and staging an
-    edit of one in a layered view throws. **Only the times go there**: `DELETE DATA` would not find an integer
-    that a template converted. A new blank node's times follow once the server has named it.
+    edit of one in a layered view throws. **Only the times go there**: a `DATA` block keeps an integer
+    datatype that a template turns into `xsd:integer`, so sending the rest there would change what every
+    commit stores. Deleting matches by value in both forms. A new blank node's times follow once the server
+    has named it.
   - **Every other literal reads as a `TypedLiteral`**, text and datatype verbatim (0056): a datatype with no
     .NET type, text its datatype cannot read, and an `xsd:duration` with years or months. It used to become a
     `string`, and so an `xsd:string` on the next write. A mapped `string` still reads the text

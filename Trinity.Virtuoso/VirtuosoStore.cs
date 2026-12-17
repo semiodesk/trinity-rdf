@@ -766,8 +766,8 @@ namespace Semiodesk.Trinity.Store.Virtuoso
         /// </summary>
         /// <remarks>
         /// Only the times. A template turns every integer datatype into <c>xsd:integer</c> and a <c>DATA</c>
-        /// block does not (measured on 7.2), so <c>DELETE DATA</c> would not find an <c>xsd:int</c> that an
-        /// earlier commit wrote through a template.
+        /// block does not (measured on 7.2), so sending the other values in one would change what a commit
+        /// stores, for data written before as for new data.
         /// </remarks>
         /// <param name="graph">The target graph, already serialized as an <c>IRIREF</c>.</param>
         /// <param name="deleted">Triples with no variables, each with its final dot. May be empty.</param>
