@@ -137,14 +137,17 @@ Found while testing this release, measured on all five stores, and open:
 
 - **Oxigraph: a LINQ comparison, ordering, aggregate or projection on a value-type member fails with
   HTTP 400**, as does any caller query using `isLiteral`, `COALESCE` or 11 other builtins (#78).
-- **Virtuoso converts datatypes in a commit.** An `int`, `short` or `byte` is stored as an `xsd:integer`. A
-  mapped property reads it correctly; an untyped reader gets an `int`.
+- **Virtuoso converts datatypes in a commit, and deletes by value** (#92). An `int`, `short` or `byte` is
+  stored as an `xsd:integer`. A mapped property reads it correctly; an untyped reader gets an `int`. Removing
+  a `7` also removes a `7.0`, or a `7` of another numeric datatype, held by the same subject and predicate.
 - **Virtuoso cannot search for an `xsd:time`**, as a query parameter or in LINQ, and an edit of one that is
   staged in a layered view throws.
 - **A LINQ comparison on a nullable value-type member throws `NullReferenceException`** (#84).
 - **Virtuoso binds a computed boolean as an `Int32`** (#80). It also **changes numbers on the server**:
   integers at or beyond 64 bits, `long.MinValue` included, and `xsd:decimal` precision (#81).
 - **In-memory: `xsd:dateTime("…")` casts a zone-less value in the machine's time zone** (#82, dotNetRDF).
+- **In-memory: a LINQ `Any()` that compares an element with another member of the same resource finds
+  nothing** (#93, dotNetRDF).
 
 ### Corrected
 
