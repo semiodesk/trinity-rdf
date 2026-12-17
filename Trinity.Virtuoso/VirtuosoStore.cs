@@ -392,6 +392,14 @@ namespace Semiodesk.Trinity.Store.Virtuoso
                     {
                         throw new ResourceLockedException(e);
                     }
+
+                    // "Invalid datetime format", such as DT011 for an xsd:time staged through a layered view
+                    // (see HoldsTime). Most other errors are still swallowed here (#50), and this one then
+                    // looked like a commit that worked.
+                    if (er.SQLState == "22007")
+                    {
+                        throw new InvalidQueryException("Virtuoso could not convert a value in this update: " + er.Message, e, queryString);
+                    }
                 }
                 else
                 {
@@ -723,6 +731,57 @@ namespace Semiodesk.Trinity.Store.Virtuoso
             return new ModelGroup(this, result);
         }
 
+        /// <summary>
+        /// Indicates whether a triple holds an <c>xsd:time</c>, which Virtuoso accepts in a <c>DATA</c> block
+        /// only.
+        /// </summary>
+        /// <remarks>
+        /// Measured on 7.2: with <c>"10:15:00"^^xsd:time</c> in a <c>DELETE</c> or <c>INSERT</c> template, or in a
+        /// pattern, the statement fails with <c>DT011: Cannot convert T10:15:00 to time</c>.
+        /// </remarks>
+        private static bool HoldsTime(string triple)
+        {
+            return triple.EndsWith("\"^^<http://www.w3.org/2001/XMLSchema#time>.", StringComparison.Ordinal);
+        }
+
+        /// <summary>
+        /// Builds the update that removes some triples from a graph and adds others, with each
+        /// <c>xsd:time</c> in a <c>DATA</c> block.
+        /// </summary>
+        /// <remarks>
+        /// Only the times. A template turns every integer datatype into <c>xsd:integer</c> and a <c>DATA</c>
+        /// block does not (measured on 7.2), so <c>DELETE DATA</c> would not find an <c>xsd:int</c> that an
+        /// earlier commit wrote through a template.
+        /// </remarks>
+        /// <param name="graph">The target graph, already serialized as an <c>IRIREF</c>.</param>
+        /// <param name="deleted">Triples with no variables, each with its final dot. May be empty.</param>
+        /// <param name="inserted">Triples with no variables, each with its final dot. May be empty.</param>
+        /// <returns>One or more update operations.</returns>
+        protected override string BuildGroundUpdate(string graph, ICollection<string> deleted, ICollection<string> inserted)
+        {
+            var operations = new List<string>();
+
+            var otherDeleted = deleted.Where(t => !HoldsTime(t)).ToList();
+            var otherInserted = inserted.Where(t => !HoldsTime(t)).ToList();
+
+            if (otherDeleted.Count > 0 || otherInserted.Count > 0)
+            {
+                operations.Add(base.BuildGroundUpdate(graph, otherDeleted, otherInserted));
+            }
+
+            if (deleted.Any(HoldsTime))
+            {
+                operations.Add(string.Format("DELETE DATA {{ GRAPH {0} {{ {1} }} }}", graph, string.Join(" ", deleted.Where(HoldsTime))));
+            }
+
+            if (inserted.Any(HoldsTime))
+            {
+                operations.Add(string.Format("INSERT DATA {{ GRAPH {0} {{ {1} }} }}", graph, string.Join(" ", inserted.Where(HoldsTime))));
+            }
+
+            return string.Join(" ; ", operations);
+        }
+
         public override void UpdateResource(Resource resource, Uri modelUri, ITransaction transaction = null, bool ignoreUnmappedProperties = false)
         {
             string guid = null;
@@ -743,12 +802,15 @@ namespace Semiodesk.Trinity.Store.Virtuoso
                     resource.AddProperty(_idProperty, guid);
                 }
 
-                updateString = string.Format(@"
+                string graph = SparqlSerializer.SerializeIriRef(modelUri);
+                var triples = SerializeTriples(resource, ignoreUnmappedProperties);
+
+                updateString = triples.Any(HoldsTime)
+                    ? "SPARQL { " + BuildGroundUpdate(graph, Array.Empty<string>(), triples) + " }"
+                    : string.Format(@"
                     SPARQL
                     WITH {0}
-                    INSERT {{ {1} }} ",
-                    SparqlSerializer.SerializeIriRef(modelUri),
-                    SparqlSerializer.SerializeResource(resource, ignoreUnmappedProperties));
+                    INSERT {{ {1} }} ", graph, string.Join(" ", triples));
             }
             else if (TryBuildDeltaUpdate(resource, modelUri, ignoreUnmappedProperties, out updateString))
             {
@@ -762,8 +824,9 @@ namespace Semiodesk.Trinity.Store.Virtuoso
                     return;
                 }
 
-                // Virtuoso's ADO interface needs SPARQL updates prefixed to distinguish them from SQL.
-                updateString = "SPARQL " + updateString;
+                // Virtuoso's ADO interface needs SPARQL updates prefixed to distinguish them from SQL. Braces
+                // around it allow several operations, which BuildGroundUpdate can return.
+                updateString = "SPARQL { " + updateString + " }";
             }
             else
             {
@@ -781,15 +844,19 @@ namespace Semiodesk.Trinity.Store.Virtuoso
                 // which takes one operation, and a ';' there is SQ074 -- which the error handler
                 // swallows, so Commit() would return normally having written nothing.
                 // CommitOfAnUnsynchronizedResourceReplacesItAndLinksABlankNodeOnce guards both.
-                updateString = string.Format(@"
+                string graph = SparqlSerializer.SerializeIriRef(modelUri);
+                string subject = SparqlSerializer.SerializeUri(resource.Uri);
+                var triples = SerializeTriples(resource, ignoreUnmappedProperties);
+
+                updateString = triples.Any(HoldsTime)
+                    ? string.Format("SPARQL {{ DELETE WHERE {{ GRAPH {0} {{ {1} ?p ?o. }} }} ; {2} }}",
+                        graph, subject, BuildGroundUpdate(graph, Array.Empty<string>(), triples))
+                    : string.Format(@"
                     SPARQL
                     WITH {0}
                     DELETE {{ {1} ?p ?o. }}
                     WHERE {{ OPTIONAL {{ {1} ?p ?o. }} }}
-                    INSERT {{ {2} }} ",
-                    SparqlSerializer.SerializeIriRef(modelUri),
-                    SparqlSerializer.SerializeUri(resource.Uri),
-                    SparqlSerializer.SerializeResource(resource, ignoreUnmappedProperties));
+                    INSERT {{ {2} }} ", graph, subject, string.Join(" ", triples));
             }
 
             ExecuteDirectQuery(updateString, transaction);

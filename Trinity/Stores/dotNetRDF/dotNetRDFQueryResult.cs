@@ -52,6 +52,12 @@ namespace Semiodesk.Trinity.Store
 
         private StoreBase _store;
 
+        /// <summary>
+        /// The datatypes met so far. A result has few, and parsing one into a <see cref="UriRef"/> for every
+        /// literal cost more than the literal.
+        /// </summary>
+        private readonly Dictionary<string, UriRef> _datatypes = new Dictionary<string, UriRef>();
+
         #endregion
 
         #region Constructor
@@ -103,6 +109,8 @@ namespace Semiodesk.Trinity.Store
         #endregion
 
         #region Methods
+
+        private const string XsdString = "http://www.w3.org/2001/XMLSchema#string";
 
         /// <summary>
         /// Returns the boolean answer of an ASK query.
@@ -346,7 +354,7 @@ namespace Semiodesk.Trinity.Store
                     }
                     else
                     {
-                        currentResource.AddPropertyToMapping(p, ParseCellValue(o), true);
+                        currentResource.AddStoredValue(p, ParseTerm(o));
                     }
                 }
             }
@@ -358,6 +366,15 @@ namespace Semiodesk.Trinity.Store
         }
 
         private object ParseCellValue(INode p)
+        {
+            return XsdTypeMapper.DeserializeTerm(ParseTerm(p));
+        }
+
+        /// <summary>
+        /// The exact RDF term of a node: a <see cref="UriRef"/>, <see cref="string"/>,
+        /// <see cref="LangString"/> or <see cref="TypedLiteral"/>.
+        /// </summary>
+        private object ParseTerm(INode p)
         {
             if (p.NodeType == NodeType.Uri)
             {
@@ -379,12 +396,18 @@ namespace Semiodesk.Trinity.Store
                     return new LangString(literalNode.Value, literalNode.Language);
                 }
 
-                if (literalNode.DataType == null)
+                // Under RDF 1.1 "a" and "a"^^xsd:string are one term, which Trinity writes as the first.
+                if (literalNode.DataType == null || literalNode.DataType.OriginalString == XsdString)
                 {
                     return literalNode.Value;
                 }
 
-                return XsdTypeMapper.DeserializeString(literalNode.Value, literalNode.DataType);
+                if (!_datatypes.TryGetValue(literalNode.DataType.OriginalString, out UriRef datatype))
+                {
+                    _datatypes[literalNode.DataType.OriginalString] = datatype = literalNode.DataType.ToUriRef();
+                }
+
+                return new TypedLiteral(literalNode.Value, datatype);
             }
             else if(p.NodeType == NodeType.Blank)
             {

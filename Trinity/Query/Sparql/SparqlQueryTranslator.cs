@@ -2677,12 +2677,13 @@ namespace Semiodesk.Trinity.Query.Sparql
 
         /// <summary>A member type that maps to an RDF literal (projectable as a column value).</summary>
         /// <remarks>
-        /// <see cref="AnyUri"/> is named because it is a class: like a string it has no default value, so it
-        /// binds mandatorily, which every caller derives from <c>IsValueType</c>.
+        /// <see cref="AnyUri"/> and <see cref="TypedLiteral"/> are named because they are classes: like a string
+        /// they have no default value, so they bind mandatorily, which every caller derives from
+        /// <c>IsValueType</c>.
         /// </remarks>
         private static bool IsScalarType(Type type)
         {
-            return type == typeof(string) || type == typeof(AnyUri)
+            return type == typeof(string) || type == typeof(AnyUri) || type == typeof(TypedLiteral)
                 || (type.IsValueType && XsdTypeMapper.HasXsdTypeUri(type));
         }
 
@@ -3116,6 +3117,8 @@ namespace Semiodesk.Trinity.Query.Sparql
                     // used to be a workaround for the translator having no way to express a tag; since
                     // ADR-0048 gave `string` that meaning, it is simply correct.
                     return new LiteralTerm(text);
+                case TypedLiteral literal:
+                    return new LiteralTerm(literal.Value, literal.Datatype);
                 default:
                     return new LiteralTerm(XsdTypeMapper.SerializeObject(value), XsdTypeMapper.GetXsdTypeUri(value.GetType()));
             }

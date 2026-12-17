@@ -176,6 +176,10 @@ namespace Semiodesk.Trinity
                 // which carried the identical comment and did not agree on the type.
                 return SerializeTranslatedString(langString.Value, langString.Language);
             }
+            else if (obj is TypedLiteral literal)
+            {
+                return SerializeTypedLiteral(literal.Value, literal.Datatype);
+            }
             else if (obj is Uri uri)
             {
                 // Not also typeof(Uri).IsSubclassOf(obj.GetType()), which tested the wrong way round and
@@ -255,6 +259,16 @@ namespace Semiodesk.Trinity
             }
 
             return true;
+        }
+
+        /// <summary>
+        /// Indicates whether <see cref="SerializeIriRef"/> writes an identifier rather than refusing it.
+        /// </summary>
+        /// <param name="uri">A uniform resource identifier.</param>
+        /// <returns><c>true</c> if it can be written where the grammar demands an <c>IRIREF</c>.</returns>
+        internal static bool IsWritableIriRef(Uri uri)
+        {
+            return !uri.IsBlankNodeLabel() && IsWritableIri(uri.OriginalString);
         }
 
         /// <summary>
@@ -620,6 +634,10 @@ namespace Semiodesk.Trinity
             StringBuilder result = new StringBuilder(subject);
             result.Append(' ');
 
+            // Every literal the store holds in another form than Trinity's is written as it is stored, so
+            // replacing a whole resource does not change the datatypes of what nobody edited (ADR-0056).
+            StoredTerms stored = (resource as Resource)?.StoredTerms;
+
             foreach (var value in valueList)
             {
                 if (value.Item2 == null)
@@ -627,7 +645,12 @@ namespace Semiodesk.Trinity
                     continue;
                 }
 
-                result.AppendFormat("{0} {1}; ", SerializeUri(value.Item1.Uri), SerializeValue(value.Item2));
+                string own = SerializePredicateObject(value.Item1, value.Item2);
+
+                foreach (string term in stored?.GetWritten(own) ?? new[] { own })
+                {
+                    result.Append(term).Append("; ");
+                }
             }
 
             result[result.Length - 2] = '.';
@@ -689,16 +712,43 @@ namespace Semiodesk.Trinity
             deleteTriples = persisted.Where(t => !currentForRemoval.Contains(t)).ToList();
             insertTriples = current.Where(t => !persisted.Contains(t)).ToList();
 
+            // The comparison above is between values, each named by what Trinity writes for it. What the store
+            // holds for a value can be another term, and then that is the one to delete: "7"^^xsd:int deletes
+            // nothing where the store holds "7"^^xsd:integer, and both the old and the new value remained
+            // (ADR-0056, #79).
+            if (resource.StoredTerms is StoredTerms stored)
+            {
+                var kept = new HashSet<string>(currentForRemoval.SelectMany(stored.GetWritten), StringComparer.Ordinal);
+
+                // Not a term some value the resource still holds is written as. DELETE runs before INSERT in
+                // one modify, but a layered view stages the two in the other order.
+                deleteTriples = deleteTriples.SelectMany(stored.GetDeleted).Distinct().Where(t => !kept.Contains(t)).ToList();
+                insertTriples = insertTriples.SelectMany(stored.GetWritten).ToList();
+            }
+
             return true;
         }
 
         /// <summary>
-        /// The resource's values as <c>predicate object</c> fragments.
+        /// The triples a resource is written as, as <c>predicate object</c> fragments.
         /// </summary>
         /// <remarks>
-        /// Internal rather than private because a layered model stages a resource that has no snapshot
-        /// yet - a newly created one - by treating every value it holds as an addition, which needs the
-        /// same fragments the delta writer compares.
+        /// For a layered model, which stages a resource that has no snapshot yet - a newly created one - by
+        /// treating every value it holds as an addition.
+        /// </remarks>
+        internal static IEnumerable<string> SerializeWrittenTerms(Resource resource, bool ignoreUnmappedProperties)
+        {
+            var values = SerializeValueSet(resource, ignoreUnmappedProperties);
+
+            return resource.StoredTerms is StoredTerms stored ? values.SelectMany(stored.GetWritten) : values;
+        }
+
+        /// <summary>
+        /// The resource's values, each as the <c>predicate object</c> fragment Trinity writes for it.
+        /// </summary>
+        /// <remarks>
+        /// This identifies a value, for comparing two states of a resource. What the store holds for it can be
+        /// another term; see <see cref="StoredTerms"/>.
         /// </remarks>
         internal static HashSet<string> SerializeValueSet(IResource resource, bool ignoreUnmappedProperties)
         {

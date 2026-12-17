@@ -316,6 +316,13 @@ namespace Semiodesk.Trinity.Query.Sparql
                     "language of that property; returning the lexical form here would hide the tag.");
             }
 
+            // What the mapped property would read, too. Only the zone of an xsd:time is missing here: the
+            // binding has dropped it.
+            if (type == typeof(string) && XsdTypeMapper.IsReadAsText(value))
+            {
+                return value is TypedLiteral literal ? literal.Value : XsdTypeMapper.SerializeObject(value);
+            }
+
             return Convert.ChangeType(value, type, CultureInfo.InvariantCulture);
         }
 

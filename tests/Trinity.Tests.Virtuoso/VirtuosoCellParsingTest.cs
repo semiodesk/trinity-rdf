@@ -73,13 +73,30 @@ namespace Semiodesk.Trinity.Tests.Virtuoso
             Assert.AreEqual(DateTimeKind.Utc, ((DateTime)value).Kind);
         }
 
+        [Test]
+        public void ATimeIsATimeOnly()
+        {
+            Assert.AreEqual(new TimeOnly(10, 15), VirtuosoSparqlQueryResult.ParseCellValue(new VirtuosoTimeSpan(10, 15, 0)));
+        }
+
         /// <summary>
-        /// An xsd:time binds as its lexical form, as on the other stores (#83), not as the provider type.
+        /// Where the driver cannot tell <c>Z</c> from no zone at all, the reader names both terms.
         /// </summary>
         [Test]
-        public void ATimeIsItsLexicalForm()
+        public void AValueWithAnOffsetOfZeroHasAnAlternateTerm()
         {
-            Assert.AreEqual("10:15:00", VirtuosoSparqlQueryResult.ParseCellValue(new VirtuosoTimeSpan(10, 15, 0)));
+            AssertTerms(new VirtuosoTimeSpan(0, 10, 15, 0, 250000), "time", "10:15:00.25", "10:15:00.25Z");
+            AssertTerms(new VirtuosoDateTimeOffset(2026, 9, 21, 10, 15, 0, TimeSpan.Zero), "dateTime", "2026-09-21T10:15:00Z", "2026-09-21T10:15:00");
+            AssertTerms(new DateTime(2026, 9, 21, 10, 15, 0, DateTimeKind.Utc), "dateTime", "2026-09-21T10:15:00Z", "2026-09-21T10:15:00");
+            AssertTerms(new VirtuosoDateTimeOffset(2026, 9, 21, 10, 15, 0, TimeSpan.FromMinutes(-690)), "dateTime", "2026-09-21T10:15:00-11:30", null);
+        }
+
+        private static void AssertTerms(object cell, string datatype, string expected, string expectedAlternate)
+        {
+            var type = new UriRef("http://www.w3.org/2001/XMLSchema#" + datatype);
+
+            Assert.AreEqual(new TypedLiteral(expected, type), VirtuosoCell.ParseTerm(cell, out object alternate));
+            Assert.AreEqual(expectedAlternate == null ? null : new TypedLiteral(expectedAlternate, type), alternate);
         }
 
         [Test]

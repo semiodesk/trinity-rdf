@@ -32,8 +32,8 @@ using System.Linq;
 namespace Semiodesk.Trinity.Tests.Store
 {
     /// <summary>
-    /// Round-trips <c>xsd:date</c>, <c>xsd:dateTime</c>, <c>xsd:time</c> and <c>xsd:anyURI</c> literals through
-    /// every store, on every read and write path (ADR-0053).
+    /// Round-trips the literals of each datatype through every store, on every read and write path (ADR-0053,
+    /// ADR-0056).
     /// </summary>
     /// <remarks>
     /// <para>
@@ -55,6 +55,10 @@ namespace Semiodesk.Trinity.Tests.Store
         #region Members
 
         private const string Xsd = "http://www.w3.org/2001/XMLSchema#";
+
+        private const string Term = "semio:test:term:";
+
+        private const string StoredTermThing = "semio:test:StoredTermThing";
 
         private UriRef _r1;
 
@@ -415,25 +419,326 @@ namespace Semiodesk.Trinity.Tests.Store
         #region xsd:time
 
         /// <summary>
-        /// An <c>xsd:time</c> reads as its lexical form, and a resource holding one can be read.
+        /// An <c>xsd:time</c> reads as its time of day on every read path.
         /// </summary>
         /// <remarks>
-        /// No CLR type maps <c>xsd:time</c> yet (#83). Virtuoso handed out its own <c>VirtuosoTimeSpan</c>,
-        /// for which the commit snapshot found no serializer, so any resource holding one threw on read.
+        /// It read as text, which writes back as an <c>xsd:string</c>, and before that Virtuoso handed out its own
+        /// <c>VirtuosoTimeSpan</c>, so any resource holding one threw on read (#83).
         /// </remarks>
-        [TestCase("10:15:00")]
-        [TestCase("10:15:00.25")]
-        [TestCase("10:15:00+02:00")]
-        [TestCase("10:15:00Z")]
-        public virtual void ATimeReadsAsItsLexicalForm(string lexical)
+        [TestCase("10:15:00", 0)]
+        [TestCase("10:15:00.25", 250)]
+        [TestCase("10:15:00+02:00", 0)]
+        [TestCase("10:15:00Z", 0)]
+        public virtual void ATimeReadsAsItsTimeOfDay(string lexical, int millisecond)
         {
-            SeedLiteral(_r1, "semio:test:time", Typed(lexical, "time"));
-            SeedLiteral(_r1, "semio:test:day", Typed("2026-09-21", "date"));
+            var expected = new TimeOnly(10, 15, 0, millisecond);
 
-            Assert.AreEqual(lexical, Model1.GetResource(_r1).ListValues(Property("semio:test:time")).Single(), "unmapped");
-            Assert.AreEqual(lexical, SelectValue(_r1, "semio:test:time"), "binding");
-            Assert.AreEqual(new DateOnly(2026, 9, 21), Model1.GetResource<DatedThing>(_r1).Day,
-                "A time on the resource must not make it unreadable.");
+            foreach (string property in new[] { "time", "maybeTime", "times", "unmapped", "text" })
+            {
+                SeedLiteral(_r1, Term + property, Typed(lexical, "time"), StoredTermThing);
+            }
+
+            var thing = Model1.GetResource<StoredTermThing>(_r1);
+
+            Assert.AreEqual(expected, thing.Time, "mapped");
+            Assert.AreEqual(expected, thing.MaybeTime, "mapped, nullable");
+            CollectionAssert.AreEqual(new[] { expected }, thing.Times, "mapped, list");
+            Assert.AreEqual(expected, thing.ListValues(Property(Term + "unmapped")).Single(), "unmapped");
+            Assert.AreEqual(expected, SelectValue(_r1, Term + "time"), "binding");
+            StringAssert.StartsWith("10:15:00", thing.Text, "A string property keeps reading the text.");
+        }
+
+        /// <summary>
+        /// A <c>TimeOnly</c> is written as an <c>xsd:time</c>, and can be changed and removed.
+        /// </summary>
+        [Test]
+        public virtual void AMappedTimeRoundTripsAsATime()
+        {
+            var thing = Model1.CreateResource<StoredTermThing>(_r1);
+            thing.Time = new TimeOnly(10, 15);
+            thing.MaybeTime = new TimeOnly(10, 15, 30, 500);
+            thing.Times.Add(new TimeOnly(1, 0));
+            thing.Times.Add(new TimeOnly(2, 0));
+            thing.Commit();
+
+            foreach (string property in new[] { "time", "maybeTime" })
+            {
+                CollectionAssert.AreEqual(new[] { new UriRef(Xsd + "time") }, Datatypes(_r1, Term + property));
+            }
+
+            thing = Model1.GetResource<StoredTermThing>(_r1);
+
+            Assert.AreEqual(new TimeOnly(10, 15), thing.Time);
+            Assert.AreEqual(new TimeOnly(10, 15, 30, 500), thing.MaybeTime);
+            CollectionAssert.AreEquivalent(new[] { new TimeOnly(1, 0), new TimeOnly(2, 0) }, thing.Times);
+
+            thing.Time = new TimeOnly(11, 15);
+            thing.MaybeTime = null;
+            thing.Times.Remove(new TimeOnly(1, 0));
+            thing.Commit();
+
+            thing = Model1.GetResource<StoredTermThing>(_r1);
+
+            Assert.AreEqual(new TimeOnly(11, 15), thing.Time);
+            Assert.IsNull(thing.MaybeTime);
+            CollectionAssert.AreEqual(new[] { new TimeOnly(2, 0) }, thing.Times);
+        }
+
+        [Test]
+        public virtual void AnUnmappedTimeRoundTrips()
+        {
+            var property = Property("semio:test:unmapped");
+
+            var resource = Model1.CreateResource(_r1) as Resource;
+            resource.AddProperty(property, new TimeOnly(10, 15));
+            resource.Commit();
+
+            resource = Model1.GetResource(_r1) as Resource;
+
+            Assert.AreEqual(new TimeOnly(10, 15), resource.ListValues(property).Single());
+
+            resource.RemoveProperty(property, new TimeOnly(10, 15));
+            resource.Commit();
+
+            CollectionAssert.IsEmpty(Datatypes(_r1, "semio:test:unmapped"));
+        }
+
+        /// <summary>
+        /// A resource that was never synchronized is replaced as a whole, which is an update of its own.
+        /// </summary>
+        [Test]
+        public virtual void ATimeOnAReplacedResourceIsWritten()
+        {
+            SeedLiteral(_r1, Term + "time", Typed("10:15:00", "time"), StoredTermThing);
+
+            var thing = new StoredTermThing(_r1) { Model = Model1, IsNew = false, Time = new TimeOnly(11, 15) };
+            thing.Commit();
+
+            Assert.AreEqual(new TimeOnly(11, 15), SelectValue(_r1, Term + "time"));
+        }
+
+        /// <summary>
+        /// A <c>TimeOnly</c> finds its resource as a bound query parameter.
+        /// </summary>
+        [Test]
+        public virtual void ATimeFindsItsResourceAsAParameter()
+        {
+            SeedLiteral(_r1, Term + "time", Typed("10:15:00", "time"), StoredTermThing);
+            SeedLiteral(_r2, Term + "time", Typed("11:15:00", "time"), StoredTermThing);
+
+            var bound = Model1.GetBindings(new SparqlQuery("SELECT ?s WHERE { ?s @p ?o FILTER(?o = @t) }")
+                .Bind("@p", new Uri(Term + "time"))
+                .Bind("@t", new TimeOnly(10, 15))).Single();
+
+            Assert.AreEqual(_r1, bound["s"]);
+        }
+
+        /// <summary>
+        /// A <c>TimeOnly</c> finds its resource as a LINQ constant.
+        /// </summary>
+        [Test]
+        public virtual void ATimeFindsItsResourceInLinq()
+        {
+            SeedLiteral(_r1, Term + "time", Typed("10:15:00", "time"), StoredTermThing);
+            SeedLiteral(_r2, Term + "time", Typed("11:15:00", "time"), StoredTermThing);
+
+            var time = new TimeOnly(10, 15);
+
+            Assert.AreEqual(_r1, Model1.AsQueryable<StoredTermThing>().Where(t => t.Time == time).Single().Uri);
+        }
+
+        #endregion
+
+        #region xsd:byte, xsd:unsignedByte and xsd:duration
+
+        /// <summary>
+        /// Both byte types can be written and read. They had no serializer, so a commit threw.
+        /// </summary>
+        [Test]
+        public virtual void BytesRoundTrip()
+        {
+            var thing = Model1.CreateResource<StoredTermThing>(_r1);
+            thing.UnsignedByte = 200;
+            thing.SignedByte = -5;
+            thing.AddProperty(Property("semio:test:unmapped"), (byte)200);
+            thing.Commit();
+
+            thing = Model1.GetResource<StoredTermThing>(_r1);
+
+            Assert.AreEqual((byte)200, thing.UnsignedByte);
+            Assert.AreEqual((sbyte)-5, thing.SignedByte);
+            Assert.AreEqual(200, Convert.ToInt32(thing.ListValues(Property("semio:test:unmapped")).Single()),
+                "Some stores turn every integer datatype into one, so the .NET type may differ.");
+
+            thing.UnsignedByte = 201;
+            thing.SignedByte = null;
+            thing.Commit();
+
+            Assert.AreEqual(201, Convert.ToInt32(SelectValue(_r1, Term + "unsignedByte")));
+            CollectionAssert.IsEmpty(Datatypes(_r1, Term + "signedByte"));
+        }
+
+        /// <summary>
+        /// A duration of years or months is no <c>TimeSpan</c>, so it stays what it is and out of a
+        /// <c>TimeSpan</c> property.
+        /// </summary>
+        /// <remarks>
+        /// <c>P1Y</c> read as 365 days and was written back as <c>P365D</c>, a different value (#85).
+        /// </remarks>
+        [Test]
+        public virtual void ADurationOfYearsOrMonthsKeepsItsLiteral()
+        {
+            SeedLiteral(_r1, Term + "duration", Typed("P1Y", "duration"), StoredTermThing);
+            SeedLiteral(_r2, Term + "duration", Typed("PT36H", "duration"), StoredTermThing);
+
+            var year = Model1.GetResource<StoredTermThing>(_r1);
+            var hours = Model1.GetResource<StoredTermThing>(_r2);
+
+            Assert.IsNull(year.Duration);
+            Assert.AreEqual(new TypedLiteral("P1Y", new Uri(Xsd + "duration")), year.ListValues(Property(Term + "duration")).Single());
+            Assert.AreEqual(TimeSpan.FromHours(36), hours.Duration);
+
+            var stored = StoredLiteral(_r2, Term + "duration");
+
+            year.Note = hours.Note = "edited";
+            year.Commit();
+            hours.Commit();
+
+            Assert.AreEqual("P1Y", StoredLiteral(_r1, Term + "duration").Value);
+            Assert.AreEqual(stored, StoredLiteral(_r2, Term + "duration"), "Trinity itself would write P1DT12H.");
+        }
+
+        #endregion
+
+        #region Datatypes with no .NET type
+
+        /// <summary>
+        /// Literals of the datatypes Trinity has no .NET type for, and of known ones in a form it does not write.
+        /// </summary>
+        protected static IEnumerable<TestCaseData> Literals()
+        {
+            var literals = new[]
+            {
+                new[] { "2026", "gYear" }, new[] { "2026-09", "gYearMonth" }, new[] { "--09", "gMonth" },
+                new[] { "--09-21", "gMonthDay" }, new[] { "---21", "gDay" }, new[] { "---21+02:00", "gDay" },
+                new[] { "a b", "normalizedString" }, new[] { "a", "token" }, new[] { "de", "language" },
+                new[] { "a", "Name" }, new[] { "a", "NCName" }, new[] { "a", "NMTOKEN" },
+                new[] { "a", "ID" }, new[] { "a", "IDREF" }, new[] { "a", "ENTITY" },
+                new[] { "0FB7", "hexBinary" },
+                new[] { "7", "positiveInteger" }, new[] { "-7", "negativeInteger" }, new[] { "-7", "nonPositiveInteger" },
+                new[] { "7", "nonNegativeInteger" }, new[] { "7", "integer" }, new[] { "007", "integer" },
+                new[] { "true", "boolean_" }
+            };
+
+            return literals.Select(l => new TestCaseData(l[0], new UriRef(Xsd + l[1])).SetName("{m}(" + l[1] + " " + l[0] + ")"))
+                .Append(new TestCaseData("\"a\\\r\n", new UriRef("http://example.org/datatype#own")).SetName("{m}(datatype of one's own)"));
+        }
+
+        /// <summary>
+        /// A literal keeps its text and datatype through a <see cref="TypedLiteral"/> property, an unmapped value
+        /// and a bound parameter.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// Each of these but the integers read as a string, so writing the value back made it an
+        /// <c>xsd:string</c> (#85).
+        /// </para>
+        /// <para>
+        /// Compared with what the server itself says it holds, not with what was sent: a store may rewrite a
+        /// literal when it is stored. Oxigraph makes every integer an <c>xsd:integer</c>, and Virtuoso drops
+        /// leading zeros.
+        /// </para>
+        /// </remarks>
+        [TestCaseSource(nameof(Literals))]
+        public virtual void ALiteralKeepsItsTextAndDatatype(string lexical, UriRef datatype)
+        {
+            string term = SparqlSerializer.SerializeTypedLiteral(lexical, datatype);
+
+            SeedLiteral(_r1, Term + "literal", term, StoredTermThing);
+            SeedLiteral(_r1, Term + "literals", term, StoredTermThing);
+            SeedLiteral(_r1, Term + "unmapped", term, StoredTermThing);
+
+            var stored = StoredLiteral(_r1, Term + "literal");
+            var thing = Model1.GetResource<StoredTermThing>(_r1);
+
+            Assert.AreEqual(stored, thing.Literal, "mapped");
+            CollectionAssert.AreEqual(new[] { stored }, thing.Literals, "mapped, list");
+            Assert.AreEqual(XsdTypeMapper.DeserializeTerm(stored), thing.ListValues(Property(Term + "unmapped")).Single(), "unmapped");
+            Assert.AreEqual(XsdTypeMapper.DeserializeTerm(stored), SelectValue(_r1, Term + "literal"), "binding");
+
+            var copy = Model1.CreateResource<StoredTermThing>(_r2);
+            copy.Literal = thing.Literal;
+            copy.AddProperty(Property(Term + "unmapped"), stored);
+            copy.Commit();
+
+            Assert.AreEqual(stored, StoredLiteral(_r2, Term + "literal"), "written by a mapped property");
+            Assert.AreEqual(stored, StoredLiteral(_r2, Term + "unmapped"), "written as an unmapped value");
+
+            var subjects = Model1.GetBindings(new SparqlQuery("SELECT ?s WHERE { ?s @p @v }")
+                .Bind("@p", new Uri(Term + "literal"))
+                .Bind("@v", stored)).Select(b => b["s"]);
+
+            CollectionAssert.AreEquivalent(new[] { _r1, _r2 }, subjects, "bound parameter");
+        }
+
+        /// <summary>
+        /// A <see cref="TypedLiteral"/> finds its resource as a LINQ constant.
+        /// </summary>
+        [TestCaseSource(nameof(Literals))]
+        public virtual void ATypedLiteralFindsItsResourceInLinq(string lexical, UriRef datatype)
+        {
+            SeedLiteral(_r1, Term + "literal", SparqlSerializer.SerializeTypedLiteral(lexical, datatype), StoredTermThing);
+            SeedLiteral(_r2, Term + "literal", "\"something else\"", StoredTermThing);
+
+            var literal = StoredLiteral(_r1, Term + "literal");
+
+            Assert.AreEqual(_r1, Model1.AsQueryable<StoredTermThing>().Where(t => t.Literal == literal).Single().Uri);
+        }
+
+        /// <summary>
+        /// A literal the caller added can be found and removed again, before and after a reload.
+        /// </summary>
+        /// <remarks>
+        /// An <c>xsd:integer</c> reads back as an <c>Int32</c>, so a caller holding the literal would no longer
+        /// have found it.
+        /// </remarks>
+        [TestCase("7", "integer")]
+        [TestCase("7", "int")]
+        [TestCase("a", "token")]
+        public virtual void ATypedLiteralCanBeFoundAndRemoved(string lexical, string datatype)
+        {
+            var property = Property(Term + "unmapped");
+            var literal = new TypedLiteral(lexical, new Uri(Xsd + datatype));
+
+            var thing = Model1.CreateResource<StoredTermThing>(_r1);
+            thing.AddProperty(property, literal);
+
+            Assert.IsTrue(thing.HasProperty(property, literal), "before the commit");
+
+            thing.Commit();
+            literal = StoredLiteral(_r1, Term + "unmapped");
+            thing = Model1.GetResource<StoredTermThing>(_r1);
+
+            Assert.IsTrue(thing.HasProperty(property, literal), "after a reload");
+            Assert.IsFalse(thing.HasProperty(property, new TypedLiteral(lexical, new Uri(Xsd + "gDay"))), "another datatype");
+
+            thing.RemoveProperty(property, literal);
+            thing.Commit();
+
+            CollectionAssert.IsEmpty(Datatypes(_r1, Term + "unmapped"));
+        }
+
+        /// <summary>
+        /// A <see cref="string"/> property keeps reading the text of a datatype with no .NET type, in a projection
+        /// too.
+        /// </summary>
+        [Test]
+        public virtual void AStringPropertyReadsTheTextOfAnUnknownDatatype()
+        {
+            SeedLiteral(_r1, Term + "text", Typed("a", "token"), StoredTermThing);
+
+            Assert.AreEqual("a", Model1.GetResource<StoredTermThing>(_r1).Text);
+            CollectionAssert.AreEqual(new[] { "a" }, Model1.AsQueryable<StoredTermThing>().Select(t => t.Text).ToList());
         }
 
         #endregion
@@ -695,7 +1000,7 @@ namespace Semiodesk.Trinity.Tests.Store
         {
             SeedLiteral(_r1, "semio:test:flag", Typed("true", "boolean_"));
 
-            Assert.AreEqual("true", SelectValue(_r1, "semio:test:flag"), "An unknown datatype reads as its text.");
+            Assert.AreEqual(new TypedLiteral("true", new Uri(Xsd + "boolean_")), SelectValue(_r1, "semio:test:flag"));
 
             Model1.ExecuteUpdate(new SparqlUpdate(@"
                 WITH @model
@@ -737,6 +1042,18 @@ namespace Semiodesk.Trinity.Tests.Store
             return Model1.GetBindings(new SparqlQuery("SELECT ?o WHERE { @s @p ?o }")
                 .Bind("@s", subject)
                 .Bind("@p", new Uri(predicate))).Single()["o"];
+        }
+
+        /// <summary>
+        /// The one literal a property holds, as the server itself describes it.
+        /// </summary>
+        private TypedLiteral StoredLiteral(Uri subject, string predicate)
+        {
+            var binding = Model1.GetBindings(new SparqlQuery("SELECT (STR(?o) AS ?text) (DATATYPE(?o) AS ?dt) WHERE { @s @p ?o }")
+                .Bind("@s", subject)
+                .Bind("@p", new Uri(predicate))).Single();
+
+            return new TypedLiteral((string)binding["text"], (UriRef)binding["dt"]);
         }
 
         /// <summary>

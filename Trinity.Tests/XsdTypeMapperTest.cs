@@ -30,7 +30,7 @@ using System;
 namespace Semiodesk.Trinity.Tests
 {
     /// <summary>
-    /// What a literal's datatype reads into, without a store (ADR-0053).
+    /// What a literal's datatype reads into, without a store (ADR-0053, ADR-0056).
     /// </summary>
     [TestFixture]
     public class XsdTypeMapperTest
@@ -40,6 +40,11 @@ namespace Semiodesk.Trinity.Tests
         private static object Read(string lexical, string datatype)
         {
             return XsdTypeMapper.DeserializeString(lexical, new Uri(Xsd + datatype));
+        }
+
+        private static TypedLiteral Literal(string lexical, string datatype)
+        {
+            return new TypedLiteral(lexical, new Uri(Xsd + datatype));
         }
 
         #region xsd:integer
@@ -62,17 +67,22 @@ namespace Semiodesk.Trinity.Tests
         #region Unreadable lexical forms
 
         /// <summary>
-        /// A lexical form its datatype cannot read comes back as the string, so one such literal cannot
-        /// fail a whole query.
+        /// A lexical form its datatype cannot read comes back as it is, so one such literal cannot fail a
+        /// whole query, and is written back unchanged (ADR-0056).
         /// </summary>
         [TestCase("123456789012345678901234567890", "integer")]
         [TestCase("4294967296", "int")]
         [TestCase("abc", "int")]
         [TestCase("abc", "dateTime")]
         [TestCase("2026-13-01", "date")]
-        public void AnUnreadableLexicalFormReadsAsTheString(string lexical, string datatype)
+        [TestCase("24:00:00", "time")]
+        [TestCase("10:15", "time")]
+        [TestCase("10:15:00+2:00", "time")]
+        [TestCase("10:15:00.12345678", "time")]
+        [TestCase("P1", "duration")]
+        public void AnUnreadableLexicalFormReadsAsATypedLiteral(string lexical, string datatype)
         {
-            Assert.AreEqual(lexical, Read(lexical, datatype));
+            Assert.AreEqual(Literal(lexical, datatype), Read(lexical, datatype));
         }
 
         /// <summary>
@@ -86,7 +96,7 @@ namespace Semiodesk.Trinity.Tests
         [Test]
         public void TheLegacyBooleanDatatypeIsNoLongerRead()
         {
-            Assert.AreEqual("true", Read("true", "boolean_"));
+            Assert.AreEqual(Literal("true", "boolean_"), Read("true", "boolean_"));
             Assert.AreEqual(true, Read("true", "boolean"));
         }
 
@@ -108,9 +118,9 @@ namespace Semiodesk.Trinity.Tests
         [TestCase("10000-01-01")]
         [TestCase("2026-09-21+2:00")]
         [TestCase("2026-09-21T00:00:00")]
-        public void ADateOutsideDateOnlyReadsAsTheString(string lexical)
+        public void ADateOutsideDateOnlyReadsAsATypedLiteral(string lexical)
         {
-            Assert.AreEqual(lexical, Read(lexical, "date"));
+            Assert.AreEqual(Literal(lexical, "date"), Read(lexical, "date"));
         }
 
         [Test]
@@ -132,6 +142,107 @@ namespace Semiodesk.Trinity.Tests
             Assert.AreEqual(DateTimeKind.Utc, value.Kind);
             Assert.AreEqual(new DateTime(2026, 9, 21, hour, 15, 0, DateTimeKind.Utc), value);
             Assert.AreEqual("\"2026-09-21T" + hour.ToString("00") + ":15:00Z\"^^<" + Xsd + "dateTime>", SparqlSerializer.SerializeValue(value));
+        }
+
+        #endregion
+
+        #region xsd:time and xsd:duration
+
+        [TestCase("10:15:00", "10:15:00")]
+        [TestCase("10:15:00Z", "10:15:00")]
+        [TestCase("10:15:00.2500+02:00", "10:15:00.25")]
+        [TestCase("00:00:00-11:30", "00:00:00")]
+        [TestCase("23:59:59.9999999", "23:59:59.9999999")]
+        public void ATimeReadsAsItsTimeOfDay(string lexical, string written)
+        {
+            var value = (TimeOnly)Read(lexical, "time");
+
+            Assert.AreEqual(TimeOnly.Parse(written, System.Globalization.CultureInfo.InvariantCulture), value);
+            Assert.AreEqual("\"" + written + "\"^^<" + Xsd + "time>", SparqlSerializer.SerializeValue(value));
+        }
+
+        /// <summary>
+        /// A duration of years or months has no fixed length, so it is no <c>TimeSpan</c>.
+        /// </summary>
+        /// <remarks>
+        /// .NET reads <c>P1Y</c> as 365 days, and it was written back as <c>P365D</c>.
+        /// </remarks>
+        [TestCase("P1Y")]
+        [TestCase("-P1Y")]
+        [TestCase("P10M")]
+        [TestCase("P0Y1M3DT2H")]
+        public void ADurationOfYearsOrMonthsReadsAsATypedLiteral(string lexical)
+        {
+            Assert.AreEqual(Literal(lexical, "duration"), Read(lexical, "duration"));
+        }
+
+        [TestCase("PT36H", 36 * 60)]
+        [TestCase("P1DT12H", 36 * 60)]
+        [TestCase("PT5M", 5)]
+        [TestCase("-PT5M", -5)]
+        [TestCase("P0Y0M0DT1H", 60)]
+        public void AnyOtherDurationReadsAsATimeSpan(string lexical, int minutes)
+        {
+            Assert.AreEqual(TimeSpan.FromMinutes(minutes), Read(lexical, "duration"));
+        }
+
+        #endregion
+
+        #region xsd:byte, xsd:unsignedByte and xsd:string
+
+        [Test]
+        public void ABytesSignDecidesItsDatatype()
+        {
+            Assert.AreEqual("\"200\"^^<" + Xsd + "unsignedByte>", SparqlSerializer.SerializeValue((byte)200));
+            Assert.AreEqual("\"-5\"^^<" + Xsd + "byte>", SparqlSerializer.SerializeValue((sbyte)-5));
+            Assert.AreEqual((byte)200, Read("200", "unsignedByte"));
+            Assert.AreEqual((sbyte)-5, Read("-5", "byte"));
+            Assert.AreEqual(Literal("200", "byte"), Read("200", "byte"), "Out of range.");
+        }
+
+        [Test]
+        public void AStringReadsAsAString()
+        {
+            Assert.AreEqual("a", Read("a", "string"));
+        }
+
+        #endregion
+
+        #region TypedLiteral
+
+        [TestCase("token")]
+        [TestCase("gYear")]
+        [TestCase("hexBinary")]
+        [TestCase("dayTimeDuration")]
+        [TestCase("positiveInteger")]
+        public void ADatatypeWithNoNetTypeReadsAsATypedLiteral(string datatype)
+        {
+            Assert.AreEqual(Literal("1", datatype), Read("1", datatype));
+            Assert.AreEqual("\"1\"^^<" + Xsd + datatype + ">", SparqlSerializer.SerializeValue(Read("1", datatype)));
+        }
+
+        /// <summary>
+        /// A datatype that cannot be written must not make its resource unreadable: the commit snapshot
+        /// serializes every value on read.
+        /// </summary>
+        [Test]
+        public void ADatatypeThatCannotBeWrittenReadsAsAString()
+        {
+            Assert.AreEqual("a", XsdTypeMapper.DeserializeString("a", new Uri("http://example.org/a b")));
+        }
+
+        [Test]
+        public void ATypedLiteralComparesByTextAndDatatype()
+        {
+            Assert.IsTrue(Literal("7", "integer") == Literal("7", "integer"));
+            Assert.AreEqual(Literal("7", "integer").GetHashCode(), Literal("7", "integer").GetHashCode());
+            Assert.IsTrue(Literal("7", "integer") != Literal("007", "integer"));
+            Assert.IsTrue(Literal("7", "integer") != Literal("7", "int"), "The datatypes differ in the fragment only.");
+            Assert.IsFalse(Literal("7", "integer").Equals("7"));
+            Assert.IsFalse(Literal("7", "integer") == null);
+            Assert.AreEqual("7", Literal("7", "integer").ToString());
+            Assert.Throws<ArgumentNullException>(() => new TypedLiteral(null, new Uri(Xsd + "int")));
+            Assert.Throws<ArgumentNullException>(() => new TypedLiteral("7", null));
         }
 
         #endregion

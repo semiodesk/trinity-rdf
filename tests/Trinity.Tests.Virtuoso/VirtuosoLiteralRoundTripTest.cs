@@ -24,6 +24,7 @@
 //
 // Copyright (c) Semiodesk GmbH 2026
 
+using System;
 using NUnit.Framework;
 using Semiodesk.Trinity.Tests.Store;
 
@@ -36,24 +37,72 @@ namespace Semiodesk.Trinity.Tests.Virtuoso
     public class VirtuosoLiteralRoundTripTest : LiteralRoundTripTest<VirtuosoTestSetup>
     {
         /// <summary>
-        /// The provider reports a time stored with <c>Z</c> and one stored with no zone alike.
+        /// Virtuoso turns every integer datatype into <c>xsd:integer</c> in the <c>INSERT</c> template a commit uses.
         /// </summary>
         /// <remarks>
-        /// The server keeps them apart - <c>STR(?o)</c> returns the <c>Z</c> - but the cell does not (measured
-        /// on 7.2), so the time reads without it. Every other form runs.
+        /// Measured on 7.2; <c>INSERT DATA</c> keeps them. Reading one and editing it works, which
+        /// <c>StoredTermEditTest</c> covers.
         /// </remarks>
-        [TestCase("10:15:00")]
-        [TestCase("10:15:00.25")]
-        [TestCase("10:15:00+02:00")]
-        [TestCase("10:15:00Z")]
-        public override void ATimeReadsAsItsLexicalForm(string lexical)
+        [TestCaseSource(nameof(Literals))]
+        public override void ALiteralKeepsItsTextAndDatatype(string lexical, UriRef datatype)
         {
-            if (lexical.EndsWith("Z"))
+            if (datatype.Fragment.EndsWith("eInteger"))
             {
-                Assert.Inconclusive("Virtuoso's provider does not tell a time with Z from one with no zone.");
+                Assert.Inconclusive("Virtuoso writes every integer datatype as xsd:integer.");
             }
 
-            base.ATimeReadsAsItsLexicalForm(lexical);
+            base.ALiteralKeepsItsTextAndDatatype(lexical, datatype);
+        }
+
+        [Test]
+        public override void ADurationOfYearsOrMonthsKeepsItsLiteral()
+        {
+            Assert.Inconclusive("Virtuoso cannot store an xsd:duration.");
+        }
+
+        [Test]
+        public override void ATimeFindsItsResourceAsAParameter()
+        {
+            Assert.Inconclusive("Virtuoso cannot parse an xsd:time in a filter: DT011.");
+        }
+
+        [Test]
+        public override void ATimeFindsItsResourceInLinq()
+        {
+            Assert.Inconclusive("Virtuoso cannot parse an xsd:time in a filter: DT011.");
+        }
+
+        /// <summary>
+        /// A datatype and a language are read with their names when they are first used after the connection
+        /// loaded the names it knows.
+        /// </summary>
+        /// <remarks>
+        /// The driver loads both lists once per connection and reports an unknown number as none, so the literal
+        /// read back as a plain string.
+        /// </remarks>
+        [Test]
+        public void ADatatypeFirstUsedOnThisConnectionKeepsItsName()
+        {
+            var subject = BaseUri.GetUriRef("driver-names");
+
+            // Distinct per run: the server keeps a datatype for good once it has seen it.
+            for (int i = 0; i < 2; i++)
+            {
+                var literal = new TypedLiteral("a", new Uri("http://example.org/datatype#" + Guid.NewGuid().ToString("N")));
+                var tagged = new LangString("a", "x-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+
+                var resource = Model1.CreateResource(subject) as Resource;
+                resource.AddProperty(new Property(new Uri("semio:test:own")), literal);
+                resource.AddProperty(new Property(new Uri("semio:test:tagged")), tagged.Value, tagged.Language);
+                resource.Commit();
+
+                var reloaded = Model1.GetResource(subject);
+
+                CollectionAssert.AreEqual(new object[] { literal }, reloaded.ListValues(new Property(new Uri("semio:test:own"))));
+                CollectionAssert.AreEqual(new object[] { tagged }, reloaded.ListValues(new Property(new Uri("semio:test:tagged"))));
+
+                Model1.DeleteResource(subject);
+            }
         }
     }
 }
