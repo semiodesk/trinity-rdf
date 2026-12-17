@@ -67,7 +67,7 @@ The **quality gates** and the pre-commit hook need more (ADR-0049):
 
 ```bash
 dotnet build Semiodesk.Trinity.sln -c Release          # whole solution, SDK-only
-dotnet test Trinity.Tests/Trinity.Tests.csproj         # 1383 passed, 3 skipped (quarantined), 0 failed
+dotnet test Trinity.Tests/Trinity.Tests.csproj         # 1685 passed, 3 skipped (quarantined), 0 failed
 dotnet test tests/Trinity.Generator.Tests/Trinity.Generator.Tests.csproj   # 42 passed
 dotnet test tests/Trinity.Vocabulary.Tests/Trinity.Vocabulary.Tests.csproj # 29 passed
 dotnet pack Trinity/Trinity.csproj -c Release          # -> Semiodesk.Trinity.2.0.0.nupkg
@@ -85,8 +85,8 @@ TRINITY_BENCH_BACKENDS=InMemory dotnet run -c Release --project benchmarks/Trini
   with a Docker daemon running. **They run in CI** as the `stores` matrix job (ADR-0044); the ADR-0036
   exclusion no longer applies, because GitHub-hosted runners ship Docker and this repo is public, so
   standard runners are free. The fast `build` job still runs only the in-memory suites, so a Docker
-  hiccup cannot redden it. Current: **all four green** — Oxigraph 428/429, Fuseki 430/431,
-  GraphDB 429/430, Virtuoso 421/422 (0 failed each; the 1 skipped is the shared blank-node-removal
+  hiccup cannot redden it. Current: **all four green** — Oxigraph 658/659, Fuseki 661/662,
+  GraphDB 660/661, Virtuoso 664/665 (0 failed each; the 1 skipped is the shared blank-node-removal
   quarantine; the `Assert.Inconclusive` overrides are not counted). CI runs them, and the `build` job,
   with `TZ=Europe/Berlin`: on a UTC runner Virtuoso's `xsd:date` shift read correctly (ADR-0053).
 
@@ -101,8 +101,9 @@ TRINITY_BENCH_BACKENDS=InMemory dotnet run -c Release --project benchmarks/Trini
   needs **Fuseki 5.x** (Jena 4.x answers HTTP 500 to any query naming a `urn:uuid:` IRI, which is what
   `CreateResource()` mints by default).
   Virtuoso's `Int16Test`/`Uint16Test`/`UintTest` are now `Assert.Inconclusive` in `VirtuosoResourceTest`,
-  alongside the pre-existing `Int64Test`/`Uint64Test` overrides for the same phenomenon: Virtuoso widens
-  `xsd:short`/`xsd:unsignedShort`/`xsd:unsignedInt` into an integer box, and the `Test<TValue>` helper reads
+  alongside the pre-existing `Int64Test`/`Uint64Test` overrides for the same phenomenon: Virtuoso turns every
+  integer datatype into `xsd:integer` in the `INSERT` template a commit uses (`INSERT DATA` keeps them,
+  ADR-0056), and the `Test<TValue>` helper reads
   the *unmapped* bag and casts with `(TValue)`. Not a mapping defect — a mapped property declares a target
   type so Trinity converts into it (ADR-0040), whereas the unmapped bag declares nothing. If `ListValues`
   is ever given a CLR-type-fidelity guarantee, they must come back.
@@ -134,7 +135,8 @@ TRINITY_BENCH_BACKENDS=InMemory dotnet run -c Release --project benchmarks/Trini
   ~550 uncovered lines; trim it before adding one. An adapter counts only from **its own** suite, and a
   **failed** suite's report is dropped — partial data makes covered code look uncovered.
 - **Duplication** is measured by jscpd (pinned `4.3.0`, run via `npx` — no install) over **product code
-  only**, comments ignored; scope lives in `.jscpd.json`. `.github/scripts/duplication.py` counts the
+  only**, comments ignored; scope lives in `.jscpd.json` (its `maxLines` is load-bearing: jscpd skips files
+  over 1000 lines by default, silently, which hid the six largest). `.github/scripts/duplication.py` counts the
   lines in a clone on **either side** — 9.6% when added, where jscpd's own headline says 5.4% because it
   counts roughly one side — and **gates at a 10.5% ceiling**, above the current figure for the coverage
   floor's reason inverted (deleting unduplicated code raises the share). Both sides count because that is
@@ -483,14 +485,22 @@ Invariants that surprise newcomers:
   on one runtime is exactly what let this hide for a release.
 - **`Commit()` writes a per-value delta, not the whole resource** (0039): it diffs against a snapshot
   taken whenever `IsSynchronized` became true, so concurrent writers touching different values no longer
-  erase each other. It still **does not cascade** (0029) — linked resources you changed must be committed
+  erase each other. **It names the term the store holds, not the one Trinity would write** (0056): an `int?`
+  read from `"7"^^xsd:integer` is deleted as that, or both values stay. `Resource.StoredTerms` records a
+  term only where the two differ; the readers feed it through `Resource.AddStoredValue`, so **a result
+  reader passes the term, never the converted value**, and any new write path takes its fragments from
+  `SparqlSerializer` (`TrySerializeResourceDelta`, `SerializeWrittenTerms`), which apply the records. It
+  still **does not cascade** (0029) — linked resources you changed must be committed
   individually. `HasUnsavedChanges()` is a per-resource dirty check (there is no aggregate one);
   `IsNew`/`IsSynchronized`/`IsReadOnly` remain the coarse flags and `Rollback()` re-fetches.
 - **Deleting a resource removes triples where it's subject *and* object** (0030) — broad by design.
 - **Transactions are ADO-style but unevenly supported** (0028): the non-transactional stores return a
   `NoOpTransaction` rather than `null` (0039) — never null, but never isolating either.
 - **Query results are multi-modal** (0031): `GetResources`/`GetBindings`/`GetAnwser`(sic)/`Count` —
-  pick the accessor matching the query form (with offset/limit paging).
+  pick the accessor matching the query form (with offset/limit paging). `GetBindings(exactTerms: true)`,
+  `GetStatements()` and `Write(stream, format)` return the stored terms unconverted (0056). On Virtuoso they
+  fetch **JSON** (`VirtuosoJson`): the driver's cells do not tell `10:15:00Z` from `10:15:00`, and the server's
+  N-Triples and Turtle output corrupts characters outside the BMP.
 - **Datatype & i18n mapping** (0026/0027/0048): `XsdTypeMapper` (culture-invariant via `XmlConvert`).
   A language-tagged literal is a **`LangString`** — one type, replacing the four shapes 0027 lived with.
   It **validates** the tag against the SPARQL/Turtle `LANGTAG` grammar `[a-zA-Z]+('-'[a-zA-Z0-9]+)*`
@@ -523,31 +533,37 @@ Invariants that surprise newcomers:
   - Every `xsd:dateTime` reads as `Kind=Utc`. A zone-less one used to read as `Unspecified` in memory,
     where Virtuoso returned `Utc`, and a caller's `ToUniversalTime()` shifted it. The serializer was never
     the problem: `XmlConvert` writes `Unspecified` as it stands, as UTC.
-  - `xsd:time` binds as its lexical string on every store; mapping it to a .NET type is open (#83).
-    Virtuoso's `VirtuosoTimeSpan` used to make the whole resource unreadable, and it cannot tell a time
-    stored with `Z` from one with no zone, so the `Z` is lost there.
+  - `xsd:time` reads as `TimeOnly` (net8.0; a `TypedLiteral` on netstandard2.0), `xsd:unsignedByte` as `byte`
+    and `xsd:byte` as `sbyte` (0056). On Virtuoso a time works only in a `DATA` block: a commit sends its
+    times in one (`VirtuosoStore.BuildGroundUpdate`), a query cannot compare with one, and staging an edit of
+    one in a layered view throws. **Only the times go there**: `DELETE DATA` would not find an integer that a
+    template converted.
+  - **Every other literal reads as a `TypedLiteral`**, text and datatype verbatim (0056): a datatype with no
+    .NET type, text its datatype cannot read, and an `xsd:duration` with years or months. It used to become a
+    `string`, and so an `xsd:string` on the next write. A mapped `string` still reads the text
+    (`XsdTypeMapper.IsReadAsText`); a mapped `TypedLiteral` takes every literal without a language tag.
   - `xsd:anyURI` reads as **`AnyUri`**, kept verbatim and written back as a literal. It used to be a
     `Uri`, which is written as an IRI. It has no conversion to `Uri` or `string`. A `UriRef` property still
     receives an absolute, writable one **read from the store** (`AddPropertyToMapping`, only with
     `fromModel`), so models from rc.6 keep their data. Never convert one the caller adds: it would be
     written as a link.
-  - **A lexical form its deserializer cannot read comes back as the string.** It lands unmapped, as a
-    refused conversion does, and never fails the read. One overflow used to fail every row of the query.
+  - **A lexical form its deserializer cannot read never fails the read.** It lands unmapped, as a refused
+    conversion does. One overflow used to fail every row of the query.
   - **Bindings have one contract.** An IRI, stored or computed, is a `UriRef`; an unbound variable is
     *absent*; no provider type reaches the caller. Virtuoso returned `DBNull` and `SqlExtendedString`.
     The dotNetRDF parser, which every other store shares, is the reference, and Virtuoso's must match it.
   - Virtuoso hands back a date as a `VirtuosoDateTime` (`Kind=Unspecified`, `ToXSD_String()` gives
-    `yyyy-MM-dd`) and every dateTime as a plain UTC `DateTime`. Its cell parser is `internal static`,
-    and `VirtuosoCellParsingTest` reaches every branch with constructed provider values. The test
-    project references the vendored OpenLink DLL for that.
-  - `AddProperty`/`RemoveProperty` take an `AnyUri` (on `IResource`) and a `DateOnly` (on `Resource`
-    only). An `IResource` member present in the net8.0 build alone would fail to load for a netstandard2.0
-    implementer.
-  - `LiteralRoundTripTest` and `NumericRoundTripTest` are the shared suites for all of this. Found
-    alongside, and still open:
+    `yyyy-MM-dd`) and every dateTime as a plain UTC `DateTime`. `VirtuosoCell` turns a cell into the RDF
+    term; where the driver cannot say whether there was a `Z`, it returns the other term as an *alternate*,
+    which is deleted with the value and never written. `VirtuosoCellParsingTest` reaches every branch with
+    constructed provider values. The test project references the vendored OpenLink DLL for that.
+  - `AddProperty`/`RemoveProperty` take an `AnyUri`, `TypedLiteral`, `byte` and `sbyte` (on `IResource`), and a
+    `DateOnly` and `TimeOnly` (on `Resource` only). An `IResource` member present in the net8.0 build alone
+    would fail to load for a netstandard2.0 implementer.
+  - `LiteralRoundTripTest`, `NumericRoundTripTest`, `StoredTermEditTest` and `ExactTermsTest` are the shared
+    suites for all of this. **Overriding one of their parameterized tests needs its `[TestCaseSource]`
+    repeated**, or NUnit runs no case at all and stays green. Found alongside, and still open:
     - Oxigraph cannot parse `COALESCE (`, so LINQ on a value-type member fails there (#78).
-    - Editing a value whose stored term Trinity would not write leaves the old one behind, for example
-      an `int?` over `xsd:integer` (#79).
     - Virtuoso binds a computed boolean as an `Int32` (#80), and changes numbers on the server: integers
       at or beyond 64 bits and `xsd:decimal` precision (#81).
     - The in-memory engine casts a zone-less `xsd:dateTime("…")` in the machine's time zone (#82).

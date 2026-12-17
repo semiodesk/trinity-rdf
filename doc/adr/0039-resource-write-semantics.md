@@ -92,6 +92,10 @@ Two smaller decisions ride along:
   Virtuoso. Fuseki had no fixture at the time: different test structure, and the backend read as 4/86.
   It is covered as of [0043](0043-fuseki-store-revival.md), where the write-semantics fixture passes.
 
+- **Amended by [0056](0056-a-literal-keeps-its-term.md):** the delta named an old value by Trinity's
+  own serialization of it, so a value stored with another datatype or spelling was never deleted. It now
+  names the term the store holds.
+
 ## Related
 - [0029](0029-resource-commit-rollback-change-tracking.md), [0016](0016-resource-centric-not-triple-centric.md),
   [0028](0028-store-level-transactions.md), [0036](0036-integration-tests-testcontainers.md)

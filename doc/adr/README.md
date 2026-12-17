@@ -92,6 +92,7 @@ mapped/dynamic duality, models & groups, discovery, stores, and querying.
 | [0052](0052-one-serializer-for-literals-and-iris.md) | Literals and IRIs reach SPARQL and SQL text through one serializer each (extends [0046](0046-bulk-subject-binding-with-values.md)) | Accepted |
 | [0053](0053-literal-datatypes-that-round-trip.md) | A literal reads into a type that holds it and writes it back unchanged (`DateOnly`, `AnyUri`, unbounded `xsd:integer`, one binding contract) | Accepted |
 | [0054](0054-vulnerable-dependency-gate.md) | Vulnerable dependencies fail CI, judged from where a consumer stands | Accepted |
+| [0056](0056-a-literal-keeps-its-term.md) | A literal Trinity cannot hold keeps its term: `TypedLiteral`, commits delete the stored term, results can be read as exact terms (amends [0053](0053-literal-datatypes-that-round-trip.md)) | Accepted |
 
 ### Proposed (revival)
 | # | Title | Status |
