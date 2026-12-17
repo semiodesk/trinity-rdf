@@ -27,6 +27,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using Semiodesk.Trinity.Extensions;
 using VDS.RDF;
 
@@ -67,7 +68,12 @@ namespace Semiodesk.Trinity
                 throw new ArgumentNullException(nameof(stream));
             }
 
-            IGraph graph = resource.ToGraph();
+            ICollection<Triple> triples = resource.GetTriples();
+
+            // The text formats write the triples themselves, the others from a graph.
+            IGraph graph = RdfTextWriter.CanWrite(StoreBase.GetUnzippedFormat(format))
+                ? new Graph()
+                : ToGraph(triples, format);
 
             if (namespaces != null)
             {
@@ -79,27 +85,67 @@ namespace Semiodesk.Trinity
                 graph.BaseUri = baseUri;
             }
 
-            StoreBase.WriteGraph(stream, graph, format, leaveOpen);
+            StoreBase.WriteGraph(stream, graph, triples, format, leaveOpen);
         }
 
         /// <summary>
-        /// The resource's own triples as an unnamed graph.
+        /// The triples as a graph, for a format dotNetRDF writes.
+        /// </summary>
+        /// <remarks>
+        /// Refuses what would come out as another resource. The RDF/XML and RDF/JSON writers normalize
+        /// every IRI. A graph compares IRIs in their normalized form, so of two links that differ only in
+        /// spelling it keeps the first and drops the other without an error.
+        /// </remarks>
+        private static IGraph ToGraph(IEnumerable<Triple> triples, RdfSerializationFormat format)
+        {
+            const string advice = "Turtle, TriG, N3, N-Triples and N-Quads can hold it.";
+
+            bool normalizes = StoreBase.GetUnzippedFormat(format) != RdfSerializationFormat.JsonLd;
+
+            var graph = new Graph();
+
+            foreach (Triple triple in triples)
+            {
+                foreach (IUriNode node in triple.Nodes.OfType<IUriNode>())
+                {
+                    if (normalizes && node.Uri.AbsoluteUri != node.Uri.OriginalString)
+                    {
+                        throw new NotSupportedException(
+                            $"The IRI <{node.Uri.OriginalString}> cannot be written as {format}: the document would "
+                            + $"name <{node.Uri.AbsoluteUri}>, which is another resource. {advice}");
+                    }
+                }
+
+                if (!graph.Assert(triple))
+                {
+                    throw new NotSupportedException(
+                        $"The resource cannot be written as {format}: the triple {triple} differs from another one "
+                        + $"only in how an IRI is spelled, and one of the two would be lost. {advice}");
+                }
+            }
+
+            return graph;
+        }
+
+        /// <summary>
+        /// The resource's own triples, each one once.
         /// </summary>
         /// <remarks>
         /// Reads <c>ListValues()</c>, not <c>ListValues(forSerialization: true)</c>: despite its name the
         /// flag leaves the unmapped values out, and a resource is open (ADR-0017).
         /// </remarks>
-        internal static IGraph ToGraph(this IResource resource)
+        internal static ICollection<Triple> GetTriples(this IResource resource)
         {
             if (resource == null)
             {
                 throw new ArgumentNullException(nameof(resource));
             }
 
-            var graph = new Graph();
+            var triples = new SortedSet<Triple>(RdfTextWriter.ExactComparer.Instance);
+            var factory = new NodeFactory();
             var blankNodes = new Dictionary<string, INode>(StringComparer.Ordinal);
 
-            INode subject = CreateNode(graph, blankNodes, resource.Uri);
+            INode subject = CreateNode(factory, blankNodes, resource.Uri);
 
             foreach (Tuple<Property, object> value in resource.ListValues())
             {
@@ -108,13 +154,13 @@ namespace Semiodesk.Trinity
                     continue;
                 }
 
-                graph.Assert(
+                triples.Add(new Triple(
                     subject,
-                    CreateNode(graph, blankNodes, value.Item1.Uri),
-                    CreateNode(graph, blankNodes, value.Item2));
+                    CreateNode(factory, blankNodes, value.Item1.Uri),
+                    CreateNode(factory, blankNodes, value.Item2)));
             }
 
-            return graph;
+            return triples;
         }
 
         /// <summary>
@@ -126,24 +172,24 @@ namespace Semiodesk.Trinity
         /// than what <c>Commit()</c> stores. <c>ResourceSerializationTest</c> compares the two for every
         /// type <see cref="XsdTypeMapper"/> knows.
         /// </remarks>
-        private static INode CreateNode(IGraph graph, Dictionary<string, INode> blankNodes, object value)
+        private static INode CreateNode(INodeFactory factory, Dictionary<string, INode> blankNodes, object value)
         {
             switch (value)
             {
                 case string text:
-                    return graph.CreateLiteralNode(text);
+                    return factory.CreateLiteralNode(text);
 
                 case LangString text:
-                    return graph.CreateLiteralNode(text.Value, text.Language);
+                    return factory.CreateLiteralNode(text.Value, text.Language);
 
                 case Uri uri:
-                    return CreateNode(graph, blankNodes, uri);
+                    return CreateNode(factory, blankNodes, uri);
 
                 case IResource resource:
-                    return CreateNode(graph, blankNodes, resource.Uri);
+                    return CreateNode(factory, blankNodes, resource.Uri);
 
                 case IModel model:
-                    return CreateNode(graph, blankNodes, model.Uri);
+                    return CreateNode(factory, blankNodes, model.Uri);
             }
 
             Type type = value.GetType();
@@ -153,7 +199,7 @@ namespace Semiodesk.Trinity
                 throw new ArgumentException($"No serializer available for object of type {type}.", nameof(value));
             }
 
-            return graph.CreateLiteralNode(XsdTypeMapper.SerializeObject(value), XsdTypeMapper.GetXsdTypeUri(type));
+            return factory.CreateLiteralNode(XsdTypeMapper.SerializeObject(value), XsdTypeMapper.GetXsdTypeUri(type));
         }
 
         /// <summary>
@@ -171,7 +217,7 @@ namespace Semiodesk.Trinity
         /// and the document would then describe a different resource (ADR-0052).
         /// </para>
         /// </remarks>
-        private static INode CreateNode(IGraph graph, Dictionary<string, INode> blankNodes, Uri uri)
+        private static INode CreateNode(INodeFactory factory, Dictionary<string, INode> blankNodes, Uri uri)
         {
             if (uri == null)
             {
@@ -182,12 +228,12 @@ namespace Semiodesk.Trinity
             {
                 SparqlSerializer.RequireWritableIri(uri);
 
-                return graph.CreateUriNode(uri);
+                return factory.CreateUriNode(uri);
             }
 
             if (!blankNodes.TryGetValue(uri.OriginalString, out INode node))
             {
-                node = graph.CreateBlankNode();
+                node = factory.CreateBlankNode();
                 blankNodes.Add(uri.OriginalString, node);
             }
 

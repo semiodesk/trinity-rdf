@@ -35,8 +35,10 @@ using System.IO.Compression;
 using System.Linq;
 using System.Reflection;
 using System.Text;
+using System.Threading.Tasks;
 using VDS.RDF;
 using VDS.RDF.Parsing;
+using VDS.RDF.Writing;
 
 namespace Semiodesk.Trinity.Tests
 {
@@ -102,6 +104,14 @@ namespace Semiodesk.Trinity.Tests
             }
         }
 
+        private static IGraph ToGraph(IResource resource)
+        {
+            var graph = new Graph();
+            graph.Assert(resource.GetTriples());
+
+            return graph;
+        }
+
         private static IGraph Parse(string document, RdfSerializationFormat format)
         {
             var graph = new Graph();
@@ -151,7 +161,7 @@ namespace Semiodesk.Trinity.Tests
                 var resource = new Resource(Subject);
                 resource.AddPropertyToMapping(P, value, false);
 
-                INode actual = resource.ToGraph().Triples.Single().Object;
+                INode actual = resource.GetTriples().Single().Object;
 
                 var expected = new Graph();
                 new NTriplesParser().Load(expected, new StringReader(
@@ -190,7 +200,7 @@ namespace Semiodesk.Trinity.Tests
             resource.AddProperty(Q, new Resource(new UriRef("_:b1", true)));
             resource.AddProperty(Q, new Resource(new UriRef("_:b2", true)));
 
-            IGraph graph = resource.ToGraph();
+            IGraph graph = ToGraph(resource);
 
             Assert.AreEqual(TypedValues.Length + 7, graph.Triples.Count);
 
@@ -224,7 +234,7 @@ namespace Semiodesk.Trinity.Tests
                 {
                     string document = reader.ReadToEnd();
 
-                    AssertSameGraph(resource.ToGraph(), Parse(document, plain), document);
+                    AssertSameGraph(ToGraph(resource), Parse(document, plain), document);
                 }
             }
         }
@@ -308,7 +318,7 @@ namespace Semiodesk.Trinity.Tests
             var document = new LocalizedDocument(Subject) { Code = "A-1" };
             document.AddProperty(P, 42);
 
-            string[] predicates = document.ToGraph().Triples.Select(t => t.Predicate.ToString()).ToArray();
+            string[] predicates = document.GetTriples().Select(t => t.Predicate.ToString()).ToArray();
 
             CollectionAssert.AreEquivalent(new[]
             {
@@ -330,7 +340,7 @@ namespace Semiodesk.Trinity.Tests
             var resource = new Resource(Subject);
             resource.AddProperty(Q, linked);
 
-            Triple triple = resource.ToGraph().Triples.Single();
+            Triple triple = resource.GetTriples().Single();
 
             Assert.AreEqual("http://example.org/linked", triple.Object.ToString());
         }
@@ -342,9 +352,10 @@ namespace Semiodesk.Trinity.Tests
         /// <c>nodeID://b1</c> is how Virtuoso spells one. Written as it is spelled, it would be a global
         /// IRI in a document that has left the store.
         /// </remarks>
-        [TestCase("_:b1")]
-        [TestCase("nodeID://b1")]
-        public void ABlankNodeIsWrittenAsOne(string id)
+        [Test]
+        public void ABlankNodeIsWrittenAsOne(
+            [Values("_:b1", "nodeID://b1")] string id,
+            [ValueSource(nameof(Formats))] RdfSerializationFormat format)
         {
             var self = new UriRef(id, true);
 
@@ -352,18 +363,19 @@ namespace Semiodesk.Trinity.Tests
             resource.AddProperty(P, new Resource(self));
             resource.AddProperty(Q, new UriRef(id + "2", true));
 
-            string document = Write(resource, RdfSerializationFormat.NTriples);
-            IGraph graph = Parse(document, RdfSerializationFormat.NTriples);
+            string document = Write(resource, format);
+            IGraph graph = Parse(document, format);
 
             StringAssert.DoesNotContain("nodeID:", document);
 
             Triple toSelf = graph.Triples.Single(t => t.Predicate.ToString() == P.Uri.OriginalString);
             Triple toOther = graph.Triples.Single(t => t.Predicate.ToString() == Q.Uri.OriginalString);
 
-            Assert.AreEqual(NodeType.Blank, toSelf.Subject.NodeType);
-            Assert.AreEqual(toSelf.Subject, toSelf.Object);
-            Assert.AreEqual(NodeType.Blank, toOther.Object.NodeType);
-            Assert.AreNotEqual(toOther.Subject, toOther.Object);
+            Assert.AreEqual(NodeType.Blank, toSelf.Subject.NodeType, document);
+            Assert.AreEqual(toSelf.Subject, toSelf.Object, document);
+            Assert.AreEqual(toSelf.Subject, toOther.Subject, document);
+            Assert.AreEqual(NodeType.Blank, toOther.Object.NodeType, document);
+            Assert.AreNotEqual(toOther.Subject, toOther.Object, document);
         }
 
         [Test]
@@ -387,6 +399,343 @@ namespace Semiodesk.Trinity.Tests
 
                 StringAssert.Contains(unwritable.OriginalString, error.Message);
                 Assert.AreEqual(0, stream.Length, "Nothing is written before the resource is known to be writable.");
+            }
+        }
+
+        private const string Rdf = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
+
+        /// <summary>
+        /// A list that runs in a circle is written like any other triples.
+        /// </summary>
+        /// <remarks>
+        /// dotNetRDF looks for lists to abbreviate and follows them without remembering where it has been.
+        /// For the first two shapes its Turtle and N3 writers ended the process with a stack overflow,
+        /// which no caller can catch. For the next two they and the RDF/XML writer never finished. The
+        /// last one lost the link from the list to itself.
+        /// </remarks>
+        [Test]
+        public void ACyclicListIsWritten(
+            [Values(
+                "<http://example.org/s> <http://example.org/p> _:a . _:a rdf:first 1 ; rdf:rest _:a .",
+                "<http://example.org/s> <http://example.org/p> _:a . _:a rdf:first 1 ; rdf:rest _:b . _:b rdf:first 2 ; rdf:rest _:b .",
+                "_:a rdf:first 1 ; rdf:rest rdf:nil, _:a .",
+                "_:a rdf:first 1 ; rdf:rest _:b . _:b rdf:first 2 ; rdf:rest rdf:nil, _:a .",
+                "_:a rdf:first _:a ; rdf:rest rdf:nil .")]
+            string triples,
+            [ValueSource(nameof(Formats))] RdfSerializationFormat format)
+        {
+            if (format == RdfSerializationFormat.JsonLd && triples.Contains("rdf:first _:a"))
+            {
+                // dotNetRDF follows the JSON-LD algorithm, which leaves such a list out (ADR-0055).
+                return;
+            }
+
+            var store = StoreFactory.CreateStore("provider=dotnetrdf");
+            var model = store.GetModel(new Uri("http://example.org/cyclic"));
+            model.Clear();
+
+            string turtle = $"@prefix rdf: <{Rdf}> . {triples}";
+
+            using (var content = new MemoryStream(Encoding.UTF8.GetBytes(turtle)))
+            {
+                model.Read(content, RdfSerializationFormat.Turtle, true);
+            }
+
+            string document = null;
+
+            // The time limit is for the endless loop; nothing can report the stack overflow.
+            var writing = Task.Run(() =>
+            {
+                using (var stream = new MemoryStream())
+                {
+                    model.Write(stream, format, leaveOpen: true);
+
+                    document = Encoding.UTF8.GetString(stream.ToArray());
+                }
+            });
+
+            Assert.IsTrue(writing.Wait(TimeSpan.FromSeconds(30)), "The writer did not finish.");
+
+            AssertSameGraph(Parse(turtle, RdfSerializationFormat.Turtle), Parse(document, format), document);
+        }
+
+        [TestCaseSource(nameof(Formats))]
+        public void AResourceThatIsItsOwnListIsWritten(RdfSerializationFormat format)
+        {
+            var self = new UriRef("_:b1", true);
+
+            var resource = new Resource(self);
+            resource.AddProperty(new Property(new UriRef(Rdf + "first")), 1);
+            resource.AddProperty(new Property(new UriRef(Rdf + "rest")), new Resource(self));
+
+            string document = null;
+
+            Assert.IsTrue(Task.Run(() => document = Write(resource, format)).Wait(TimeSpan.FromSeconds(30)),
+                "The writer did not finish.");
+
+            AssertSameGraph(ToGraph(resource), Parse(document, format), document);
+        }
+
+        /// <summary>
+        /// Spellings dotNetRDF's writers change, each a different resource to Trinity and to a store.
+        /// </summary>
+        private static readonly string[] Spellings =
+        {
+            "http://example.org:80/a",
+            "http://example.org/a/../b",
+            "http://example.org/%7ea",
+            "http://example.org/%C3%B6",
+            "http://example.org/ö",
+            "http://EXAMPLE.org/a",
+            "http://example.org",
+        };
+
+        private static readonly RdfSerializationFormat[] VerbatimFormats =
+        {
+            RdfSerializationFormat.Turtle,
+            RdfSerializationFormat.NTriples,
+            RdfSerializationFormat.N3,
+            RdfSerializationFormat.NQuads,
+            RdfSerializationFormat.Trig,
+            RdfSerializationFormat.JsonLd,
+        };
+
+        private static Resource[] UsesOf(string iri)
+        {
+            var subject = new Resource(new UriRef(iri));
+            subject.AddProperty(P, 1);
+
+            var predicate = new Resource(Subject);
+            predicate.AddProperty(new Property(new UriRef(iri)), 1);
+
+            var link = new Resource(Subject);
+            link.AddProperty(P, new UriRef(iri));
+
+            return new[] { subject, predicate, link };
+        }
+
+        /// <summary>
+        /// An IRI is written exactly as it is spelled, or the document describes another resource.
+        /// </summary>
+        /// <remarks>
+        /// Looks for it in the text: dotNetRDF's parsers normalize an IRI as well, so reading the document
+        /// back would show the same difference whoever made it.
+        /// </remarks>
+        [Test]
+        public void AnIriIsWrittenAsItIsSpelled(
+            [ValueSource(nameof(Spellings))] string iri,
+            [ValueSource(nameof(VerbatimFormats))] RdfSerializationFormat format)
+        {
+            foreach (Resource resource in UsesOf(iri))
+            {
+                string document = Write(resource, format);
+
+                string expected = format == RdfSerializationFormat.JsonLd ? $"\"{iri}\"" : $"<{iri}>";
+
+                StringAssert.Contains(expected, document);
+            }
+        }
+
+        /// <summary>
+        /// The two formats whose writer normalizes every IRI refuse one it would change.
+        /// </summary>
+        [Test]
+        public void AnIriTheFormatWouldChangeIsRefused(
+            [Values(
+                "http://example.org:80/a",
+                "http://example.org/a/../b",
+                "http://example.org/%7ea",
+                "http://example.org/ö",
+                "http://EXAMPLE.org/a",
+                "http://example.org")]
+            string iri,
+            [Values(RdfSerializationFormat.RdfXml, RdfSerializationFormat.GZippedRdfXml, RdfSerializationFormat.Json)]
+            RdfSerializationFormat format)
+        {
+            foreach (Resource resource in UsesOf(iri))
+            {
+                var stream = new MemoryStream();
+                var error = Assert.Throws<NotSupportedException>(() => resource.Write(stream, format));
+
+                StringAssert.Contains($"<{iri}>", error.Message);
+                StringAssert.Contains("Turtle", error.Message, "Names formats that can hold it.");
+                Assert.AreEqual(0, stream.Length);
+            }
+        }
+
+        /// <summary>
+        /// Two links that differ only in spelling are two links.
+        /// </summary>
+        /// <remarks>
+        /// A dotNetRDF graph treats them as one and keeps the first, so a format that needs such a graph
+        /// refuses them instead.
+        /// </remarks>
+        [TestCaseSource(nameof(VerbatimFormats))]
+        public void TwoSpellingsStayTwoLinks(RdfSerializationFormat format)
+        {
+            const string one = "http://example.org/%7ea";
+            const string two = "http://example.org/~a";
+
+            var resource = new Resource(Subject);
+            resource.AddProperty(P, new Resource(new UriRef(one)));
+            resource.AddProperty(P, new Resource(new UriRef(two)));
+
+            Assert.AreEqual(2, resource.ListValues(P).Count());
+
+            if (format == RdfSerializationFormat.JsonLd)
+            {
+                var error = Assert.Throws<NotSupportedException>(() => Write(resource, format));
+
+                StringAssert.Contains("http://example.org/", error.Message);
+
+                return;
+            }
+
+            string document = Write(resource, format);
+
+            StringAssert.Contains($"<{one}>", document);
+            StringAssert.Contains($"<{two}>", document);
+        }
+
+        /// <summary>
+        /// A prefix is used only where prefix and name together are the IRI, letter for letter.
+        /// </summary>
+        [Test]
+        public void APrefixNeverChangesAnIri()
+        {
+            var resource = new Resource(Subject);
+            resource.AddProperty(P, new UriRef("http://example.org/terms#plain"));
+            resource.AddProperty(P, new UriRef("http://example.org/terms#a/b"));
+            resource.AddProperty(P, new UriRef("http://example.org/terms#a.b."));
+            resource.AddProperty(P, new UriRef("http://example.org/terms#%C3%B6"));
+            resource.AddProperty(P, new UriRef("http://example.org/terms#"));
+            resource.AddProperty(P, new UriRef("http://EXAMPLE.org/terms#upper"));
+
+            var namespaces = new NamespaceMap { { "terms", new Uri("http://example.org/terms#") } };
+
+            foreach (var format in new[] { RdfSerializationFormat.Turtle, RdfSerializationFormat.N3, RdfSerializationFormat.Trig })
+            {
+                string document = Write(resource, format, namespaces);
+
+                StringAssert.Contains("terms:plain", document);
+                StringAssert.Contains("<http://example.org/terms#a/b>", document);
+                StringAssert.Contains("<http://example.org/terms#a.b.>", document);
+                StringAssert.Contains("<http://example.org/terms#%C3%B6>", document);
+                StringAssert.Contains("<http://EXAMPLE.org/terms#upper>", document);
+
+                AssertSameGraph(ToGraph(resource), Parse(document, format), document);
+            }
+        }
+
+        /// <summary>
+        /// A whole graph can hold an IRI with a character an IRI may not contain, because dotNetRDF's
+        /// N-Triples parser accepts one. Exporting it does not fail, and does not change it.
+        /// </summary>
+        [TestCase(RdfSerializationFormat.NTriples)]
+        [TestCase(RdfSerializationFormat.NQuads)]
+        public void AnUnwritableIriInAWholeGraphIsEscaped(RdfSerializationFormat format)
+        {
+            var iris = new[] { "http://example.org/a|b", "http://example.org/a b", "http://example.org/{a}" };
+            var graph = new Graph();
+
+            foreach (string iri in iris)
+            {
+                graph.Assert(graph.CreateUriNode(new Uri(iri)), graph.CreateUriNode(P.Uri), graph.CreateLiteralNode("x"));
+            }
+
+            string document;
+
+            using (var stream = new MemoryStream())
+            {
+                StoreBase.WriteGraph(stream, graph, format, leaveOpen: true);
+
+                document = Encoding.UTF8.GetString(stream.ToArray());
+            }
+
+            StringAssert.Contains("<http://example.org/a\\u007Cb>", document);
+            CollectionAssert.AreEquivalent(iris,
+                Parse(document, format).Triples.Select(t => ((IUriNode)t.Subject).Uri.OriginalString));
+        }
+
+        /// <summary>
+        /// The kinds of term only one text format has are still written in it, and refused in the others.
+        /// </summary>
+        [Test]
+        public void QuotedTriplesAndFormulasAreStillWritten()
+        {
+            var quoted = new Graph();
+            new TurtleParser(TurtleSyntax.Rdf11Star, false).Load(quoted, new StringReader(
+                "@prefix t: <http://example.org/terms#> . << t:a t:b \"c\"@de >> t:d 1 ."));
+
+            var formula = new Graph();
+            new Notation3Parser().Load(formula, new StringReader(
+                "@prefix t: <http://example.org/terms#> . { ?x t:b t:c . t:c t:b _:n } t:d { t:e t:f 5 } ."));
+
+            string Text(IGraph graph, RdfSerializationFormat format)
+            {
+                using (var stream = new MemoryStream())
+                {
+                    StoreBase.WriteGraph(stream, graph, format, leaveOpen: true);
+
+                    return Encoding.UTF8.GetString(stream.ToArray());
+                }
+            }
+
+            string trig = Text(quoted, RdfSerializationFormat.Trig);
+            var read = new TripleStore();
+            new TriGParser(TriGSyntax.Rdf11Star).Load(read, new StringReader(trig));
+
+            AssertSameGraph(quoted, read.Graphs.Single(), trig);
+
+            string n3 = Text(formula, RdfSerializationFormat.N3);
+            var readFormula = (Graph)Parse(n3, RdfSerializationFormat.N3);
+            var statement = readFormula.Triples.Single();
+
+            Assert.AreEqual(2, ((IGraphLiteralNode)statement.Subject).SubGraph.Triples.Count, n3);
+            Assert.AreEqual(1, ((IGraphLiteralNode)statement.Object).SubGraph.Triples.Count, n3);
+            StringAssert.Contains("?x", n3);
+
+            foreach (var format in VerbatimFormats.Where(f => f != RdfSerializationFormat.JsonLd))
+            {
+                if (format != RdfSerializationFormat.Trig)
+                {
+                    Assert.Throws<RdfOutputException>(() => Text(quoted, format), format.ToString());
+                }
+
+                if (format != RdfSerializationFormat.N3)
+                {
+                    Assert.Throws<RdfOutputException>(() => Text(formula, format), format.ToString());
+                }
+            }
+        }
+
+        /// <summary>
+        /// A decimal without a fraction stays a decimal.
+        /// </summary>
+        /// <remarks>
+        /// dotNetRDF's Turtle family writes a number bare, and a bare <c>5</c> is an <c>xsd:integer</c>:
+        /// the document stated another term than <c>Commit()</c> stores, and read back as an int.
+        /// </remarks>
+        [TestCaseSource(nameof(Formats))]
+        public void AWholeDecimalStaysADecimal(RdfSerializationFormat format)
+        {
+            foreach (decimal value in new[] { 5m, -3m, 0m, decimal.MaxValue })
+            {
+                var resource = new Resource(Subject);
+                resource.AddProperty(P, value);
+
+                string document = Write(resource, format);
+
+                AssertSameGraph(ToGraph(resource), Parse(document, format), document);
+
+                var uri = new Uri("http://example.org/decimals");
+                var store = StoreFactory.CreateStore("provider=dotnetrdf");
+                store.Read(document, uri, format, false);
+
+                object read = store.GetModel(uri).GetResource(Subject).GetValue(P);
+
+                Assert.AreEqual(value, read, document);
+                Assert.IsInstanceOf<decimal>(read, document);
             }
         }
 
@@ -419,7 +768,7 @@ namespace Semiodesk.Trinity.Tests
             string document = Write(resource, RdfSerializationFormat.Turtle, namespaces);
 
             StringAssert.Contains("terms:p", document);
-            AssertSameGraph(resource.ToGraph(), Parse(document, RdfSerializationFormat.Turtle), document);
+            AssertSameGraph(ToGraph(resource), Parse(document, RdfSerializationFormat.Turtle), document);
         }
 
         [Test]
@@ -431,7 +780,7 @@ namespace Semiodesk.Trinity.Tests
             string document = Write(resource, RdfSerializationFormat.Turtle, baseUri: new Uri("http://example.org/resource"));
 
             StringAssert.Contains("@base <http://example.org/resource>", document);
-            AssertSameGraph(resource.ToGraph(), Parse(document, RdfSerializationFormat.Turtle), document);
+            AssertSameGraph(ToGraph(resource), Parse(document, RdfSerializationFormat.Turtle), document);
         }
 
         [Test]

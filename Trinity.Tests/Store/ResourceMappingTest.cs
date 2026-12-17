@@ -1902,6 +1902,9 @@ namespace Semiodesk.Trinity.Tests.Store
             expected.AddProperty(_p2, _r2);
             expected.Commit();
 
+            var triples = new VDS.RDF.Graph();
+            triples.Assert(expected.GetTriples());
+
             foreach (IResource actual in new[] { Model1.GetResource<LocalizedDocument>(_r1), Model1.GetResource(_r1) })
             {
                 var stream = new MemoryStream();
@@ -1914,7 +1917,7 @@ namespace Semiodesk.Trinity.Tests.Store
 
                 // The type, the code, three titles and the two unmapped values.
                 Assert.AreEqual(7, graph.Triples.Count, json);
-                Assert.IsTrue(expected.ToGraph().Equals(graph), json);
+                Assert.IsTrue(triples.Equals(graph), json);
             }
         }
         

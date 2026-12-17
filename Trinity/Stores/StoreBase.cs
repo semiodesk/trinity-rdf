@@ -588,109 +588,85 @@ namespace Semiodesk.Trinity
         /// Writes a graph in the given format. Static because serializing needs no store: a single
         /// resource is written through here as well.
         /// </summary>
-        /// <remarks>
-        /// Four writers are not used with their default settings, which escape a character outside the
-        /// Basic Multilingual Plane as its two surrogates (<c>\uD83D\uDE00</c>). No RDF syntax allows
-        /// that, so a document holding an emoji could not be read back, not even by dotNetRDF. N-Triples
-        /// and N-Quads do it in their default, pre-RDF 1.1 syntax. Turtle and N3 do it in "high speed
-        /// mode", which they choose by themselves for a graph with few triples per subject - a small
-        /// resource, for one. Without that mode such a graph takes about twice as long to write, and is
-        /// written with its prefixes.
-        /// </remarks>
         internal static void WriteGraph(Stream stream, IGraph graph, RdfSerializationFormat format, bool leaveOpen)
         {
-            if (TryGetUnzippedFormat(format, out RdfSerializationFormat unzipped))
+            WriteGraph(stream, graph, graph.Triples, format, leaveOpen);
+        }
+
+        /// <summary>
+        /// Writes triples under the prefixes, the base URI and the name of a graph.
+        /// </summary>
+        /// <remarks>
+        /// The two are separate because a graph cannot hold two triples that differ only in how an IRI is
+        /// spelled. The text formats can, and write the triples as given. Every other format is written by
+        /// dotNetRDF from the graph, so there the graph must hold the same triples.
+        /// </remarks>
+        internal static void WriteGraph(Stream stream, IGraph graph, IEnumerable<Triple> triples, RdfSerializationFormat format, bool leaveOpen)
+        {
+            RdfSerializationFormat plain = GetUnzippedFormat(format);
+
+            if (plain != format)
             {
-                // Not dotNetRDF's GZipped*Writer classes: they construct the writers below with default
-                // settings and offer no way to change them.
+                // Not dotNetRDF's GZipped*Writer classes: they would bring back the writers that
+                // RdfTextWriter replaces.
                 using (var zip = new GZipStream(stream, CompressionMode.Compress, leaveOpen))
                 {
-                    WriteGraph(zip, graph, unzipped, leaveOpen: true);
+                    WriteGraph(zip, graph, triples, plain, leaveOpen: true);
                 }
 
                 return;
             }
 
             StreamWriter writer = new StreamWriter(stream);
-            
-            switch (format)
-            {
-                case RdfSerializationFormat.Json:
-                    {
-                        var w = new RdfJsonWriter();
-                        w.Save(graph, writer, leaveOpen);
-                        break;
-                    }
-                case RdfSerializationFormat.JsonLd:
-                    {
-                        var w = new JsonLdWriter();
-                        var sgWriter = new SingleGraphWriter(w);
-                        sgWriter.Save(graph, writer, leaveOpen);
-                        break;
-                    }
-                case RdfSerializationFormat.N3:
-                    {
-                        var w = new Notation3Writer { HighSpeedModePermitted = false };
-                        w.Save(graph, writer, leaveOpen);
-                        break;
-                    }
-                case RdfSerializationFormat.NQuads:
-                    {
-                        var w = new NQuadsWriter(NQuadsSyntax.Rdf11);
-                        var sgWriter = new SingleGraphWriter(w);
-                        sgWriter.Save(graph, writer, leaveOpen);
-                        break;
-                    }
-                case RdfSerializationFormat.NTriples:
-                    {
-                        var w = new NTriplesWriter(NTriplesSyntax.Rdf11);
-                        w.Save(graph, writer, leaveOpen);
-                        break;
-                    }
 
-                
-                case RdfSerializationFormat.RdfXml:
-                    {
-                        var w = new RdfXmlWriter();
-                        w.Save(graph, writer, leaveOpen);
-                        break;
-                    }
-                case RdfSerializationFormat.Trig:
-                    {
-                        var w = new TriGWriter();
-                        var sgWriter = new SingleGraphWriter(w);
-                        sgWriter.Save(graph, writer, leaveOpen);
-                        break;
-                    }
-                default:
-                case RdfSerializationFormat.Turtle:
-                    {
-                        var w = new CompressingTurtleWriter { HighSpeedModePermitted = false };
-                        w.Save(graph, writer, leaveOpen);
-                        break;
-                    }
-            }
-
-            if(leaveOpen)
+            try
             {
+                switch (format)
+                {
+                    case RdfSerializationFormat.Json:
+                        new RdfJsonWriter().Save(graph, writer, true);
+                        break;
+
+                    case RdfSerializationFormat.JsonLd:
+                        new SingleGraphWriter(new JsonLdWriter()).Save(graph, writer, true);
+                        break;
+
+                    case RdfSerializationFormat.RdfXml:
+                        // Medium is the highest level at which dotNetRDF does not look for lists to
+                        // abbreviate, a search that never ends for a list that runs in a circle (ADR-0055).
+                        new RdfXmlWriter(WriterCompressionLevel.Medium).Save(graph, writer, true);
+                        break;
+
+                    default:
+                        RdfTextWriter.Write(writer, triples, graph, format);
+                        break;
+                }
+
                 writer.Flush();
+            }
+            finally
+            {
+                if (!leaveOpen)
+                {
+                    writer.Dispose();
+                }
             }
         }
 
         /// <summary>
-        /// The format inside a zipped one, or <c>false</c> if the format is not zipped.
+        /// The format inside a zipped one. Any other format is returned as it is.
         /// </summary>
-        private static bool TryGetUnzippedFormat(RdfSerializationFormat format, out RdfSerializationFormat unzipped)
+        internal static RdfSerializationFormat GetUnzippedFormat(RdfSerializationFormat format)
         {
             switch (format)
             {
-                case RdfSerializationFormat.GZippedJsonLd: unzipped = RdfSerializationFormat.JsonLd; return true;
-                case RdfSerializationFormat.GZippedN3: unzipped = RdfSerializationFormat.N3; return true;
-                case RdfSerializationFormat.GZippedNQuads: unzipped = RdfSerializationFormat.NQuads; return true;
-                case RdfSerializationFormat.GZippedRdfXml: unzipped = RdfSerializationFormat.RdfXml; return true;
-                case RdfSerializationFormat.GZippedTrig: unzipped = RdfSerializationFormat.Trig; return true;
-                case RdfSerializationFormat.GZippedTurtle: unzipped = RdfSerializationFormat.Turtle; return true;
-                default: unzipped = format; return false;
+                case RdfSerializationFormat.GZippedJsonLd: return RdfSerializationFormat.JsonLd;
+                case RdfSerializationFormat.GZippedN3: return RdfSerializationFormat.N3;
+                case RdfSerializationFormat.GZippedNQuads: return RdfSerializationFormat.NQuads;
+                case RdfSerializationFormat.GZippedRdfXml: return RdfSerializationFormat.RdfXml;
+                case RdfSerializationFormat.GZippedTrig: return RdfSerializationFormat.Trig;
+                case RdfSerializationFormat.GZippedTurtle: return RdfSerializationFormat.Turtle;
+                default: return format;
             }
         }
 
