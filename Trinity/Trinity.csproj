@@ -47,26 +47,6 @@
           Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
   </ItemGroup>
 
-
-  <ItemGroup>
-	<Compile Remove="Properties\AssemblyVersion.cs" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <Compile Remove="Stores\FusekiQueryResult.cs" />
-    <Compile Remove="Stores\FusekiStore.cs" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <None Remove="app.config" />
-    <None Remove="ontologies.config" />
-    <None Remove="packages.config" />
-    <None Remove="Stores\IStorageSpecific.cs.orig" />
-    <None Remove="Stores\StoreUpdater.cs.orig" />
-    <None Remove="Trinity.csproj.orig" />
-    <None Remove="Trinity.v12.suo" />
-  </ItemGroup>
-
   <!-- ALL TARGETS -->
   <ItemGroup>
     <!-- Overrides the vulnerable 1.4.0 that dotNetRdf.Core pulls in (see Directory.Packages.props). -->
