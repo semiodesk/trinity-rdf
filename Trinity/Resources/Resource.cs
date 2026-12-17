@@ -478,6 +478,12 @@ namespace Semiodesk.Trinity
                 else
                 {
                     propertyMapping.SetOrAddMappedValue(value);
+
+                    if (!propertyMapping.IsList)
+                    {
+                        // The value replaces the link that is still waiting to be loaded.
+                        ResourceCache.Remove(propertyMapping);
+                    }
                 }
             }
             // no, we add it to the property
@@ -689,6 +695,11 @@ namespace Semiodesk.Trinity
             if (propertyMapping != null)
             {
                 propertyMapping.RemoveOrResetValue(value);
+
+                if (value is IResource resource)
+                {
+                    ResourceCache.Remove(propertyMapping, resource.Uri);
+                }
             }
             else if (_properties.ContainsKey(property))
             {
@@ -1100,19 +1111,9 @@ namespace Semiodesk.Trinity
             // List values from mapping
             foreach (IPropertyMapping propertyMapping in _mappings.Values)
             {
-                if (!propertyMapping.IsUnsetValue)
+                foreach (object value in ListMappedValues(propertyMapping))
                 {
-                    foreach (object value in propertyMapping.EnumerateValues())
-                    {
-                        yield return new Tuple<Property, object>(propertyMapping.Property, value);
-                    }
-                }
-                else if (ResourceCache.HasCachedValues(propertyMapping))
-                {
-                    foreach (var resource in ResourceCache.ListCachedValues(propertyMapping))
-                    {
-                        yield return new Tuple<Property, object>(propertyMapping.Property, new Resource(resource));
-                    }
+                    yield return new Tuple<Property, object>(propertyMapping.Property, value);
                 }
             }
 
@@ -1169,23 +1170,49 @@ namespace Semiodesk.Trinity
             // iterate over the mapping and add all values
             foreach (IPropertyMapping propertyMapping in _mappings.Values.Where(p => p.Property.Equals(property)))
             {
-                if (!propertyMapping.IsUnsetValue)
+                foreach (object value in ListMappedValues(propertyMapping))
                 {
-                    // One enumeration for all three shapes. This used to re-tag an already-tagged value
-                    // with `x as string`, which is null on a tagged value, so the untyped read surface
-                    // reported a tagged null while the mapped getter beside it reported the right string
-                    // (ADR-0048 defect 1).
-                    foreach (object value in propertyMapping.EnumerateValues())
-                    {
-                        yield return value;
-                    }
+                    yield return value;
                 }
-                else if (ResourceCache.HasCachedValues(propertyMapping))
+            }
+        }
+
+        /// <summary>
+        /// Lists the values of one mapped property: those it holds and the links still waiting to be loaded.
+        /// </summary>
+        /// <remarks>
+        /// Both, not one or the other. A collection holds some of its links while others wait when a value
+        /// was added before it was read, and when loading it was interrupted between two batches. What is
+        /// missing here is missing from the delta <see cref="Commit"/> computes, which takes it for removed
+        /// and deletes it from the store.
+        /// </remarks>
+        private IEnumerable<object> ListMappedValues(IPropertyMapping propertyMapping)
+        {
+            // One enumeration for all three shapes. This used to re-tag an already-tagged value with
+            // `x as string`, which is null on a tagged value, so the untyped read surface reported a
+            // tagged null while the mapped getter beside it reported the right string (ADR-0048 defect 1).
+            foreach (object value in propertyMapping.EnumerateValues())
+            {
+                yield return value;
+            }
+
+            if (!ResourceCache.HasCachedValues(propertyMapping))
+            {
+                yield break;
+            }
+
+            // Usually nothing is held yet. This runs for every resource read, so no set is built for that.
+            HashSet<string> held = propertyMapping.IsUnsetValue
+                ? null
+                : new HashSet<string>(
+                    propertyMapping.EnumerateValues().OfType<IResource>().Select(r => r.Uri?.OriginalString),
+                    StringComparer.Ordinal);
+
+            foreach (UriRef uri in ResourceCache.ListCachedValues(propertyMapping))
+            {
+                if (held == null || !held.Contains(uri.OriginalString))
                 {
-                    foreach (var r in ResourceCache.ListCachedValues(propertyMapping))
-                    {
-                        yield return new Resource(r);
-                    }
+                    yield return new Resource(uri);
                 }
             }
         }
@@ -1406,6 +1433,10 @@ namespace Semiodesk.Trinity
         protected virtual void SetValue<T>(PropertyMapping<T> propertyMapping, T value)
         {
             propertyMapping.SetValue(value);
+
+            // The old links may still be waiting to be loaded. The next read would load them over the new
+            // value (#30).
+            ResourceCache.Remove(propertyMapping);
 
             IsSynchronized = false;
         }

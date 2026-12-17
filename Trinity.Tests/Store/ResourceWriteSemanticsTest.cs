@@ -764,6 +764,167 @@ namespace Semiodesk.Trinity.Tests.Store
             Assert.AreEqual(0, reloaded.KnownPeople.Count, "A removed link must be deleted from the store.");
         }
 
+        #region Links that were not read before they are changed
+
+        private static readonly Property Knows = new Property(new UriRef("http://xmlns.com/foaf/0.1/knows"));
+
+        /// <summary>
+        /// A person in the store who knows two others and belongs to a group, loaded again and with none of
+        /// the links read.
+        /// </summary>
+        private Person LoadPersonWithUnreadLinks()
+        {
+            var person = Model1.CreateResource<Person>(BaseUri.GetUriRef("unread"));
+            person.FirstName = "Unread";
+            person.Group = CreateGroup("old-group");
+            person.KnownPeople.Add(CreatePerson("known-1"));
+            person.KnownPeople.Add(CreatePerson("known-2"));
+            person.Commit();
+
+            return Model1.GetResource<Person>(person.Uri);
+        }
+
+        private Person CreatePerson(string name)
+        {
+            var person = Model1.CreateResource<Person>(BaseUri.GetUriRef(name));
+            person.FirstName = name;
+            person.Commit();
+
+            return person;
+        }
+
+        private Group CreateGroup(string name)
+        {
+            var group = Model1.CreateResource<Group>(BaseUri.GetUriRef(name));
+            group.AddProperty(foaf.name, name);
+            group.Commit();
+
+            return group;
+        }
+
+        private static string[] Names(IEnumerable<IResource> resources)
+        {
+            return resources.Select(r => r.Uri.OriginalString.Split('/', '#').Last()).OrderBy(n => n, StringComparer.Ordinal).ToArray();
+        }
+
+        /// <summary>
+        /// A link that was set is the link that is read, whether or not the old one was read first.
+        /// </summary>
+        /// <remarks>
+        /// The old link was still waiting to be loaded, and reading the property loaded it over the new one
+        /// (#30). Committing then wrote the old link back.
+        /// </remarks>
+        [Test]
+        public void ALinkReplacedBeforeItWasReadStaysReplaced()
+        {
+            var group = CreateGroup("new-group");
+
+            var person = LoadPersonWithUnreadLinks();
+            person.Group = group;
+
+            Assert.AreEqual(group, person.Group);
+
+            person.Commit();
+
+            Assert.AreEqual(group, person.Group);
+            Assert.AreEqual(group, Model1.GetResource<Person>(person.Uri).Group);
+        }
+
+        [Test]
+        public void ALinkClearedBeforeItWasReadStaysCleared()
+        {
+            var person = LoadPersonWithUnreadLinks();
+            person.Group = null;
+
+            Assert.IsNull(person.Group);
+            Assert.IsTrue(person.HasUnsavedChanges());
+
+            person.Commit();
+
+            Assert.IsNull(Model1.GetResource<Person>(person.Uri).Group);
+        }
+
+        /// <summary>
+        /// The unmapped interface reaches the same mapping another way.
+        /// </summary>
+        [Test]
+        public void ALinkReplacedThroughAddPropertyBeforeItWasReadStaysReplaced()
+        {
+            var group = CreateGroup("new-group");
+
+            var person = LoadPersonWithUnreadLinks();
+            person.AddProperty(new Property(new UriRef("http://xmlns.com/foaf/0.1/member")), group);
+
+            Assert.AreEqual(group, person.Group);
+
+            person.Commit();
+
+            Assert.AreEqual(group, Model1.GetResource<Person>(person.Uri).Group);
+        }
+
+        [Test]
+        public void ACollectionReplacedBeforeItWasReadStaysReplaced()
+        {
+            var other = CreatePerson("known-3");
+
+            var person = LoadPersonWithUnreadLinks();
+            person.KnownPeople = new List<Person> { other };
+
+            CollectionAssert.AreEqual(new[] { "known-3" }, Names(person.KnownPeople));
+
+            person.Commit();
+
+            CollectionAssert.AreEqual(new[] { "known-3" }, Names(Model1.GetResource<Person>(person.Uri).KnownPeople));
+        }
+
+        /// <summary>
+        /// Adding a link to a collection nobody has read yet adds it, and deletes nothing.
+        /// </summary>
+        /// <remarks>
+        /// The links still waiting to be loaded were no longer counted as soon as the collection held one
+        /// value, so the commit took them for removed and deleted them from the store.
+        /// </remarks>
+        [Test]
+        public void ALinkAddedToAnUnreadCollectionKeepsTheOthers()
+        {
+            var expected = new[] { "known-1", "known-2", "known-3" };
+
+            var person = LoadPersonWithUnreadLinks();
+            person.AddProperty(Knows, CreatePerson("known-3"));
+
+            CollectionAssert.AreEqual(expected, Names(person.ListValues(Knows).Cast<IResource>()));
+            CollectionAssert.AreEqual(expected,
+                Names(person.ListValues().Where(v => v.Item1.Equals(Knows)).Select(v => (IResource)v.Item2)));
+
+            person.Commit();
+
+            CollectionAssert.AreEqual(expected, Names(Model1.GetResource<Person>(person.Uri).KnownPeople));
+            CollectionAssert.AreEqual(expected, Names(person.KnownPeople));
+        }
+
+        [Test]
+        public void ALinkAddedAgainToAnUnreadCollectionIsListedOnce()
+        {
+            var person = LoadPersonWithUnreadLinks();
+            person.AddProperty(Knows, Model1.GetResource<Person>(BaseUri.GetUriRef("known-1")));
+
+            CollectionAssert.AreEqual(new[] { "known-1", "known-2" }, Names(person.ListValues(Knows).Cast<IResource>()));
+            Assert.IsFalse(person.HasUnsavedChanges());
+        }
+
+        [Test]
+        public void ALinkRemovedFromAnUnreadCollectionIsRemoved()
+        {
+            var person = LoadPersonWithUnreadLinks();
+            person.RemoveProperty(Knows, Model1.GetResource<Person>(BaseUri.GetUriRef("known-1")));
+            person.Commit();
+
+            CollectionAssert.AreEqual(new[] { "known-2" }, Names(person.KnownPeople));
+            CollectionAssert.AreEqual(new[] { "known-2" }, Names(Model1.GetResource<Person>(person.Uri).KnownPeople));
+        }
+
+        #endregion
+
         /// <summary>
         /// Replacing one value with another, where both are hard to write, leaves exactly the new one -
         /// through the delta, the wholesale replace and the bulk API (ADR-0052).
