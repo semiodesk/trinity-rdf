@@ -102,6 +102,35 @@ namespace Semiodesk.Trinity
         }
 
         /// <summary>
+        /// Writes the resource's own triples as JSON-LD, compacted against the context in the options.
+        /// </summary>
+        /// <remarks>
+        /// The triples are the ones <see cref="Write(IResource, Stream, RdfSerializationFormat, INamespaceMap, Uri, bool)"/>
+        /// writes, with its refusals for JSON-LD: an IRI that cannot be written verbatim, and two links that differ
+        /// only in how the IRI is spelled (ADR-0057). The context only decides how they are spelled in JSON
+        /// (ADR-0058).
+        /// </remarks>
+        /// <param name="resource">The resource to serialize.</param>
+        /// <param name="stream">The stream to write to.</param>
+        /// <param name="format"><see cref="RdfSerializationFormat.JsonLd"/> or
+        /// <see cref="RdfSerializationFormat.GZippedJsonLd"/>.</param>
+        /// <param name="options">The context, and how to write.</param>
+        /// <param name="leaveOpen">Leaves the stream open after writing.</param>
+        /// <exception cref="ArgumentException">The format is not JSON-LD, the resource holds a value of a type RDF
+        /// has no term for, or the context refers to a URL whose document is not in
+        /// <see cref="JsonLdWriteOptions.Contexts"/>.</exception>
+        /// <exception cref="NotSupportedException">The resource holds an IRI that cannot be written verbatim, or two
+        /// links that differ only in how the IRI is spelled.</exception>
+        public static void Write(this IResource resource, Stream stream, RdfSerializationFormat format, JsonLdWriteOptions options, bool leaveOpen = false)
+        {
+            JsonLdExtensions.Require(stream, format, options);
+
+            IGraph graph = ToGraph(resource.GetTriples(), format);
+
+            JsonLdDocument.Write(stream, graph, format, options, leaveOpen);
+        }
+
+        /// <summary>
         /// The triples as a graph, for a format dotNetRDF writes.
         /// </summary>
         /// <remarks>
