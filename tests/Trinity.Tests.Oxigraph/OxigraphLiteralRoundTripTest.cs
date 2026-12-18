@@ -64,5 +64,21 @@ namespace Semiodesk.Trinity.Tests.Oxigraph
         {
             Assert.Inconclusive("Oxigraph cannot parse \"COALESCE (\" (#78).");
         }
+
+        /// <summary>
+        /// The translator compares a value-type member through <c>COALESCE</c>, and the preprocessor writes it
+        /// as <c>COALESCE (</c>, which Oxigraph 0.5.5 cannot parse (#78).
+        /// </summary>
+        [Test]
+        public override void ATimeFindsItsResourceInLinq()
+        {
+            Assert.Inconclusive("Oxigraph cannot parse \"COALESCE (\" (#78).");
+        }
+
+        [Test]
+        public override void TimesCompareInLinqAsInDotNet()
+        {
+            Assert.Inconclusive("Oxigraph cannot parse \"COALESCE (\" (#78).");
+        }
     }
 }

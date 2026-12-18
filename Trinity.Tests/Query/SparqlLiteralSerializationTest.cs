@@ -168,6 +168,33 @@ namespace Semiodesk.Trinity.Tests.Query
         }
 
         /// <summary>
+        /// A <see cref="TypedLiteral"/> holds text from anywhere, and is written as one literal.
+        /// </summary>
+        [TestCaseSource(typeof(HostileLiterals), nameof(HostileLiterals.Cases))]
+        public void ATypedLiteralValueIsWrittenAsOneLiteral(string value)
+        {
+            string text = SparqlSerializer.SerializeValue(new TypedLiteral(value, new Uri("http://example.org/datatype")));
+            string literal = SparqlLiteralOracle.SplitSuffix(text, out string suffix);
+
+            Assert.IsTrue(SparqlLiteralOracle.IsOneLiteral(literal), SparqlLiteralOracle.Display(text));
+            Assert.AreEqual(value, SparqlLiteralOracle.Decode(literal));
+            Assert.AreEqual("^^<http://example.org/datatype>", suffix);
+        }
+
+        /// <summary>
+        /// Its datatype is the other text it carries, and is refused if it cannot be written as an IRI.
+        /// </summary>
+        [TestCase("http://example.org/a> } ; DROP ALL ; #")]
+        [TestCase("http://example.org/a b")]
+        [TestCase("_:b0")]
+        public void ATypedLiteralRefusesADatatypeThatCannotBeWritten(string datatype)
+        {
+            var literal = new TypedLiteral("a", new UriRef(datatype, UriKind.RelativeOrAbsolute));
+
+            Assert.Throws<NotSupportedException>(() => SparqlSerializer.SerializeValue(literal));
+        }
+
+        /// <summary>
         /// The reported case: a string passed to <see cref="SparqlSerializer.SerializeTypedLiteral"/> used
         /// to come out as <c>'"abc"'^^…</c>, a lexical form with the quotes in it.
         /// </summary>

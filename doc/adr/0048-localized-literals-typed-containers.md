@@ -304,7 +304,7 @@ workaround. The default `==` path does not change. What is added:
   answered `Count > 0` in a query. Likewise `STR()` had been applied at three comparison sites rather
   than where an operand is produced, so a member compared against another member still used the raw
   variable and matched nothing. Four functions now own this and nothing else may re-derive it:
-  `MemberLanguageConstraint` (whether and to what), `AddMemberPattern` (emit a member's triple with
+  `MemberConstraint` (whether and to what), `AddMemberPattern` (emit a member's triple with
   it), `BindingKey` (the cache key — the projection paths computed the pre-tag key by hand, so their
   reuse branch never ran) and `MemberOperand` (a constrained binding as a filter operand).
 

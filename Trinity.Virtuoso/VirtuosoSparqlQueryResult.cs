@@ -27,6 +27,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text;
 using System.Data;
@@ -79,120 +80,18 @@ namespace Semiodesk.Trinity.Store.Virtuoso
 
         #region Methods
 
-        private static readonly UriRef XsdDate = new UriRef("http://www.w3.org/2001/XMLSchema#date");
-
-        private static readonly UriRef XsdDateTime = new UriRef("http://www.w3.org/2001/XMLSchema#dateTime");
-
-        private static readonly UriRef XsdTime = new UriRef("http://www.w3.org/2001/XMLSchema#time");
-
         /// <summary>
         /// Takes a data value from the _queryResults datatable and returns a marshalled data object.
         /// </summary>
         /// <param name="cellValue">A cell value from a Virtuoso results datatable.</param>
         /// <returns>A reference to the marshalled data object.</returns>
         /// <remarks>
-        /// Static and internal so the branches can be tested with constructed provider values: no query
-        /// reaches some of them on a 7.2 server, and a branch nothing reaches is one nobody notices
-        /// breaking. Never returns a provider type, which a caller written against another store cannot
-        /// know (ADR-0053).
+        /// Never returns a provider type, which a caller written against another store cannot know
+        /// (ADR-0053).
         /// </remarks>
         internal static object ParseCellValue(object cellValue)
         {
-            if (cellValue is SqlExtendedString extendedString)
-            {
-                if (extendedString.IsString())
-                {
-                    return extendedString.ToString();
-                }
-
-                // Every other extended string is an identifier: a blank node, or an IRI, stored or
-                // computed. A computed one such as DATATYPE(?o) carries a StrType of 65, matching neither
-                // IRI nor BNODE (measured on 7.2), so testing StrType == IRI let it through as an OpenLink
-                // SqlExtendedString. NOTE: a UriRef, for equality that respects the fragment.
-                return new UriRef(extendedString.ToString(), extendedString.IsBlankId());
-            }
-            else if (cellValue is SqlRdfBox box)
-            {
-                // The language is checked before the datatype, matching the core read path: under RDF 1.1
-                // a language-tagged literal also carries rdf:langString, so a datatype-first test can
-                // misread one as a plain typed literal. Virtuoso happens to leave StrType null for tagged
-                // literals, which is why the old datatype-first order worked - but it was the inverse of
-                // the documented rule and would break the moment that changed (ADR-0048).
-                if (!string.IsNullOrEmpty(box.StrLang))
-                {
-                    return new LangString(box.Value.ToString(), box.StrLang);
-                }
-                else if (box.StrType != null)
-                {
-                    try
-                    {
-                        // NOTE: We create an UriRef for correct equality comparision with fragment identifiers.
-                        return XsdTypeMapper.DeserializeString(box.Value.ToString(), new UriRef(box.StrType));
-                    }
-                    catch (KeyNotFoundException)
-                    {
-                        // The given data type is not known by the XsdTypeMapper.
-                        return box.Value.ToString();
-                    }
-                }
-                else if(box.Value != null)
-                {
-                    return box.Value.ToString();
-                }
-            }
-            else if (cellValue is int)
-            {
-                // TODO: We need a different approach to store and read booleans.
-                return cellValue;
-            }
-            else if (cellValue is VirtuosoDateTime dt)
-            {
-                // Virtuoso hands an xsd:date back as a VirtuosoDateTime with Kind=Unspecified, and every
-                // xsd:dateTime it was seen to return as a plain UTC DateTime (measured on 7.2). Converting
-                // it with ToUniversalTime() read the date as local midnight, so it came back shifted by the
-                // client's UTC offset. Its lexical form goes to the core instead, which decides the type,
-                // so every store reads a date and a dateTime alike: a date has no time part.
-                string lexical = dt.ToXSD_String();
-
-                return XsdTypeMapper.DeserializeString(lexical, lexical.IndexOf('T') < 0 ? XsdDate : XsdDateTime);
-            }
-            else if (cellValue is VirtuosoTimeSpan time)
-            {
-                // An xsd:time. The other stores bind it as its lexical string - no CLR type maps it yet
-                // (#83) - and this one handed out the provider type, which made any resource holding one
-                // unreadable: the commit snapshot found no serializer for it.
-                return XsdTypeMapper.DeserializeString(GetLexicalForm(time), XsdTime);
-            }
-            else if (cellValue is VirtuosoDateTimeOffset dto)
-            {
-                return dto.Value.UtcDateTime.ToUniversalTime();
-            }
-            
-            return cellValue;
-        }
-
-        /// <summary>
-        /// The lexical form of an <c>xsd:time</c>, as close to the stored one as the provider allows.
-        /// </summary>
-        /// <remarks>
-        /// Neither of the provider's two forms is it (measured on 7.2). <c>ToString()</c> pads a fraction to
-        /// seven digits and drops the zone. <c>ToXSD_String()</c> always writes milliseconds and a zone, and
-        /// its zone is <c>Z</c> both for a time stored with <c>Z</c> and for one stored with none. So an
-        /// offset is taken from it, and a <c>Z</c> is not: a time stored with <c>Z</c> reads without it.
-        /// </remarks>
-        private static string GetLexicalForm(VirtuosoTimeSpan time)
-        {
-            string lexical = time.ToString();
-
-            if (lexical.IndexOf('.') >= 0)
-            {
-                lexical = lexical.TrimEnd('0').TrimEnd('.');
-            }
-
-            string xsd = time.ToXSD_String();
-            int offset = xsd.LastIndexOfAny(new[] { '+', '-' });
-
-            return offset > 0 ? lexical + xsd.Substring(offset) : lexical;
+            return XsdTypeMapper.DeserializeTerm(VirtuosoCell.ParseTerm(cellValue, out _));
         }
 
         /// <summary>
@@ -278,20 +177,20 @@ namespace Semiodesk.Trinity.Store.Virtuoso
                     // Note: We create an UriRef for correct equality comparision with fragment identifiers.
                     UriRef s, predUri;
                     Property p;
-                    object o;
+                    object o, alternate;
 
                     if (_query.QueryType == SparqlQueryType.Describe ||
                         _query.QueryType == SparqlQueryType.Construct)
                     {
                         s = new UriRef(row[0].ToString(), subjectBlank);
                         predUri = new UriRef(row[1].ToString());
-                        o = ParseCellValue(row[2]);
+                        o = VirtuosoCell.ParseTerm(row[2], out alternate);
                     }
                     else if (_query.QueryType == SparqlQueryType.Select && providesStatements)
                     {
                         s = new UriRef(row[vars[0]].ToString(), subjectBlank);
                         predUri = new UriRef(row[vars[1]].ToString());
-                        o = ParseCellValue(row[vars[2]]);
+                        o = VirtuosoCell.ParseTerm(row[vars[2]], out alternate);
                     }
                     else
                     {
@@ -372,7 +271,7 @@ namespace Semiodesk.Trinity.Store.Virtuoso
                     }
                     else
                     {
-                        currentResource.AddPropertyToMapping(p, o, true);
+                        currentResource.AddStoredValue(p, o, alternate == null ? Array.Empty<object>() : new[] { alternate });
                     }
                 }
             }
@@ -627,16 +526,81 @@ namespace Semiodesk.Trinity.Store.Virtuoso
         /// <returns>An enumeration of bound solution variables (BindingSet).</returns>
         public IEnumerable<BindingSet> GetBindings()
         {
+            return GenerateBindings(Execute());
+        }
+
+        /// <summary>
+        /// Returns the bindings of a SELECT query, as .NET values or as the exact RDF terms.
+        /// </summary>
+        /// <param name="exactTerms"><c>true</c> for the exact terms.</param>
+        /// <returns>An enumeration of bound solution variables (BindingSet).</returns>
+        public IEnumerable<BindingSet> GetBindings(bool exactTerms)
+        {
+            if (!exactTerms)
+            {
+                return GetBindings();
+            }
+
+            if (_query.QueryType != SparqlQueryType.Select)
+            {
+                throw new ArgumentException("Cannot return bindings for queries of type " + _query.QueryType);
+            }
+
+            return VirtuosoJson.ReadBindings(ExecuteText("JSON"));
+        }
+
+        /// <summary>
+        /// Returns the triples of the result with their exact RDF terms.
+        /// </summary>
+        /// <returns>An enumeration of statements.</returns>
+        public IEnumerable<Statement> GetStatements()
+        {
+            if (!_query.ProvidesStatements())
+            {
+                throw new ArgumentException("The given query cannot be resolved into statements.");
+            }
+
+            if (_query.QueryType != SparqlQueryType.Select)
+            {
+                return VirtuosoNTriples.Read(ExecuteText("NT"));
+            }
+
+            string[] variables = _query.GetGlobalScopeVariableNames();
+
+            return GetBindings(true).Select(b =>
+                new Statement((UriRef)b[variables[0]], (UriRef)b[variables[1]], b[variables[2]]));
+        }
+
+        /// <summary>
+        /// Writes the triples of the result to a stream, without converting their values.
+        /// </summary>
+        /// <param name="stream">The stream to write to.</param>
+        /// <param name="format">The serialization format.</param>
+        /// <param name="leaveOpen">Set this to true to leave the stream open.</param>
+        public void Write(Stream stream, RdfSerializationFormat format, bool leaveOpen = false)
+        {
+            _store.Write(stream, GetStatements(), format, leaveOpen);
+        }
+
+        /// <summary>
+        /// Runs the query and returns the result as one text.
+        /// </summary>
+        /// <param name="format">A value for Virtuoso's <c>output:format</c>.</param>
+        private string ExecuteText(string format)
+        {
+            return Execute(format).Rows[0][0].ToString();
+        }
+
+        private DataTable Execute(string format = null)
+        {
             string queryString = "";
+
             try
             {
-                queryString = _store.CreateQuery(_query);
-                using (DataTable queryResults = _store.ExecuteQuery(queryString, _transaction))
-                {
-                    return GenerateBindings(queryResults);
-                }
+                queryString = _store.CreateQuery(_query, format);
+
+                return _store.ExecuteQuery(queryString, _transaction);
             }
-            
             catch (Exception e)
             {
                 #if DEBUG

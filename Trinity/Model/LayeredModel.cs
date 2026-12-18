@@ -791,7 +791,7 @@ namespace Semiodesk.Trinity
                 {
                     // No snapshot to diff against: the resource has never been synchronized, so
                     // everything it holds is an addition.
-                    foreach (string value in SparqlSerializer.SerializeValueSet(resource, IgnoreUnmappedProperties))
+                    foreach (string value in SparqlSerializer.SerializeWrittenTerms(resource, IgnoreUnmappedProperties))
                     {
                         inserted.Add(subject + " " + value);
                     }
@@ -1195,6 +1195,7 @@ namespace Semiodesk.Trinity
                 staged.AddPropertyToMapping(value.Item1, value.Item2, value.Item2 is IResource);
             }
 
+            staged.CopyStoredTerms(resource);
             staged.Commit();
 
             return staged;

@@ -267,7 +267,23 @@ namespace Semiodesk.Trinity.Store.Virtuoso
 
         public string CreateQuery(ISparqlQuery query)
         {
+            return CreateQuery(query, null);
+        }
+
+        /// <summary>
+        /// Creates the statement that runs a query.
+        /// </summary>
+        /// <param name="query">The query.</param>
+        /// <param name="format">The format to get the result in as one text, see <see cref="VirtuosoJson"/> and
+        /// <see cref="VirtuosoNTriples"/>, or <c>null</c> for a table.</param>
+        internal string CreateQuery(ISparqlQuery query, string format)
+        {
             StringBuilder queryBuilder = new StringBuilder();
+
+            if (format != null)
+            {
+                queryBuilder.Append("DEFINE output:format " + SparqlSerializer.SerializeString(format) + " \n");
+            }
 
             // Add Virtuoso specific describe mode for Describe queries.
             if (query.QueryType == SparqlQueryType.Describe)
@@ -391,6 +407,14 @@ namespace Semiodesk.Trinity.Store.Virtuoso
                     if (er.SQLState == "40001")
                     {
                         throw new ResourceLockedException(e);
+                    }
+
+                    // "Invalid datetime format", such as DT011 for an xsd:time staged through a layered view
+                    // (see HoldsTime). Most other errors are still swallowed here (#50), and this one then
+                    // looked like a commit that worked.
+                    if (er.SQLState == "22007")
+                    {
+                        throw new InvalidQueryException("Virtuoso could not convert a value in this update: " + er.Message, e, queryString);
                     }
                 }
                 else
@@ -723,6 +747,57 @@ namespace Semiodesk.Trinity.Store.Virtuoso
             return new ModelGroup(this, result);
         }
 
+        /// <summary>
+        /// Indicates whether a triple holds an <c>xsd:time</c>, which Virtuoso accepts in a <c>DATA</c> block
+        /// only.
+        /// </summary>
+        /// <remarks>
+        /// Measured on 7.2: with <c>"10:15:00"^^xsd:time</c> in a <c>DELETE</c> or <c>INSERT</c> template, or in a
+        /// pattern, the statement fails with <c>DT011: Cannot convert T10:15:00 to time</c>.
+        /// </remarks>
+        private static bool HoldsTime(string triple)
+        {
+            return triple.EndsWith("\"^^<http://www.w3.org/2001/XMLSchema#time>.", StringComparison.Ordinal);
+        }
+
+        /// <summary>
+        /// Builds the update that removes some triples from a graph and adds others, with each
+        /// <c>xsd:time</c> in a <c>DATA</c> block.
+        /// </summary>
+        /// <remarks>
+        /// Only the times. A template turns every integer datatype into <c>xsd:integer</c> and a <c>DATA</c>
+        /// block does not (measured on 7.2), so sending the other values in one would change what a commit
+        /// stores, for data written before as for new data.
+        /// </remarks>
+        /// <param name="graph">The target graph, already serialized as an <c>IRIREF</c>.</param>
+        /// <param name="deleted">Triples with no variables, each with its final dot. May be empty.</param>
+        /// <param name="inserted">Triples with no variables, each with its final dot. May be empty.</param>
+        /// <returns>One or more update operations.</returns>
+        protected override string BuildGroundUpdate(string graph, ICollection<string> deleted, ICollection<string> inserted)
+        {
+            var operations = new List<string>();
+
+            var otherDeleted = deleted.Where(t => !HoldsTime(t)).ToList();
+            var otherInserted = inserted.Where(t => !HoldsTime(t)).ToList();
+
+            if (otherDeleted.Count > 0 || otherInserted.Count > 0)
+            {
+                operations.Add(base.BuildGroundUpdate(graph, otherDeleted, otherInserted));
+            }
+
+            if (deleted.Any(HoldsTime))
+            {
+                operations.Add(string.Format("DELETE DATA {{ GRAPH {0} {{ {1} }} }}", graph, string.Join(" ", deleted.Where(HoldsTime))));
+            }
+
+            if (inserted.Any(HoldsTime))
+            {
+                operations.Add(string.Format("INSERT DATA {{ GRAPH {0} {{ {1} }} }}", graph, string.Join(" ", inserted.Where(HoldsTime))));
+            }
+
+            return string.Join(" ; ", operations);
+        }
+
         public override void UpdateResource(Resource resource, Uri modelUri, ITransaction transaction = null, bool ignoreUnmappedProperties = false)
         {
             string guid = null;
@@ -733,7 +808,8 @@ namespace Semiodesk.Trinity.Store.Virtuoso
                 // IsBlankId, not CanBeQuerySubject: the semantic question — is this a blank node that
                 // needs a server-minted identifier. Virtuoso then mints a nodeID:// IRI, which *is* a
                 // usable query subject, which is exactly why the two questions must stay apart.
-                if (resource.Uri.IsBlankId)
+                // A label can come without the flag, see UriExtensions.CanBeQuerySubject.
+                if (resource.Uri.IsBlankId || SparqlSerializer.SerializeUri(resource.Uri).StartsWith("_:", StringComparison.Ordinal))
                 {
                     // Virtuoso does not support the SPARQL 1.1 BNODE constructor. Therefore,
                     // we add a special id to the resource upon creation which we later
@@ -743,12 +819,23 @@ namespace Semiodesk.Trinity.Store.Virtuoso
                     resource.AddProperty(_idProperty, guid);
                 }
 
-                updateString = string.Format(@"
+                string graph = SparqlSerializer.SerializeIriRef(modelUri);
+                var triples = SerializeTriples(resource, ignoreUnmappedProperties);
+
+                if (guid != null)
+                {
+                    // Written below, once the server has named the node. They need an operation of their own,
+                    // where the label would name another node, and Virtuoso converts even a DATA block holding a
+                    // time on a label as if it were a template (DT011).
+                    triples.RemoveAll(HoldsTime);
+                }
+
+                updateString = triples.Any(HoldsTime)
+                    ? "SPARQL { " + BuildGroundUpdate(graph, Array.Empty<string>(), triples) + " }"
+                    : string.Format(@"
                     SPARQL
                     WITH {0}
-                    INSERT {{ {1} }} ",
-                    SparqlSerializer.SerializeIriRef(modelUri),
-                    SparqlSerializer.SerializeResource(resource, ignoreUnmappedProperties));
+                    INSERT {{ {1} }} ", graph, string.Join(" ", triples));
             }
             else if (TryBuildDeltaUpdate(resource, modelUri, ignoreUnmappedProperties, out updateString))
             {
@@ -762,8 +849,9 @@ namespace Semiodesk.Trinity.Store.Virtuoso
                     return;
                 }
 
-                // Virtuoso's ADO interface needs SPARQL updates prefixed to distinguish them from SQL.
-                updateString = "SPARQL " + updateString;
+                // Virtuoso's ADO interface needs SPARQL updates prefixed to distinguish them from SQL. Braces
+                // around it allow several operations, which BuildGroundUpdate can return.
+                updateString = "SPARQL { " + updateString + " }";
             }
             else
             {
@@ -781,21 +869,25 @@ namespace Semiodesk.Trinity.Store.Virtuoso
                 // which takes one operation, and a ';' there is SQ074 -- which the error handler
                 // swallows, so Commit() would return normally having written nothing.
                 // CommitOfAnUnsynchronizedResourceReplacesItAndLinksABlankNodeOnce guards both.
-                updateString = string.Format(@"
+                string graph = SparqlSerializer.SerializeIriRef(modelUri);
+                string subject = SparqlSerializer.SerializeUri(resource.Uri);
+                var triples = SerializeTriples(resource, ignoreUnmappedProperties);
+
+                // With a time the two are separate operations after all. The subject stands in a DELETE
+                // template, not only in a pattern as DELETE WHERE would have it: a _: label there matches every
+                // triple of the graph, and in a template Virtuoso refuses it. See DeleteResource.
+                updateString = triples.Any(HoldsTime)
+                    ? string.Format("SPARQL {{ DELETE {{ GRAPH {0} {{ {1} ?p ?o. }} }} WHERE {{ GRAPH {0} {{ {1} ?p ?o. }} }} ; {2} }}",
+                        graph, subject, BuildGroundUpdate(graph, Array.Empty<string>(), triples))
+                    : string.Format(@"
                     SPARQL
                     WITH {0}
                     DELETE {{ {1} ?p ?o. }}
                     WHERE {{ OPTIONAL {{ {1} ?p ?o. }} }}
-                    INSERT {{ {2} }} ",
-                    SparqlSerializer.SerializeIriRef(modelUri),
-                    SparqlSerializer.SerializeUri(resource.Uri),
-                    SparqlSerializer.SerializeResource(resource, ignoreUnmappedProperties));
+                    INSERT {{ {2} }} ", graph, subject, string.Join(" ", triples));
             }
 
             ExecuteDirectQuery(updateString, transaction);
-
-            resource.IsNew = false;
-            resource.IsSynchronized = true;
 
             if (!string.IsNullOrEmpty(guid))
             {
@@ -817,7 +909,20 @@ namespace Semiodesk.Trinity.Store.Virtuoso
                     SparqlSerializer.SerializeString(guid));
 
                 ExecuteDirectQuery(updateString, transaction);
+
+                var times = SerializeTriples(resource, ignoreUnmappedProperties).Where(HoldsTime).ToList();
+
+                if (times.Count > 0)
+                {
+                    string insert = BuildGroundUpdate(SparqlSerializer.SerializeIriRef(modelUri), Array.Empty<string>(), times);
+
+                    ExecuteDirectQuery("SPARQL { " + insert + " }", transaction);
+                }
             }
+
+            // Last, because the snapshot it takes must not hold the id property.
+            resource.IsNew = false;
+            resource.IsSynchronized = true;
         }
 
 

@@ -198,6 +198,27 @@ namespace Semiodesk.Trinity
         void AddProperty(Property property, AnyUri value);
 
         /// <summary>
+        /// Adds a new property with a literal of a given text and datatype to the resource.
+        /// </summary>
+        /// <param name="property">Property the value should be associated with.</param>
+        /// <param name="value">A literal, written exactly as given.</param>
+        void AddProperty(Property property, TypedLiteral value);
+
+        /// <summary>
+        /// Adds a new property with the given <c>xsd:byte</c> value to the resource.
+        /// </summary>
+        /// <param name="property">Property the value should be associated with.</param>
+        /// <param name="value">A signed byte.</param>
+        void AddProperty(Property property, sbyte value);
+
+        /// <summary>
+        /// Adds a new property with the given <c>xsd:unsignedByte</c> value to the resource.
+        /// </summary>
+        /// <param name="property">Property the value should be associated with.</param>
+        /// <param name="value">An unsigned byte.</param>
+        void AddProperty(Property property, byte value);
+
+        /// <summary>
         /// Removes an associated property from the resource.
         /// </summary>
         /// <param name="property">Property the given value is associated with.</param>
@@ -325,6 +346,27 @@ namespace Semiodesk.Trinity
         /// <param name="property">Property the given value is associated with.</param>
         /// <param name="value">An anyURI literal.</param>
         void RemoveProperty(Property property, AnyUri value);
+
+        /// <summary>
+        /// Removes an associated literal of a given text and datatype from the resource.
+        /// </summary>
+        /// <param name="property">Property the given value is associated with.</param>
+        /// <param name="value">A literal.</param>
+        void RemoveProperty(Property property, TypedLiteral value);
+
+        /// <summary>
+        /// Removes an associated <c>xsd:byte</c> value from the resource.
+        /// </summary>
+        /// <param name="property">Property the given value is associated with.</param>
+        /// <param name="value">A signed byte.</param>
+        void RemoveProperty(Property property, sbyte value);
+
+        /// <summary>
+        /// Removes an associated <c>xsd:unsignedByte</c> value from the resource.
+        /// </summary>
+        /// <param name="property">Property the given value is associated with.</param>
+        /// <param name="value">An unsigned byte.</param>
+        void RemoveProperty(Property property, byte value);
 
         /// <summary>
         /// Indicates if the resource has at least one property of the given type.

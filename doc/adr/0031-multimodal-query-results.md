@@ -19,6 +19,9 @@ and raw variable bindings, with paging for large results.
 - `GetAnwser()` → `bool` for ASK forms;
 - `Count()`.
 
+[0056](0056-a-literal-keeps-its-term.md) adds three ways to read a result without converting its values:
+`GetBindings(exactTerms: true)`, `GetStatements()` and `Write(stream, format)`.
+
 ## Consequences
 - One result type covers both object-mapped reads and low-level tabular access — valuable when
   a query does not map cleanly onto resources ([0016](0016-resource-centric-not-triple-centric.md)).

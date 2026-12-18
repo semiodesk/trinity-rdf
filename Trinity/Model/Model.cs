@@ -143,6 +143,7 @@ namespace Semiodesk.Trinity
                 result.AddPropertyToMapping(v.Item1, v.Item2, false);
             }
 
+            result.CopyStoredTerms(resource);
             result.Commit();
 
             return result;
@@ -163,6 +164,7 @@ namespace Semiodesk.Trinity
                 result.AddPropertyToMapping(v.Item1, v.Item2, false);
             }
 
+            result.CopyStoredTerms(resource);
             result.Commit();
 
             return result;

@@ -28,6 +28,7 @@
 using NUnit.Framework;
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Reflection;
 
@@ -79,6 +80,9 @@ namespace Semiodesk.Trinity.Tests.Store
             public int Count() => _resources.Count;
             public bool GetAnwser() => throw new NotSupportedException();
             public IEnumerable<BindingSet> GetBindings() => throw new NotSupportedException();
+            public IEnumerable<BindingSet> GetBindings(bool exactTerms) => throw new NotSupportedException();
+            public IEnumerable<Statement> GetStatements() => throw new NotSupportedException();
+            public void Write(Stream stream, RdfSerializationFormat format, bool leaveOpen = false) => throw new NotSupportedException();
             public void Dispose() { }
         }
 

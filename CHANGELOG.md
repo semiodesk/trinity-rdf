@@ -9,9 +9,11 @@ records the reasoning. Release mechanics are in [`RELEASING.md`](RELEASING.md).
 
 ## [Unreleased]
 
-Reads a literal into a type that can hold it and writes it back as the same datatype, and gives
-query bindings one contract on every store.
-([ADR-0053](doc/adr/0053-literal-datatypes-that-round-trip.md))
+Reads a literal into a type that can hold it and writes it back as the same datatype. A commit now
+replaces the value the store holds, whatever way it is written there. Query results can be read as exact
+RDF terms, and bindings follow one contract on every store.
+([ADR-0053](doc/adr/0053-literal-datatypes-that-round-trip.md),
+[ADR-0056](doc/adr/0056-a-literal-keeps-its-term.md))
 
 The authoring model is unchanged. Some values read back as different types now:
 
@@ -19,22 +21,31 @@ The authoring model is unchanged. Some values read back as different types now:
 |---|---|---|
 | `xsd:date` | `DateTime` | `DateOnly` |
 | `xsd:anyURI` | `Uri` | `AnyUri` |
+| `xsd:time` | `string` | `TimeOnly` |
+| `xsd:unsignedByte`, `xsd:byte` | `string` | `byte`, `sbyte` |
+| A datatype without a .NET type, such as `xsd:gYear`, `xsd:token` or your own | `string` | `TypedLiteral` |
+| An `xsd:duration` with years or months | `TimeSpan`, counting 365 and 30 days | `TypedLiteral` |
+| Text its datatype does not allow, such as `"abc"^^xsd:int` | an exception | `TypedLiteral` |
 | An IRI in an in-memory, Fuseki, GraphDB or Oxigraph binding | `Uri` | `UriRef` (derives from `Uri`) |
 | An unbound variable in a Virtuoso binding | `DBNull` | absent from the binding |
 
 When upgrading from rc.6:
 
 - **Code that reads untyped values must handle the new types.** This covers `ListValues` and
-  `GetBindings` results. A mapped `DateTime` property still reads an `xsd:date`, as midnight UTC, but
-  it writes it back as an `xsd:dateTime`. Declare the property as `DateOnly` to keep the datatype.
+  `GetBindings` results. For the text of a `TypedLiteral`, use its `Value`.
+- **A mapped `string` property still reads the text of these literals.** If you change it, the new value is
+  written as an `xsd:string`, as before. Declare the property as `TypedLiteral` to keep the datatype.
+- **A mapped `TimeSpan` property no longer receives a duration with years or months.** Read it with
+  `ListValues`, or declare the property as `TypedLiteral`.
+- **A mapped `DateTime` property still reads an `xsd:date`, as midnight UTC.** If you change it, the new
+  value is written as an `xsd:dateTime`. Declare the property as `DateOnly` to keep the datatype.
 - **A mapped `UriRef` property still reads an `xsd:anyURI`, if the text is an absolute IRI.** A value you
   don't change stays a literal in the store. If you change it, the new value is written as an IRI, which
-  is a link to a resource, and the old literal stays behind (#79), as in rc.6. Declare the property as
-  `AnyUri` to keep the datatype.
+  is a link to a resource. Declare the property as `AnyUri` to keep the datatype.
 - **Code that tested a Virtuoso binding for `DBNull` should use `TryGetValue`.** That already worked on
   every other store.
-- **A literal with the legacy datatype `xsd:boolean_` no longer reads as a `bool`.** It now reads as its
-  lexical string. Trinity wrote booleans this way only before November 2017; every listed release since
+- **A literal with the legacy datatype `xsd:boolean_` no longer reads as a `bool`.** It now reads as a
+  `TypedLiteral`. Trinity wrote booleans this way only before November 2017; every listed release since
   1.0.0-rc001 writes `xsd:boolean`. If a store still holds such data, run this once per model, with the
   model's URI in place of `http://example.org/model`:
 
@@ -47,27 +58,62 @@ When upgrading from rc.6:
 
   Keep the `WITH`. Without it, the update changes nothing on most stores, and on GraphDB it removes the
   values from the model.
-- **The package now ships a `net8.0` assembly beside `netstandard2.0`.** `DateOnly` exists only in
-  `net8.0`. On `netstandard2.0`, an `xsd:date` reads as a `DateTime` at midnight UTC.
+- **`AddProperty(property, (byte)5)` now writes an `xsd:unsignedByte`.** It used to pick the overload for
+  `short` and write an `xsd:short`.
+- **A custom store or resource type must implement new interface members.** `ISparqlQueryResult` has
+  `GetBindings(bool)`, `GetStatements()` and `Write(...)`. `IResource` has `AddProperty` and
+  `RemoveProperty` for `AnyUri`, `TypedLiteral`, `byte` and `sbyte`. For a store derived from `StoreBase`,
+  `TryBuildDeltaUpdate` is no longer static, and `SerializeTripleBlock` is replaced by `SerializeTriples`.
+- **The package now ships a `net8.0` assembly beside `netstandard2.0`.** `DateOnly` and `TimeOnly` exist only
+  in `net8.0`. On `netstandard2.0`, an `xsd:date` reads as a `DateTime` at midnight UTC, and an `xsd:time`
+  as a `TypedLiteral`.
 
 ### Added
 
+- **`TypedLiteral`, for a literal of any datatype** (#85). It keeps the text and the datatype verbatim. Use it
+  as a mapped property type, an unmapped value, a query parameter or a LINQ constant, for example to write
+  an `xsd:integer`, where an `int` writes `xsd:int`.
+- **Query results can be read as exact RDF terms** (#88), without converting them to .NET values:
+  - `GetBindings(exactTerms: true)` returns each term of a SELECT as a `UriRef`, `string`, `LangString` or
+    `TypedLiteral`. Bound as a parameter, it is written as the same term, so it can be deleted or copied
+    as it is stored.
+  - `GetStatements()` returns the triples of a CONSTRUCT or DESCRIBE.
+  - `Write(stream, format)` writes those triples, for example as JSON-LD. The literals are exact in every
+    format. Most formats normalize IRIs, for example to a lower-case host; JSON-LD does so only for
+    datatypes.
+- **`TimeOnly`, `byte` and `sbyte` can be used as mapped property types** (#83). They read from and write
+  back as `xsd:time`, `xsd:unsignedByte` and `xsd:byte`.
+- **LINQ compares a `TypedLiteral` and a `TimeOnly` as .NET does**: a literal by its text and datatype, and a
+  time without its zone. A floating-point literal is compared by its value.
 - **`AnyUri`, for `xsd:anyURI` literals.** It keeps the lexical form verbatim, compares ordinally, and
   writes back as `"…"^^xsd:anyURI`. It can be used as a mapped property type.
 - **`DateOnly` can be used as a mapped property type** (also `DateOnly?` and `List<DateOnly>`). It reads
   from and writes back as `xsd:date`.
-- **`AddProperty` and `RemoveProperty` take an `AnyUri`, and on `Resource` a `DateOnly`**, so both can be
-  written without a mapping.
+- **`AddProperty` and `RemoveProperty` take an `AnyUri`, a `TypedLiteral`, a `byte` or an `sbyte`, and on
+  `Resource` a `DateOnly` or a `TimeOnly`**, so they can be written without a mapping.
 
 ### Fixed
 
+- **Editing a value could leave the old one behind** (#79). A commit deleted the old value in the form
+  Trinity writes, which is another RDF term if the store holds another datatype or spelling, for example
+  `"7"^^xsd:integer` in an `int` property. Both values then remained. A commit now deletes the term the
+  store holds.
+- **A value that nobody edited could change its datatype** when a commit replaced the whole resource or
+  copied it into another model.
+- **After `Rollback()`, the next edit left the stored value behind.**
+- **A number that was converted when it was added to a property could not be found or removed.** An example
+  is a `long` in an `int` property. `HasProperty` returned `false`, and `RemoveProperty` threw.
+- **Reading a query result a second time returned resources without their types**, on every store except
+  Virtuoso.
+- **Virtuoso: a datatype or language that was first used after the connection was opened read back as a
+  plain string.**
 - **An `xsd:integer` beyond the `Int32` range threw on every read** (#54). It now reads as an `Int64`, or as
   a `decimal` if it is larger still, and lands in a mapped `long` or `decimal`.
   - A value that fits is still an `Int32`, so `int` properties are unaffected.
   - On Oxigraph, a `long` that Trinity wrote above `Int32` can now be read back. Oxigraph stores every
     `xsd:long` as an `xsd:integer`.
 - **One literal that its datatype could not read made the whole query throw.** Examples are an integer
-  too large for any numeric type, or `"abc"^^xsd:int`. Such a value now reads as its lexical string,
+  too large for any numeric type, or `"abc"^^xsd:int`. Such a value now reads as a `TypedLiteral`,
   lands among the unmapped values, and the rest of the read succeeds.
 - **Virtuoso: an `xsd:date` came back shifted by the machine's UTC offset.** On a UTC+2 machine,
   `2026-09-21` read as `2026-09-20T22:00Z`.
@@ -75,9 +121,7 @@ When upgrading from rc.6:
   converting it with `ToUniversalTime()` shifted it by the machine's UTC offset. It now reads as UTC on
   every store.
 - **Virtuoso: a resource holding an `xsd:time` value could not be read.** `GetResource` threw, because
-  Virtuoso handed the value back as its own `VirtuosoTimeSpan`. The value now reads as its lexical
-  string, as on the other stores (a .NET type for it is still open, #83). One difference remains: a time
-  stored with a `Z` reads without it, because Virtuoso's driver does not report the `Z`.
+  Virtuoso handed the value back as its own `VirtuosoTimeSpan`.
 - **An `xsd:anyURI` became an IRI when it was written back**, which turned it into a link to a resource.
 - **Virtuoso: a computed IRI such as `DATATYPE(?o)` was bound as an OpenLink `SqlExtendedString`**, and
   an unbound variable as `DBNull`.
@@ -85,6 +129,7 @@ When upgrading from rc.6:
 ### Changed
 
 - CI runs the `build` and `stores` jobs with `TZ=Europe/Berlin`, so that time-zone defects show up.
+- The duplication check scans files of more than 1000 lines. It used to skip them without a note.
 
 ### Known issues
 
@@ -92,12 +137,17 @@ Found while testing this release, measured on all five stores, and open:
 
 - **Oxigraph: a LINQ comparison, ordering, aggregate or projection on a value-type member fails with
   HTTP 400**, as does any caller query using `isLiteral`, `COALESCE` or 11 other builtins (#78).
-- **Editing a value whose stored term differs from what Trinity writes leaves the old value behind**,
-  for example an `int?` property over `xsd:integer` data on the in-memory store, Fuseki and GraphDB (#79).
+- **Virtuoso converts datatypes in a commit, and deletes by value** (#92). An `int`, `short` or `byte` is
+  stored as an `xsd:integer`. A mapped property reads it correctly; an untyped reader gets an `int`. Removing
+  a `7` also removes a `7.0`, or a `7` of another numeric datatype, held by the same subject and predicate.
+- **Virtuoso cannot search for an `xsd:time`**, as a query parameter or in LINQ, and an edit of one that is
+  staged in a layered view throws.
 - **A LINQ comparison on a nullable value-type member throws `NullReferenceException`** (#84).
 - **Virtuoso binds a computed boolean as an `Int32`** (#80). It also **changes numbers on the server**:
   integers at or beyond 64 bits, `long.MinValue` included, and `xsd:decimal` precision (#81).
 - **In-memory: `xsd:dateTime("…")` casts a zone-less value in the machine's time zone** (#82, dotNetRDF).
+- **In-memory: a LINQ `Any()` that compares an element with another member of the same resource finds
+  nothing** (#93, dotNetRDF).
 
 ### Corrected
 

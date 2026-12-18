@@ -82,6 +82,13 @@ namespace Semiodesk.Trinity
         bool IsValueCompatible(object value);
 
         /// <summary>
+        /// Converts a value into what this mapping holds for it, such as an <c>Int32</c> into a <c>decimal</c>.
+        /// </summary>
+        /// <param name="value">The value.</param>
+        /// <returns>The value as this mapping holds it, or <c>null</c> if it cannot hold it.</returns>
+        object ConvertValue(object value);
+
+        /// <summary>
         /// Gets the value or values mapped to this property.
         /// </summary>
         /// <returns></returns>

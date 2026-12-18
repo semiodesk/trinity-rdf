@@ -177,7 +177,23 @@ namespace Semiodesk.Trinity
         /// Null until the resource has been synchronized at least once. A null snapshot means no delta
         /// can be computed and the writer must fall back to replacing the whole resource.
         /// </remarks>
-        internal HashSet<string> PersistedValues { get; private set; }
+        internal HashSet<HeldValue> PersistedValues { get; private set; }
+
+        /// <summary>
+        /// The literals the store spells differently from Trinity, or <c>null</c> if there are none.
+        /// </summary>
+        internal StoredTerms StoredTerms { get; private set; }
+
+        /// <summary>
+        /// The values read since the last snapshot whose terms are what Trinity writes for them, or <c>null</c>
+        /// as long as there is nothing in <see cref="StoredTerms"/>.
+        /// </summary>
+        /// <remarks>
+        /// Needed only for a value the store holds twice, as <c>"7"^^xsd:int</c> and as
+        /// <c>"7"^^xsd:integer</c>, in either order. A resource Trinity wrote has no such value, and noting each
+        /// of its values all the same made reading measurably slower.
+        /// </remarks>
+        private List<Tuple<Property, object>> _ownTerms;
 
         /// <summary>
         /// Indicates whether this resource holds values that differ from what is known to be in the
@@ -210,21 +226,19 @@ namespace Semiodesk.Trinity
         /// </summary>
         private void CapturePersistedValues()
         {
-            var values = new HashSet<string>(StringComparer.Ordinal);
+            if (_ownTerms != null)
+            {
+                foreach (var own in _ownTerms.Where(v => v.Item2 != null))
+                {
+                    StoredTerms.AddOwn(new HeldValue(own.Item1, own.Item2));
+                }
+            }
+
+            _ownTerms = null;
 
             // Unmapped properties are included: they are part of the resource in the store, and
             // leaving them out would make them look like additions on the next commit.
-            foreach (var value in ListValues())
-            {
-                if (value.Item2 == null)
-                {
-                    continue;
-                }
-
-                values.Add(SparqlSerializer.SerializePredicateObject(value.Item1, value.Item2));
-            }
-
-            PersistedValues = values;
+            PersistedValues = SparqlSerializer.SerializeValueSet(this, false);
         }
 
         /// <summary>
@@ -287,6 +301,7 @@ namespace Semiodesk.Trinity
 
             _properties = other._properties;
             _mappings = other._mappings;
+            StoredTerms = other.StoredTerms;
 
             Uri = other.Uri;
             ResourceCache = other.ResourceCache;
@@ -457,6 +472,140 @@ namespace Semiodesk.Trinity
         [EditorBrowsable(EditorBrowsableState.Never)]
         public virtual void AddPropertyToMapping(Property property, object value, bool fromModel)
         {
+            AddValue(property, value, fromModel);
+        }
+
+        /// <summary>
+        /// Adds a literal found in the store, and remembers it as it is stored.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// For a store's result reader, which is in another assembly, hence public. It passes the literal as the
+        /// store holds it, not the value it is read as: a commit has to delete exactly that term, and writes
+        /// it again when it replaces the whole resource (ADR-0056). An IRI goes through
+        /// <see cref="AddPropertyToMapping"/>.
+        /// </para>
+        /// <para>
+        /// The terms are passed as objects and serialized here, never as SPARQL text (ADR-0052).
+        /// </para>
+        /// </remarks>
+        /// <param name="property">The property.</param>
+        /// <param name="term">The literal: a <see cref="string"/>, <see cref="LangString"/> or
+        /// <see cref="TypedLiteral"/>.</param>
+        /// <param name="alternates">Literals the store might hold instead, if its driver cannot tell which one it
+        /// is. They are deleted with the value and never written.</param>
+        [EditorBrowsable(EditorBrowsableState.Never)]
+        public void AddStoredValue(Property property, object term, params object[] alternates)
+        {
+            if (term is TypedLiteral literal && !SparqlSerializer.IsWritableIriRef(literal.Datatype))
+            {
+                // Its datatype cannot be written, so nor can the term: it is read as its text, as
+                // XsdTypeMapper does, and there is no way to delete it.
+                term = literal.Value;
+            }
+
+            AddValue(property, XsdTypeMapper.DeserializeTerm(term), true, term, alternates);
+        }
+
+        /// <summary>
+        /// Remembers which term the store holds for a value that is about to be added.
+        /// </summary>
+        /// <param name="property">The property.</param>
+        /// <param name="held">The value, as it will be held.</param>
+        /// <param name="term">The literal, or <c>null</c> for an IRI, which is written as it is read.</param>
+        /// <param name="alternates">See <see cref="AddStoredValue"/>.</param>
+        private void RememberTerm(Property property, object held, object term, object[] alternates)
+        {
+            bool isOwn = term == null || XsdTypeMapper.IsWrittenAs(term, held);
+
+            if (isOwn && alternates.Length == 0)
+            {
+                if (StoredTerms != null)
+                {
+                    _ownTerms = _ownTerms ?? new List<Tuple<Property, object>>();
+                    _ownTerms.Add(Tuple.Create(property, held));
+                }
+
+                return;
+            }
+
+            if (StoredTerms == null)
+            {
+                // The first one. Everything read before it was the term Trinity writes.
+                _ownTerms = ListValues().ToList();
+
+                StoredTerms = new StoredTerms();
+            }
+
+            var own = new HeldValue(property, held);
+
+            StoredTerms.Add(own, isOwn ? own.Fragment : SparqlSerializer.SerializePredicateObject(property, term));
+
+            foreach (object alternate in alternates)
+            {
+                StoredTerms.AddAlternate(own, SparqlSerializer.SerializePredicateObject(property, alternate));
+            }
+        }
+
+        /// <summary>
+        /// Takes over how another resource's literals are stored, with its values.
+        /// </summary>
+        /// <param name="other">The resource the values were copied from.</param>
+        internal void CopyStoredTerms(IResource other)
+        {
+            // Shared, not cloned: a record states what one store held when it was read, and only reading adds
+            // one.
+            StoredTerms = (other as Resource)?.StoredTerms;
+        }
+
+        /// <summary>
+        /// The other forms in which a property may receive a value from the store, in order of preference, if
+        /// it does not accept the value itself.
+        /// </summary>
+        /// <remarks>
+        /// Only for a value from the store. One the caller adds is held as it is: an <see cref="AnyUri"/> in a
+        /// <see cref="UriRef"/> property would be written as an IRI, and a <see cref="TypedLiteral"/> in a
+        /// string property would lose its datatype.
+        /// </remarks>
+        /// <param name="value">The value the literal is read as.</param>
+        /// <param name="term">The literal as it is stored.</param>
+        private static IEnumerable<object> ListReadings(object value, object term)
+        {
+            // A UriRef property keeps reading the xsd:anyURI literals another writer stored (ADR-0053).
+            if (value is AnyUri anyUri && anyUri.TryGetIri(out UriRef iri))
+            {
+                yield return iri;
+            }
+
+            // A property declared TypedLiteral takes any literal as it is stored.
+            if (term is TypedLiteral)
+            {
+                yield return term;
+            }
+            else if (term is string plain)
+            {
+                yield return TypedLiteral.FromString(plain);
+            }
+
+            // A string or localized property keeps reading the text of every datatype that had no .NET type
+            // before 2.0 and so reached it as text (ADR-0056).
+            if (term is TypedLiteral literal && XsdTypeMapper.IsReadAsText(value))
+            {
+                yield return literal.Value;
+            }
+        }
+
+        /// <summary>
+        /// Puts a value into the mapped property that accepts it, or among the unmapped values.
+        /// </summary>
+        /// <param name="property">The property.</param>
+        /// <param name="value">The value, which is what is held if no mapped property accepts it or, when it comes
+        /// from the store, one of its <see cref="ListReadings"/>.</param>
+        /// <param name="fromModel">True if the value comes from the store.</param>
+        /// <param name="term">The literal as it is stored, if it is one that comes from the store.</param>
+        /// <param name="alternates">See <see cref="AddStoredValue"/>.</param>
+        private void AddValue(Property property, object value, bool fromModel, object term = null, params object[] alternates)
+        {
             if (value == null)
             {
                 return;
@@ -489,38 +638,54 @@ namespace Semiodesk.Trinity
                 }
             }
 
+            object reading = value;
             IPropertyMapping propertyMapping = GetPropertyMapping(property, value);
 
-            // A UriRef property keeps reading the xsd:anyURI literals another writer stored (ADR-0053). Only
-            // when the value comes from the store: an AnyUri the caller adds must be written as a literal,
-            // and landing in the mapping would write it as an IRI.
-            if (propertyMapping == null && fromModel && value is AnyUri anyUri && anyUri.TryGetIri(out UriRef iri))
+            if (propertyMapping == null && fromModel)
             {
-                propertyMapping = GetPropertyMapping(property, (object)iri);
-
-                if (propertyMapping != null)
+                foreach (object other in ListReadings(value, term ?? value))
                 {
-                    value = iri;
+                    propertyMapping = GetPropertyMapping(property, other);
+
+                    if (propertyMapping != null)
+                    {
+                        reading = other;
+
+                        break;
+                    }
                 }
             }
 
             if (propertyMapping != null)
             {
                 // yes, so we try to set or add it
-                if (fromModel && value is IResource
+                if (fromModel && reading is IResource
                     && !typeof(Uri).IsAssignableFrom(propertyMapping.DataType)
                     && !typeof(Uri).IsAssignableFrom(propertyMapping.GenericType))
                 {
                     // we generate the resource from the model, so we cache all mapped resources
-                    ResourceCache.CacheValue(propertyMapping, (value as IResource).Uri);
+                    ResourceCache.CacheValue(propertyMapping, (reading as IResource).Uri);
+
+                    return;
                 }
-                else
+
+                if (fromModel)
                 {
-                    propertyMapping.SetOrAddMappedValue(value);
+                    RememberTerm(property, propertyMapping.ConvertValue(reading), term, alternates);
                 }
+
+                propertyMapping.SetOrAddMappedValue(reading);
+
+                return;
             }
+
+            if (term != null)
+            {
+                RememberTerm(property, value, term, alternates);
+            }
+
             // no, we add it to the property
-            else if (_properties.ContainsKey(property))
+            if (_properties.ContainsKey(property))
             {
                 _properties[property].Add(value);
             }
@@ -714,7 +879,46 @@ namespace Semiodesk.Trinity
         {
             AddPropertyToMapping(property, value, false);
         }
+
+        /// <summary>
+        /// Add a property with an <c>xsd:time</c> as value.
+        /// If this property is mapped with a compatible type, it will be filled with the given value.
+        /// </summary>
+        /// <remarks>
+        /// Not declared on <see cref="IResource"/>, as for a date.
+        /// </remarks>
+        public void AddProperty(Property property, TimeOnly value)
+        {
+            AddPropertyToMapping(property, value, false);
+        }
 #endif
+
+        /// <summary>
+        /// Add a property with a literal of a given text and datatype as value.
+        /// If this property is mapped with a compatible type, it will be filled with the given value.
+        /// </summary>
+        public void AddProperty(Property property, TypedLiteral value)
+        {
+            AddPropertyToMapping(property, value, false);
+        }
+
+        /// <summary>
+        /// Add a property with an <c>xsd:byte</c> as value.
+        /// If this property is mapped with a compatible type, it will be filled with the given value.
+        /// </summary>
+        public void AddProperty(Property property, sbyte value)
+        {
+            AddPropertyToMapping(property, value, false);
+        }
+
+        /// <summary>
+        /// Add a property with an <c>xsd:unsignedByte</c> as value.
+        /// If this property is mapped with a compatible type, it will be filled with the given value.
+        /// </summary>
+        public void AddProperty(Property property, byte value)
+        {
+            AddPropertyToMapping(property, value, false);
+        }
 
         /// <summary>
         /// Internal method to remove the values. This is not public because the value is of type object and thus not typesafe for rdf.
@@ -723,6 +927,8 @@ namespace Semiodesk.Trinity
         /// <param name="value"></param>
         internal virtual void RemovePropertyFromMapping(Property property, object value)
         {
+            value = ResolveTypedLiteral(property, value);
+
             IPropertyMapping propertyMapping = GetPropertyMapping(property, value);
 
             if (propertyMapping != null)
@@ -935,6 +1141,80 @@ namespace Semiodesk.Trinity
 #endif
 
         /// <summary>
+        /// Removes a property with a literal of a given text and datatype as value.
+        /// If this property is mapped with a compatible type, the given value will be removed.
+        /// </summary>
+        public void RemoveProperty(Property property, TypedLiteral value)
+        {
+            RemovePropertyFromMapping(property, value);
+        }
+
+        /// <summary>
+        /// Removes a property with an <c>xsd:byte</c> as value.
+        /// If this property is mapped with a compatible type, the given value will be removed.
+        /// </summary>
+        public void RemoveProperty(Property property, sbyte value)
+        {
+            RemovePropertyFromMapping(property, value);
+        }
+
+        /// <summary>
+        /// Removes a property with an <c>xsd:unsignedByte</c> as value.
+        /// If this property is mapped with a compatible type, the given value will be removed.
+        /// </summary>
+        public void RemoveProperty(Property property, byte value)
+        {
+            RemovePropertyFromMapping(property, value);
+        }
+
+#if NET6_0_OR_GREATER
+        /// <summary>
+        /// Removes a property with an <c>xsd:time</c> as value.
+        /// If this property is mapped with a compatible type, the given value will be removed.
+        /// </summary>
+        public void RemoveProperty(Property property, TimeOnly value)
+        {
+            RemovePropertyFromMapping(property, value);
+        }
+#endif
+
+        /// <summary>
+        /// Finds the value a literal is held as.
+        /// </summary>
+        /// <remarks>
+        /// A <see cref="TypedLiteral"/> whose datatype has a .NET type is read back as that type, so
+        /// <c>"7"^^xsd:integer</c> is an <see cref="int"/> after a commit and a reload, and a <see cref="string"/>
+        /// property holds the text of an <c>xsd:token</c>. Without this, a caller who added one could then
+        /// neither find nor remove it.
+        /// </remarks>
+        /// <param name="property">The property.</param>
+        /// <param name="value">The value asked for.</param>
+        /// <returns>The held value the store has this literal for, or <paramref name="value"/> itself.</returns>
+        private object ResolveTypedLiteral(Property property, object value)
+        {
+            if (!(value is TypedLiteral literal) || !SparqlSerializer.IsWritableIriRef(literal.Datatype) || ListValues(property).Contains(literal))
+            {
+                return value;
+            }
+
+            string term = SparqlSerializer.SerializePredicateObject(property, literal);
+            object native = XsdTypeMapper.DeserializeTerm(literal);
+
+            // In the forms the result reader tries, so a value is found wherever it was put.
+            foreach (object reading in ListReadings(native, literal).Prepend(native))
+            {
+                object held = GetPropertyMapping(property, reading)?.ConvertValue(reading) ?? reading;
+
+                if (!(held is TypedLiteral) && StoredTerms.IsHeldAs(StoredTerms, new HeldValue(property, held), term))
+                {
+                    return reading;
+                }
+            }
+
+            return value;
+        }
+
+        /// <summary>
         /// Internal method to remove all properties.
         /// </summary>
         internal virtual void ClearProperties()
@@ -974,6 +1254,8 @@ namespace Semiodesk.Trinity
         /// <returns>true if the value is associated with the property, false if not</returns>
         public virtual bool HasProperty(Property property, object value)
         {
+            value = ResolveTypedLiteral(property, value);
+
             bool result = false;
 
             if (_properties.ContainsKey(property))
@@ -996,8 +1278,7 @@ namespace Semiodesk.Trinity
                     {
                         // A date was converted when it was added to a DateTime property, so it has to be
                         // asked for in the form the property holds.
-                        Type mappingType = propertyMapping.IsList ? propertyMapping.GenericType : propertyMapping.DataType;
-                        object held = DateConversion.TryConvert(value, mappingType, out object date) ? date : value;
+                        object held = propertyMapping.ConvertValue(value) ?? value;
 
                         // Enumerating subsumes the scalar and list cases this used to spell out, and
                         // covers the container, whose GetValueObject() is the container itself and so
@@ -1326,11 +1607,9 @@ namespace Semiodesk.Trinity
             {
                 _model = resource._model;
                 _properties = resource._properties;
+                StoredTerms = resource.StoredTerms;
 
                 Uri = resource.Uri;
-
-                IsNew = resource.IsNew;
-                IsSynchronized = resource.IsSynchronized;
 
                 ResourceCache.Clear();
 
@@ -1350,6 +1629,13 @@ namespace Semiodesk.Trinity
                         ResourceCache.CacheValues(mapping.Value, resource.ResourceCache.ListCachedValues(persistedMapping));
                     }
                 }
+
+                IsNew = resource.IsNew;
+
+                // Last, because setting it takes the snapshot the next commit is compared with. Taken before
+                // the mapped values were restored, it recorded the edit being abandoned as what the store
+                // holds, so the next edit left the real value behind (ADR-0056).
+                IsSynchronized = resource.IsSynchronized;
             }
 
             // NOTE: We do not need to copy the classes, we have to assume the mapped type stays the same.
