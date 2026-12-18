@@ -392,6 +392,20 @@ namespace Semiodesk.Trinity.Store.Oxigraph
             Send(HttpMethod.Post, g, "adding to a Graph in");
         }
 
+        /// <summary>
+        /// The writer for a graph on its way to the server, with two of dotNetRDF's defaults turned off.
+        /// </summary>
+        /// <remarks>
+        /// "High speed mode", which it picks for a graph of about one triple per subject, writes an emoji as the
+        /// escapes of its two UTF-16 halves, and Oxigraph refuses the document with HTTP 400. The compression
+        /// level above <c>Medium</c> abbreviates lists, and the search for them overflows the stack or never
+        /// ends when a list continues into itself (ADR-0057).
+        /// </remarks>
+        private static CompressingTurtleWriter CreateWriter()
+        {
+            return new CompressingTurtleWriter(WriterCompressionLevel.Medium) { HighSpeedModePermitted = false };
+        }
+
         private void Send(HttpMethod method, IGraph g, string action)
         {
             if (g == null)
@@ -405,7 +419,7 @@ namespace Semiodesk.Trinity.Store.Oxigraph
 
                 using (var writer = new System.IO.StringWriter())
                 {
-                    new CompressingTurtleWriter().Save(g, writer);
+                    CreateWriter().Save(g, writer);
 
                     body = writer.ToString();
                 }

@@ -459,18 +459,25 @@ namespace Semiodesk.Trinity.Store.Virtuoso
             // Note: Accessing the file scheme here throws an exception in case the URL is relative..
             if (url.IsFile)
             {
-                string path = GetLocalPathFromUrl(url);
-
-                using (TextReader reader = File.OpenText(path))
+                using (TextReader reader = File.OpenText(GetLocalPathFromUrl(url)))
                 {
-                    if (format == RdfSerializationFormat.Trig)
+                    if (format != RdfSerializationFormat.Trig)
                     {
-                        return ReadQuadFormat(reader, graph, format, update);
+                        return ReadInto(reader, graph, format, update);
                     }
-                    else
+
+                    // Reading from a file is the one case that keeps the names of the graphs in it.
+                    using (var parsed = new TripleStore())
                     {
-                        return ReadTripleFormat(reader, graph, format, update);
+                        new TriGParser().Load(parsed, reader);
+
+                        foreach (var target in GroupByTargetGraph(parsed, graph))
+                        {
+                            Save(target.Graph, update);
+                        }
                     }
+
+                    return graph;
                 }
             }
             // https as well as http: rejecting it returned null rather than raising, so loading a
@@ -481,10 +488,15 @@ namespace Semiodesk.Trinity.Store.Virtuoso
                 {
                     throw new Exception("Loading of remote trig files is not supported yet.");
                 }
-                else
+
+                using (var parsed = new Graph(graph))
                 {
-                    return ReadRemoteTripleFormat(graph, url, format);
+                    LoadGraphFromUrl(parsed, url);
+
+                    Save(parsed, update);
                 }
+
+                return graph;
             }
             else
             {
@@ -499,187 +511,53 @@ namespace Semiodesk.Trinity.Store.Virtuoso
             // when it is disposed, whatever the flag says.
             using (TextReader reader = new StreamReader(stream, Encoding.UTF8, true, 1024, leaveOpen))
             {
-                if (format == RdfSerializationFormat.Trig || format == RdfSerializationFormat.NQuads || format == RdfSerializationFormat.JsonLd)
-                {
-                    return ReadQuadFormat(reader, graph, format, update);
-                }
-                else
-                {
-                    return ReadTripleFormat(reader, graph, format, update);
-                }
+                return ReadInto(reader, graph, format, update);
             }
         }
 
         public override Uri Read(string content, Uri graph, RdfSerializationFormat format, bool update)
         {
-                if (format == RdfSerializationFormat.Trig || format == RdfSerializationFormat.NQuads || format == RdfSerializationFormat.JsonLd)
+            using (TextReader reader = new StringReader(content))
+            {
+                return ReadInto(reader, graph, format, update);
+            }
+        }
+
+        /// <summary>
+        /// Reads a document into one graph, whatever graphs it names itself.
+        /// </summary>
+        /// <remarks>
+        /// The format switch is the shared <see cref="StoreBase.TryParse"/>. This store had two of its own,
+        /// one for strings and one for streams, and each lacked formats the other had (#55).
+        /// </remarks>
+        private Uri ReadInto(TextReader reader, Uri graphUri, RdfSerializationFormat format, bool update)
+        {
+            using (var graph = new Graph(graphUri))
+            {
+                TryParse(reader, graph, format);
+
+                Save(graph, update);
+            }
+
+            return graphUri;
+        }
+
+        /// <summary>
+        /// Writes a parsed graph under its name, adding to or replacing what the store holds there.
+        /// </summary>
+        private void Save(IGraph graph, bool update)
+        {
+            using (VirtuosoManager manager = new VirtuosoManager(CreateConnectionString()))
+            {
+                if (update)
                 {
-                    return ReadQuadFormat(content, graph, format, update);
+                    manager.UpdateGraph(graph.Name, graph.Triples, new Triple[] { });
                 }
                 else
                 {
-                    return ReadTripleFormat(content, graph, format, update);
-                }
-            
-        }
-
-        private IStoreReader GetStoreReader(RdfSerializationFormat format)
-        {
-            if (format == RdfSerializationFormat.JsonLd)
-                return new JsonLdParser();
-            if (format == RdfSerializationFormat.GZippedJsonLd)
-                return new GZippedJsonLdParser();
-            if (format == RdfSerializationFormat.NQuads)
-                return new NQuadsParser();
-            if (format == RdfSerializationFormat.GZippedNQuads)
-                return new GZippedNQuadsParser();
-            if (format == RdfSerializationFormat.Trig)
-                return new TriGParser();
-            if (format == RdfSerializationFormat.GZippedTrig)
-                return new GZippedTriGParser();
-
-            return null;
-        }
-
-        private IRdfReader GetParser(RdfSerializationFormat format)
-        {
-            if (format == RdfSerializationFormat.Turtle)
-                return new TurtleParser();
-            if (format == RdfSerializationFormat.GZippedTurtle)
-                return new GZippedTurtleParser();
-            if (format == RdfSerializationFormat.N3)
-                return new Notation3Parser();
-            if (format == RdfSerializationFormat.GZippedN3)
-                return new GZippedNotation3Parser();
-            if (format == RdfSerializationFormat.GZippedRdfXml)
-                return new GZippedRdfXmlParser();
-            if (format == RdfSerializationFormat.RdfXml)
-                return new RdfXmlParser();
-            return null;
-        }
-
-        private Uri ReadQuadFormat(TextReader reader, Uri graph, RdfSerializationFormat format, bool update)
-        {
-            using (VirtuosoManager manager = new VirtuosoManager(CreateConnectionString()))
-            {
-                using (ThreadSafeTripleStore store = new VDS.RDF.ThreadSafeTripleStore())
-                {
-                    IStoreReader parser = GetStoreReader(format);
-                    if (parser == null)
-                        throw new NotSupportedException();
-
-                    parser.Load(store, reader);
-
-                    foreach (var g in store.Graphs)
-                    {
-                        if (update)
-                        {
-                            manager.UpdateGraph(g.Name, g.Triples, new Triple[] { });
-                        }
-                        else
-                        {
-                            manager.SaveGraph(g);
-                        }
-                    }
+                    manager.SaveGraph(graph);
                 }
             }
-
-            return graph;
-        }
-
-        private Uri ReadQuadFormat(string content, Uri graph, RdfSerializationFormat format, bool update)
-        {
-            using (VirtuosoManager manager = new VirtuosoManager(CreateConnectionString()))
-            {
-                using (ThreadSafeTripleStore store = new VDS.RDF.ThreadSafeTripleStore())
-                {
-                    IStoreReader parser = GetStoreReader(format);
-                    if (parser == null)
-                        throw new NotSupportedException();
-
-                    parser.Load(store, content);
-
-                    // 3.x: graphs are keyed by an IRefNode name rather than BaseUri.
-                    var g = store.Graphs.FirstOrDefault(x => x.Name is IUriNode name && name.Uri.Equals(graph));
-
-                    if( g != null )
-                    {
-                        if (update)
-                        {
-                            manager.UpdateGraph(g.Name, g.Triples, new Triple[] { });
-                        }
-                        else
-                        {
-                            manager.SaveGraph(g);
-                        }
-                    }
-                }
-            }
-
-            return graph;
-        }
-
-        private Uri ReadTripleFormat(TextReader reader, Uri graphUri, RdfSerializationFormat format, bool update)
-        {
-            using (VirtuosoManager manager = new VirtuosoManager(CreateConnectionString()))
-            {
-                using (VDS.RDF.Graph graph = new VDS.RDF.Graph(graphUri))
-                {
-                    TryParse(reader, graph, format);
-
-                    if (update)
-                    {
-                        manager.UpdateGraph(graphUri, graph.Triples, new Triple[] { });
-                    }
-                    else
-                    {
-                        manager.SaveGraph(graph);
-                    }
-                }
-            }
-
-            return graphUri;
-        }
-
-        private Uri ReadTripleFormat(string content, Uri graphUri, RdfSerializationFormat format, bool update)
-        {
-            using (VirtuosoManager manager = new VirtuosoManager(CreateConnectionString()))
-            {
-                using (VDS.RDF.Graph graph = new VDS.RDF.Graph(graphUri))
-                {
-                    var parser = GetParser(format);
-                    if (parser == null)
-                        throw new NotSupportedException();
-
-                    graph.LoadFromString(content, parser);
-
-                    if (update)
-                    {
-                        manager.UpdateGraph(graphUri, graph.Triples, new Triple[] { });
-                    }
-                    else
-                    {
-                        manager.SaveGraph(graph);
-                    }
-                }
-            }
-
-            return graphUri;
-        }
-
-        private Uri ReadRemoteTripleFormat(Uri graph, Uri location, RdfSerializationFormat format)
-        {
-            using (VirtuosoManager manager = new VirtuosoManager(CreateConnectionString()))
-            {
-                using (VDS.RDF.Graph g = new VDS.RDF.Graph(graph))
-                {
-                    LoadGraphFromUrl(g, location);
-
-                    manager.SaveGraph(g);
-                }
-            }
-
-            return graph;
         }
 
         public override void Write(Stream stream, Uri graph, RdfSerializationFormat format, INamespaceMap namespaces, Uri baseUri, bool leaveOpen = false)

@@ -31,7 +31,7 @@ using System.Linq;
 using System.IO;
 using System.Reflection;
 using System.Text;
-using Newtonsoft.Json;
+using System.Runtime.Serialization;
 using Semiodesk.Trinity.Query.Sparql;
 using VDS.RDF;
 
@@ -69,7 +69,7 @@ namespace Semiodesk.Trinity
         /// <summary>
         /// Indicates if the model contains statements.
         /// </summary>
-        [JsonIgnore]
+        [IgnoreDataMember]
         public bool IsEmpty
         {
             get

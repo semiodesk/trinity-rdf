@@ -281,6 +281,44 @@ namespace Semiodesk.Trinity.Tests.Store
         }
 
         /// <summary>
+        /// The text formats write each IRI of a constructed graph as the store returned it (ADR-0057).
+        /// </summary>
+        /// <remarks>
+        /// Each IRI differs from its normalized form, which RDF takes for another resource. Where the store
+        /// normalizes it, as the in-memory store does when it parses the update, the document holds that form;
+        /// the writer changes neither. RDF/XML and RDF/JSON write the normalized form.
+        /// </remarks>
+        [TestCase(RdfSerializationFormat.Turtle)]
+        [TestCase(RdfSerializationFormat.NTriples)]
+        [TestCase(RdfSerializationFormat.N3)]
+        [TestCase(RdfSerializationFormat.Trig)]
+        [TestCase(RdfSerializationFormat.NQuads)]
+        public virtual void TheTextFormatsWriteAnIriAsTheStoreReturnsIt(RdfSerializationFormat format)
+        {
+            foreach (string iri in new[] { "http://example.org:80/exact/port", "http://EXAMPLE.org/exact/host" })
+            {
+                Insert(Model1, _subject, new UriRef(iri));
+            }
+
+            List<string> returned = Construct().GetStatements()
+                .Select(s => s.Object).OfType<UriRef>().Select(o => o.OriginalString).ToList();
+
+            Assert.AreEqual(2, returned.Count);
+
+            using (var stream = new MemoryStream())
+            {
+                Construct().Write(stream, format, leaveOpen: true);
+
+                string document = Encoding.UTF8.GetString(stream.ToArray());
+
+                foreach (string iri in returned)
+                {
+                    StringAssert.Contains($"<{iri}>", document);
+                }
+            }
+        }
+
+        /// <summary>
         /// The stream is closed unless it is to be left open.
         /// </summary>
         [Test]

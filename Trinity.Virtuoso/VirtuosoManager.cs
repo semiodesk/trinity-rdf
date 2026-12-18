@@ -519,6 +519,19 @@ namespace Semiodesk.Trinity.Store.Virtuoso
         }
 
         /// <summary>
+        /// The text of a graph for Virtuoso's bulk loader, <c>DB.DBA.TTLP</c>.
+        /// </summary>
+        /// <remarks>
+        /// In the RDF 1.1 syntax, which leaves characters outside ASCII as they are. dotNetRDF's default is the
+        /// older one, where an emoji becomes the escapes of its two UTF-16 halves. Virtuoso stored those as two
+        /// broken characters, so the value was damaged and no query found it (#76).
+        /// </remarks>
+        private static String ToNTriples(IGraph g)
+        {
+            return VDS.RDF.Writing.StringWriter.Write(g, new NTriplesWriter(NTriplesSyntax.Rdf11));
+        }
+
+        /// <summary>
         /// Saves a Graph into the Quad Store (Warning: Completely replaces any existing Graph with the same URI)
         /// </summary>
         /// <param name="g">Graph to save</param>
@@ -542,7 +555,7 @@ namespace Semiodesk.Trinity.Store.Virtuoso
                 cmd.CommandTimeout = (this._timeout > 0 ? this._timeout : cmd.CommandTimeout);
                 cmd.CommandText = "DB.DBA.TTLP(@data, @base, @graph, 1)";
                 cmd.Parameters.Add("data", VirtDbType.VarChar);
-                cmd.Parameters["data"].Value = VDS.RDF.Writing.StringWriter.Write(g, new NTriplesWriter());
+                cmd.Parameters["data"].Value = ToNTriples(g);
                 String baseUri = this.UnmarshalUri(graphName.Uri);
                 cmd.Parameters.Add("base", VirtDbType.VarChar);
                 cmd.Parameters.Add("graph", VirtDbType.VarChar);
@@ -689,7 +702,7 @@ namespace Semiodesk.Trinity.Store.Virtuoso
                             cmd.CommandTimeout = (this._timeout > 0 ? this._timeout : cmd.CommandTimeout);
                             cmd.CommandText = "DB.DBA.TTLP(@data, @base, @graph, 1)";
                             cmd.Parameters.Add("data", VirtDbType.VarChar);
-                            cmd.Parameters["data"].Value = VDS.RDF.Writing.StringWriter.Write(g, new NTriplesWriter());
+                            cmd.Parameters["data"].Value = ToNTriples(g);
                             String baseUri = this.UnmarshalUri(graphUri);
                             if (String.IsNullOrEmpty(baseUri)) throw new RdfStorageException("Cannot updated an unnamed Graph in Virtuoso using this method - you must specify the URI of a Graph to Update");
                             cmd.Parameters.Add("base", VirtDbType.VarChar);

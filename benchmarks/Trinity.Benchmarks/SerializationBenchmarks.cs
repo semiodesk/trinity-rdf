@@ -88,10 +88,9 @@ namespace Semiodesk.Trinity.Benchmarks
             _exportModel = Store.GetModel(BaseUri.GetUriRef("export"));
             _exportModel.Clear();
 
-            // Through BenchmarkData, in chunks and as Turtle: this is fixture, not what is measured.
-            // One Read of 20,000 triples exceeds Virtuoso's 10,000-entry statement limit (#70), and
-            // Virtuoso cannot read N-Triples from a string (#55). The timed Read rows use neither
-            // workaround, so they fail there and the defects stay visible.
+            // Through BenchmarkData, in chunks: this is fixture, not what is measured. One Read of
+            // 20,000 triples exceeds Virtuoso's 10,000-entry statement limit (#70). The timed Read
+            // rows do not use the workaround, so they fail there and the defect stays visible.
             BenchmarkData.Seed(Store, _exportModel.Uri, People,
                 (buffer, i) => BenchmarkData.AppendPerson(buffer, PersonUri(i), $"Person {i}"));
 
@@ -198,8 +197,7 @@ namespace Semiodesk.Trinity.Benchmarks
         /// By content, outside the timed region. Looking for one IRI in the text proves little: the
         /// order of an export is up to the store, so a document that lost most of the graph could still
         /// name any given resource. Parsed locally, with dotNetRDF's own parser rather than
-        /// <c>Store.Read</c>, so a store's read defect (#55 on Virtuoso) cannot fail an export that is
-        /// fine.
+        /// <c>Store.Read</c>, so a defect in how a store reads cannot fail an export that is fine.
         /// </remarks>
         [IterationCleanup(Targets = new[] { nameof(WriteTurtle), nameof(WriteNTriples), nameof(WriteJsonLd) })]
         public void VerifyExport()

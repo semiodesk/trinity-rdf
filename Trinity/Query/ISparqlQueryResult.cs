@@ -162,10 +162,11 @@ namespace Semiodesk.Trinity
         /// Writes the triples <see cref="GetStatements"/> returns to a stream, without converting their values.
         /// </summary>
         /// <remarks>
-        /// The text and datatype of a literal are written as they are stored, in every format. The writers
-        /// normalize an IRI, for example to a lower-case host and without a default port, which makes it
-        /// another resource to RDF. <see cref="RdfSerializationFormat.JsonLd"/> does so only for datatypes; for
-        /// full control, serialize <see cref="GetStatements"/> yourself.
+        /// The text and datatype of a literal are written as they are stored, in every format. Turtle, N3, TriG,
+        /// N-Triples and N-Quads write an IRI as the store returned it. RDF/XML and RDF/JSON normalize it, for
+        /// example to a lower-case host and without a default port, which makes it another resource to RDF;
+        /// <see cref="RdfSerializationFormat.JsonLd"/> does so only for datatypes. Some stores return an IRI
+        /// normalized already. For full control, serialize <see cref="GetStatements"/> yourself.
         /// </remarks>
         /// <param name="stream">The stream to write to.</param>
         /// <param name="format">The serialization format.</param>

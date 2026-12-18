@@ -67,7 +67,7 @@ mapped/dynamic duality, models & groups, discovery, stores, and querying.
 | [0031](0031-multimodal-query-results.md) | Multi-modal query results (resources / bindings / ASK / count) | Accepted |
 | [0032](0032-data-virtualization-paged-collections.md) | Data virtualization via lazy, paged collections | Accepted |
 | [0033](0033-exception-model.md) | Explicit exception model | Accepted |
-| [0034](0034-rdf-serialization-formats.md) | RDF (de)serialization formats & JSON-LD resource converter | Accepted |
+| [0034](0034-rdf-serialization-formats.md) | RDF (de)serialization formats & JSON resource converter (converter removed by [0057](0057-per-resource-rdf-serialization.md)) | Accepted |
 
 ### Accepted (revival changes made)
 | # | Title | Status |
@@ -93,6 +93,7 @@ mapped/dynamic duality, models & groups, discovery, stores, and querying.
 | [0053](0053-literal-datatypes-that-round-trip.md) | A literal reads into a type that holds it and writes it back unchanged (`DateOnly`, `AnyUri`, unbounded `xsd:integer`, one binding contract) | Accepted |
 | [0054](0054-vulnerable-dependency-gate.md) | Vulnerable dependencies fail CI, judged from where a consumer stands | Accepted |
 | [0056](0056-a-literal-keeps-its-term.md) | A literal Trinity cannot hold keeps its term: `TypedLiteral`, commits delete the stored term, results can be read as exact terms (amends [0053](0053-literal-datatypes-that-round-trip.md)) | Accepted |
+| [0057](0057-per-resource-rdf-serialization.md) | A single resource is written as RDF; the JSON converter is removed (supersedes the converter in [0034](0034-rdf-serialization-formats.md)) | Accepted |
 
 ### Proposed (revival)
 | # | Title | Status |

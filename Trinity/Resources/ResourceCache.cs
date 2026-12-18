@@ -219,6 +219,25 @@ namespace Semiodesk.Trinity
             return Cache.Values.Any(set => set.Contains(uri));
         }
 
+        /// <summary>
+        /// Forgets the links waiting to be loaded into a mapping, because its value was replaced.
+        /// </summary>
+        public void Remove(IPropertyMapping mapping)
+        {
+            Cache.Remove(mapping);
+        }
+
+        /// <summary>
+        /// Forgets one link waiting to be loaded into a mapping.
+        /// </summary>
+        public void Remove(IPropertyMapping mapping, UriRef uri)
+        {
+            if (Cache.TryGetValue(mapping, out HashSet<UriRef> uris) && uris.Remove(uri) && uris.Count == 0)
+            {
+                Cache.Remove(mapping);
+            }
+        }
+
         public IEnumerable<UriRef> ListCachedValues(IPropertyMapping mapping)
         {
             return Cache[mapping];

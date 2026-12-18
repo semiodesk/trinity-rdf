@@ -366,16 +366,19 @@ namespace Semiodesk.Trinity.Store
                         TripleStore s = new TripleStore();
                         s.LoadFromFile(path, new TriGParser());
 
-                        foreach (Graph g in s.Graphs)
+                        foreach (var target in GroupByTargetGraph(s, graphUri))
                         {
                             if (!update)
                             {
-                                _store.Remove(g.Name);
+                                _store.Remove(target.Graph.Name);
                             }
 
-                            _store.Add(g, update);
-
+                            _store.Add(target.Graph, update);
                         }
+
+                        // Every graph is written above, so there is no single one left for the end
+                        // of the method -- which returned null here, and callers read null as failure.
+                        return graphUri;
                     }
                     else
                     {

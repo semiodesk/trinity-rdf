@@ -28,6 +28,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Text;
 using VDS.RDF;
@@ -638,108 +639,92 @@ namespace Semiodesk.Trinity
         /// <param name="leaveOpen">Indicates if the stream should be left open after writing completes.</param>
         public void Write(Stream stream, IGraph graph, RdfSerializationFormat format, bool leaveOpen)
         {
-            StreamWriter writer = new StreamWriter(stream);
-            
-            switch (format)
-            {
-                case RdfSerializationFormat.GZippedJsonLd:
-                    {
-                        var w = new GZippedJsonLdWriter();
-                        var sgWriter = new SingleGraphWriter(w);
-                        sgWriter.Save(graph, writer, leaveOpen);
-                        break;
-                    }
-                case RdfSerializationFormat.GZippedN3:
-                    {
-                        var w = new GZippedNotation3Writer();
-                        w.Save(graph, writer, leaveOpen);
-                        break;
-                    }
-                case RdfSerializationFormat.GZippedNQuads:
-                    {
-                        var w = new GZippedNQuadsWriter();
-                        var sgWriter = new SingleGraphWriter(w);
-                        sgWriter.Save(graph, writer, leaveOpen);
-                        break;
-                    }
-                case RdfSerializationFormat.GZippedRdfXml:
-                    {
-                        var w = new GZippedRdfXmlWriter();
-                        w.Save(graph, writer, leaveOpen);
-                        break;
-                    }
-                case RdfSerializationFormat.GZippedTrig:
-                    {
-                        var w = new GZippedTriGWriter();
-                        var sgWriter = new SingleGraphWriter(w);
-                        sgWriter.Save(graph, writer, leaveOpen);
-                        break;
-                    }
-                case RdfSerializationFormat.GZippedTurtle:
-                    {
-                        var w = new GZippedTurtleWriter();
-                        w.Save(graph, writer, leaveOpen);
-                        break;
-                    }
-                case RdfSerializationFormat.Json:
-                    {
-                        var w = new RdfJsonWriter();
-                        w.Save(graph, writer, leaveOpen);
-                        break;
-                    }
-                case RdfSerializationFormat.JsonLd:
-                    {
-                        var w = new JsonLdWriter();
-                        var sgWriter = new SingleGraphWriter(w);
-                        sgWriter.Save(graph, writer, leaveOpen);
-                        break;
-                    }
-                case RdfSerializationFormat.N3:
-                    {
-                        var w = new Notation3Writer();
-                        w.Save(graph, writer, leaveOpen);
-                        break;
-                    }
-                case RdfSerializationFormat.NQuads:
-                    {
-                        var w = new NQuadsWriter();
-                        var sgWriter = new SingleGraphWriter(w);
-                        sgWriter.Save(graph, writer, leaveOpen);
-                        break;
-                    }
-                case RdfSerializationFormat.NTriples:
-                    {
-                        var w = new NTriplesWriter();
-                        w.Save(graph, writer, leaveOpen);
-                        break;
-                    }
+            WriteGraph(stream, graph, format, leaveOpen);
+        }
 
-                
-                case RdfSerializationFormat.RdfXml:
-                    {
-                        var w = new RdfXmlWriter();
-                        w.Save(graph, writer, leaveOpen);
-                        break;
-                    }
-                case RdfSerializationFormat.Trig:
-                    {
-                        var w = new TriGWriter();
-                        var sgWriter = new SingleGraphWriter(w);
-                        sgWriter.Save(graph, writer, leaveOpen);
-                        break;
-                    }
-                default:
-                case RdfSerializationFormat.Turtle:
-                    {
-                        var w = new CompressingTurtleWriter();
-                        w.Save(graph, writer, leaveOpen);
-                        break;
-                    }
+        /// <summary>
+        /// Writes a graph in the given format. Static because serializing needs no store: a single
+        /// resource is written through here as well.
+        /// </summary>
+        internal static void WriteGraph(Stream stream, IGraph graph, RdfSerializationFormat format, bool leaveOpen)
+        {
+            WriteGraph(stream, graph, graph.Triples, format, leaveOpen);
+        }
+
+        /// <summary>
+        /// Writes triples under the prefixes, the base URI and the name of a graph.
+        /// </summary>
+        /// <remarks>
+        /// The two are separate because a graph cannot hold two triples that differ only in how an IRI is
+        /// spelled. The text formats can, and write the triples as given. Every other format is written by
+        /// dotNetRDF from the graph, so there the graph must hold the same triples.
+        /// </remarks>
+        internal static void WriteGraph(Stream stream, IGraph graph, IEnumerable<Triple> triples, RdfSerializationFormat format, bool leaveOpen)
+        {
+            RdfSerializationFormat plain = GetUnzippedFormat(format);
+
+            if (plain != format)
+            {
+                // Not dotNetRDF's GZipped*Writer classes: they would bring back the writers that
+                // RdfTextWriter replaces.
+                using (var zip = new GZipStream(stream, CompressionMode.Compress, leaveOpen))
+                {
+                    WriteGraph(zip, graph, triples, plain, leaveOpen: true);
+                }
+
+                return;
             }
 
-            if(leaveOpen)
+            StreamWriter writer = new StreamWriter(stream);
+
+            try
             {
+                switch (format)
+                {
+                    case RdfSerializationFormat.Json:
+                        new RdfJsonWriter().Save(graph, writer, true);
+                        break;
+
+                    case RdfSerializationFormat.JsonLd:
+                        new SingleGraphWriter(new JsonLdWriter()).Save(graph, writer, true);
+                        break;
+
+                    case RdfSerializationFormat.RdfXml:
+                        // Medium is the highest level at which dotNetRDF does not look for lists to
+                        // abbreviate, a search that never ends for a list that runs in a circle (ADR-0057).
+                        new RdfXmlWriter(WriterCompressionLevel.Medium).Save(graph, writer, true);
+                        break;
+
+                    default:
+                        RdfTextWriter.Write(writer, triples, graph, format);
+                        break;
+                }
+
                 writer.Flush();
+            }
+            finally
+            {
+                if (!leaveOpen)
+                {
+                    writer.Dispose();
+                }
+            }
+        }
+
+        /// <summary>
+        /// The format inside a zipped one. Any other format is returned as it is.
+        /// </summary>
+        internal static RdfSerializationFormat GetUnzippedFormat(RdfSerializationFormat format)
+        {
+            switch (format)
+            {
+                case RdfSerializationFormat.GZippedJsonLd: return RdfSerializationFormat.JsonLd;
+                case RdfSerializationFormat.GZippedN3: return RdfSerializationFormat.N3;
+                case RdfSerializationFormat.GZippedNQuads: return RdfSerializationFormat.NQuads;
+                case RdfSerializationFormat.GZippedRdfXml: return RdfSerializationFormat.RdfXml;
+                case RdfSerializationFormat.GZippedTrig: return RdfSerializationFormat.Trig;
+                case RdfSerializationFormat.GZippedTurtle: return RdfSerializationFormat.Turtle;
+                default: return format;
             }
         }
 

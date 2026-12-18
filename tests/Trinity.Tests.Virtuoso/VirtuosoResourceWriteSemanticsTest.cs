@@ -25,11 +25,36 @@
 //
 // Copyright (c) Semiodesk GmbH 2023
 
+using System.Linq;
 using NUnit.Framework;
 using Semiodesk.Trinity.Tests.Store;
 
 namespace Semiodesk.Trinity.Tests.Virtuoso
 {
     [TestFixture]
-    public class VirtuosoResourceWriteSemanticsTest : ResourceWriteSemanticsTest<VirtuosoTestSetup> { }
+    public class VirtuosoResourceWriteSemanticsTest : ResourceWriteSemanticsTest<VirtuosoTestSetup>
+    {
+        /// <summary>
+        /// A blank node read through its mapped type can be changed and committed.
+        /// </summary>
+        /// <remarks>
+        /// Only here: on every other store a blank node's label means nothing in an update, so a commit
+        /// cannot reach the node it was read from. Virtuoso's <c>nodeID://</c> names it.
+        /// </remarks>
+        [Test]
+        public void ATypedBlankNodeCanBeCommitted()
+        {
+            Store.Read($"_:b a <{NCO.PersonContact}> ; <{NCO.nameGiven}> 'Before' .",
+                Model1.Uri, RdfSerializationFormat.Turtle, true);
+
+            var contact = Model1.GetResources<PersonContact>().Single();
+
+            Assert.IsTrue(contact.Uri.IsBlankId);
+
+            contact.NameGiven = "After";
+            contact.Commit();
+
+            Assert.AreEqual("After", Model1.GetResources<PersonContact>().Single().NameGiven);
+        }
+    }
 }

@@ -33,7 +33,6 @@ using System.Diagnostics;
 using System.Reflection;
 using System.Linq;
 using System.Collections;
-using Newtonsoft.Json;
 using System.Runtime.Serialization;
 
 namespace Semiodesk.Trinity
@@ -107,13 +106,13 @@ namespace Semiodesk.Trinity
         /// <summary>
         /// New resource which have never been committed need to be treated differently.
         /// </summary>
-        [JsonIgnore]
+        [IgnoreDataMember]
         public bool IsNew { get; set; }
 
         /// <summary>
         /// Indicates if the resources has been disposed.
         /// </summary>
-        [JsonIgnore]
+        [IgnoreDataMember]
         public bool IsDisposed { get; set; }
 
         /// <summary>
@@ -126,7 +125,7 @@ namespace Semiodesk.Trinity
         /// from a resource that genuinely exists and happens to have no properties. This flag is the
         /// difference, and it is set only where such an instance is fabricated.
         /// </remarks>
-        [Browsable(false), JsonIgnore, IgnoreDataMember]
+        [Browsable(false), IgnoreDataMember]
         public bool IsUnresolved { get; internal set; }
 
         /// <summary>
@@ -140,7 +139,7 @@ namespace Semiodesk.Trinity
         /// — but a caller that catches the exception and carries on would otherwise see a silently
         /// short collection. Check this before trusting one whose load threw.
         /// </remarks>
-        [Browsable(false), JsonIgnore, IgnoreDataMember]
+        [Browsable(false), IgnoreDataMember]
         public bool IsPartiallyLoaded => ResourceCache != null && ResourceCache.IsPartiallyLoaded;
 
         /// <summary>
@@ -151,7 +150,7 @@ namespace Semiodesk.Trinity
         /// is also the point at which the persisted state is snapshotted. <see cref="Commit"/> diffs
         /// against that snapshot to write only what actually changed — see <see cref="PersistedValues"/>.
         /// </remarks>
-        [Browsable(false), JsonIgnore, IgnoreDataMember]
+        [Browsable(false), IgnoreDataMember]
         public bool IsSynchronized
         {
             get { return _isSynchronized; }
@@ -230,7 +229,7 @@ namespace Semiodesk.Trinity
             {
                 foreach (var own in _ownTerms.Where(v => v.Item2 != null))
                 {
-                    StoredTerms.AddOwn(new HeldValue(own.Item1, own.Item2));
+                    StoredTerms.AddOwn(new HeldValue(own.Item1, own.Item2), own.Item2);
                 }
             }
 
@@ -244,7 +243,7 @@ namespace Semiodesk.Trinity
         /// <summary>
         /// Indicates this resource is read-only.
         /// </summary>
-        [JsonIgnore]
+        [IgnoreDataMember]
         public virtual bool IsReadOnly { get; internal set; }
 
         /// <summary>
@@ -256,13 +255,6 @@ namespace Semiodesk.Trinity
         #endregion
 
         #region Constructors
-
-        /// <summary>
-        /// Private since a Resource cannot be created without a URI.
-        /// </summary>
-        private Resource()
-        {
-        }
 
         /// <summary>
         /// Create a new resource with a given Uri.
@@ -378,37 +370,6 @@ namespace Semiodesk.Trinity
                 else
                     Debug.WriteLine(string.Format("Mapping resulted in zero results in {0}", thisType.Name));
 #endif
-            }
-        }
-
-        /// <summary>
-        /// Clears every list mapping before deserialization refills it.
-        /// </summary>
-        /// <remarks>
-        /// <para>
-        /// Localized-text containers are deliberately <b>not</b> cleared here, although they are
-        /// multi-valued too. Clearing them was tried and is destructive: the JSON converter loads the
-        /// resource from its model first — which takes the commit snapshot — and Newtonsoft then skips
-        /// a get-only container entirely, so nothing refills it. An <i>unedited</i> round trip
-        /// followed by <c>Commit()</c> therefore deleted every stored value of that property, because
-        /// the ADR-0039 delta saw the snapshot on one side and an empty container on the other. The
-        /// converter sets <c>Model</c> precisely so the result can be committed, so that is the
-        /// intended use, not an exotic one.
-        /// </para>
-        /// <para>
-        /// Leaving them alone means JSON edits to a container are ignored rather than applied — the
-        /// pre-existing limitation, and the lesser one, since it loses an edit rather than the data.
-        /// Issue #51 covers making containers round-trip properly.
-        /// </para>
-        /// </remarks>
-        internal void ClearListPropertyMappings()
-        {
-            foreach (var mapping in _mappings)
-            {
-                if(mapping.Value.IsList)
-                {
-                    mapping.Value.Clear();
-                }
             }
         }
 
@@ -539,7 +500,7 @@ namespace Semiodesk.Trinity
 
             var own = new HeldValue(property, held);
 
-            StoredTerms.Add(own, isOwn ? own.Fragment : SparqlSerializer.SerializePredicateObject(property, term));
+            StoredTerms.Add(own, isOwn ? own.Fragment : SparqlSerializer.SerializePredicateObject(property, term), isOwn ? held : term);
 
             foreach (object alternate in alternates)
             {
@@ -675,6 +636,12 @@ namespace Semiodesk.Trinity
                 }
 
                 propertyMapping.SetOrAddMappedValue(reading);
+
+                if (!propertyMapping.IsList)
+                {
+                    // The value replaces the link that is still waiting to be loaded.
+                    ResourceCache.Remove(propertyMapping);
+                }
 
                 return;
             }
@@ -934,6 +901,11 @@ namespace Semiodesk.Trinity
             if (propertyMapping != null)
             {
                 propertyMapping.RemoveOrResetValue(value);
+
+                if (value is IResource resource)
+                {
+                    ResourceCache.Remove(propertyMapping, resource.Uri);
+                }
             }
             else if (_properties.ContainsKey(property))
             {
@@ -1420,19 +1392,9 @@ namespace Semiodesk.Trinity
             // List values from mapping
             foreach (IPropertyMapping propertyMapping in _mappings.Values)
             {
-                if (!propertyMapping.IsUnsetValue)
+                foreach (object value in ListMappedValues(propertyMapping))
                 {
-                    foreach (object value in propertyMapping.EnumerateValues())
-                    {
-                        yield return new Tuple<Property, object>(propertyMapping.Property, value);
-                    }
-                }
-                else if (ResourceCache.HasCachedValues(propertyMapping))
-                {
-                    foreach (var resource in ResourceCache.ListCachedValues(propertyMapping))
-                    {
-                        yield return new Tuple<Property, object>(propertyMapping.Property, new Resource(resource));
-                    }
+                    yield return new Tuple<Property, object>(propertyMapping.Property, value);
                 }
             }
 
@@ -1489,23 +1451,49 @@ namespace Semiodesk.Trinity
             // iterate over the mapping and add all values
             foreach (IPropertyMapping propertyMapping in _mappings.Values.Where(p => p.Property.Equals(property)))
             {
-                if (!propertyMapping.IsUnsetValue)
+                foreach (object value in ListMappedValues(propertyMapping))
                 {
-                    // One enumeration for all three shapes. This used to re-tag an already-tagged value
-                    // with `x as string`, which is null on a tagged value, so the untyped read surface
-                    // reported a tagged null while the mapped getter beside it reported the right string
-                    // (ADR-0048 defect 1).
-                    foreach (object value in propertyMapping.EnumerateValues())
-                    {
-                        yield return value;
-                    }
+                    yield return value;
                 }
-                else if (ResourceCache.HasCachedValues(propertyMapping))
+            }
+        }
+
+        /// <summary>
+        /// Lists the values of one mapped property: those it holds and the links still waiting to be loaded.
+        /// </summary>
+        /// <remarks>
+        /// Both, not one or the other. A collection holds some of its links while others wait when a value
+        /// was added before it was read, and when loading it was interrupted between two batches. What is
+        /// missing here is missing from the delta <see cref="Commit"/> computes, which takes it for removed
+        /// and deletes it from the store.
+        /// </remarks>
+        private IEnumerable<object> ListMappedValues(IPropertyMapping propertyMapping)
+        {
+            // One enumeration for all three shapes. This used to re-tag an already-tagged value with
+            // `x as string`, which is null on a tagged value, so the untyped read surface reported a
+            // tagged null while the mapped getter beside it reported the right string (ADR-0048 defect 1).
+            foreach (object value in propertyMapping.EnumerateValues())
+            {
+                yield return value;
+            }
+
+            if (!ResourceCache.HasCachedValues(propertyMapping))
+            {
+                yield break;
+            }
+
+            // Usually nothing is held yet. This runs for every resource read, so no set is built for that.
+            HashSet<string> held = propertyMapping.IsUnsetValue
+                ? null
+                : new HashSet<string>(
+                    propertyMapping.EnumerateValues().OfType<IResource>().Select(r => r.Uri?.OriginalString),
+                    StringComparer.Ordinal);
+
+            foreach (UriRef uri in ResourceCache.ListCachedValues(propertyMapping))
+            {
+                if (held == null || !held.Contains(uri.OriginalString))
                 {
-                    foreach (var r in ResourceCache.ListCachedValues(propertyMapping))
-                    {
-                        yield return new Resource(r);
-                    }
+                    yield return new Resource(uri);
                 }
             }
         }
@@ -1731,6 +1719,10 @@ namespace Semiodesk.Trinity
         protected virtual void SetValue<T>(PropertyMapping<T> propertyMapping, T value)
         {
             propertyMapping.SetValue(value);
+
+            // The old links may still be waiting to be loaded. The next read would load them over the new
+            // value (#30).
+            ResourceCache.Remove(propertyMapping);
 
             IsSynchronized = false;
         }

@@ -104,7 +104,9 @@ Three members on `ISparqlQueryResult`:
 - `GetStatements()` returns the triples of a CONSTRUCT or DESCRIBE, or of a SELECT that projects triples.
 - `Write(stream, format)` writes those triples. The literals are exact in every format. dotNetRDF's writers
   normalize IRIs, for example to a lower-case host and without a default port. Only JSON-LD keeps those of
-  resources and properties, and not those of datatypes.
+  resources and properties, and not those of datatypes. Since [0057](0057-per-resource-rdf-serialization.md),
+  Turtle, N3, TriG, N-Triples and N-Quads are written by Trinity's own writer and keep an IRI as the store
+  returned it. The in-memory store and Fuseki return it normalized.
 
 Binding such a term as a parameter writes the same term. A blank node is the exception: its label is a
 variable in a pattern, and a `DELETE DATA` refuses it. There is still no way to add or remove a single

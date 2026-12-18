@@ -117,9 +117,5 @@ namespace Semiodesk.Trinity.Tests
         public static readonly Property uriTest = new Property(new Uri("semio:test:uriTest"));
         
         public static readonly Property uniqueUriTest = new Property(new Uri("semio:test:uniqueUriTest"));
-
-        public const string JsonTestClassUri = "http://localhost/JsonTestClass";
-        
-        public static readonly Class JsonTestClass = new Class(new Uri(JsonTestClassUri));
     }
 }

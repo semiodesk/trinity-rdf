@@ -27,6 +27,8 @@
 
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Text;
 using NUnit.Framework;
 using Semiodesk.Trinity.Tests.Linq;
 using Semiodesk.Trinity.Tests.Query;
@@ -611,6 +613,99 @@ namespace Semiodesk.Trinity.Tests.Store
         }
 
         /// <summary>
+        /// A link to a blank node leaves the store as a blank node (ADR-0057).
+        /// </summary>
+        /// <remarks>
+        /// Virtuoso is the backend this is for. It hands a blank node back as <c>nodeID://b10000</c>, which
+        /// is spelled like an IRI, so deciding by the spelling - as writing a query must - would put a
+        /// global IRI that names nothing into the document.
+        /// </remarks>
+        [Test]
+        public void ABlankNodeValuedLinkIsWrittenAsABlankNode()
+        {
+            var parentUri = BaseUri.GetUriRef("parent");
+
+            var child = (Resource)Model1.CreateResource(new UriRef("_:0", true));
+            child.AddProperty(new Property(BaseUri.GetUriRef("label")), "Blank child");
+            child.Commit();
+
+            var parent = Model1.CreateResource<Person>(parentUri);
+            parent.FirstName = "Parent";
+            parent.Interests.Add(child);
+            parent.Commit();
+
+            var stream = new MemoryStream();
+            Model1.GetResource<Person>(parentUri).Write(stream, RdfSerializationFormat.NTriples);
+
+            string document = Encoding.UTF8.GetString(stream.ToArray());
+
+            var graph = new VDS.RDF.Graph();
+            StoreBase.TryParse(new StringReader(document), graph, RdfSerializationFormat.NTriples);
+
+            Assert.AreEqual(1, graph.Triples.Count(t => t.Object.NodeType == VDS.RDF.NodeType.Blank), document);
+            StringAssert.DoesNotContain("nodeID:", document);
+        }
+
+        /// <summary>
+        /// A blank node with a mapped type is read as that type and is still a blank node, as a resource and
+        /// as the target of a link.
+        /// </summary>
+        /// <remarks>
+        /// On Virtuoso the type decides which class is created, and on that path the identifier lost the
+        /// mark that tells <c>nodeID://b10000</c> from an IRI. Written as a document it became one. The
+        /// other stores ignored the type of a blank node, so one that the answer named as the target of a
+        /// link first was missing from the result. The order of the rows differs from run to run, hence ten
+        /// of them.
+        /// </remarks>
+        [Test]
+        public void ABlankNodeWithAMappedTypeStaysABlankNode()
+        {
+            const int count = 10;
+
+            var parentUri = BaseUri.GetUriRef("parent");
+
+            var turtle = new StringBuilder("@prefix foaf: <http://xmlns.com/foaf/0.1/> . ");
+
+            turtle.Append($"<{parentUri.OriginalString}> a foaf:Person ; foaf:firstName 'Parent' . ");
+
+            for (int i = 0; i < count; i++)
+            {
+                // Linked through a mapped and an unmapped property.
+                turtle.Append($"<{parentUri.OriginalString}> foaf:knows _:c{i} ; foaf:maker _:c{i} . ");
+                turtle.Append($"_:c{i} a foaf:Person ; foaf:firstName 'Child' . ");
+            }
+
+            Store.Read(turtle.ToString(), Model1.Uri, RdfSerializationFormat.Turtle, true);
+
+            // All at once, so that each link leads to a resource the same answer describes.
+            var people = Model1.GetResources<Person>().ToList();
+
+            Assert.AreEqual(count + 1, people.Count);
+
+            var parent = people.Single(p => p.FirstName == "Parent");
+            var children = people.Where(p => p.FirstName == "Child").ToList();
+
+            Assert.AreEqual(count, children.Count);
+            Assert.IsTrue(children.All(c => c.Uri.IsBlankId));
+            Assert.IsFalse(parent.Uri.IsBlankId);
+            Assert.AreEqual(2 * count, parent.ListValues().Select(v => v.Item2).OfType<IResource>().Count(r => r.Uri.IsBlankId));
+
+            foreach (var person in people)
+            {
+                var stream = new MemoryStream();
+                person.Write(stream, RdfSerializationFormat.NTriples);
+
+                string document = Encoding.UTF8.GetString(stream.ToArray());
+
+                StringAssert.Contains("_:", document);
+                StringAssert.DoesNotContain("nodeID:", document);
+            }
+
+            Assert.Throws<ArgumentException>(() => Model1.GetResource<Person>(children[0].Uri),
+                "No query can address a blank node (ADR-0046).");
+        }
+
+        /// <summary>
         /// Blank nodes are not legal in a SPARQL DELETE template, so a delta that removes a
         /// blank-node-valued triple cannot name it directly — a hazard the old whole-resource rewrite
         /// never hit because it deleted through variables.
@@ -727,6 +822,167 @@ namespace Semiodesk.Trinity.Tests.Store
 
             Assert.AreEqual(0, reloaded.KnownPeople.Count, "A removed link must be deleted from the store.");
         }
+
+        #region Links that were not read before they are changed
+
+        private static readonly Property Knows = new Property(new UriRef("http://xmlns.com/foaf/0.1/knows"));
+
+        /// <summary>
+        /// A person in the store who knows two others and belongs to a group, loaded again and with none of
+        /// the links read.
+        /// </summary>
+        private Person LoadPersonWithUnreadLinks()
+        {
+            var person = Model1.CreateResource<Person>(BaseUri.GetUriRef("unread"));
+            person.FirstName = "Unread";
+            person.Group = CreateGroup("old-group");
+            person.KnownPeople.Add(CreatePerson("known-1"));
+            person.KnownPeople.Add(CreatePerson("known-2"));
+            person.Commit();
+
+            return Model1.GetResource<Person>(person.Uri);
+        }
+
+        private Person CreatePerson(string name)
+        {
+            var person = Model1.CreateResource<Person>(BaseUri.GetUriRef(name));
+            person.FirstName = name;
+            person.Commit();
+
+            return person;
+        }
+
+        private Group CreateGroup(string name)
+        {
+            var group = Model1.CreateResource<Group>(BaseUri.GetUriRef(name));
+            group.AddProperty(foaf.name, name);
+            group.Commit();
+
+            return group;
+        }
+
+        private static string[] Names(IEnumerable<IResource> resources)
+        {
+            return resources.Select(r => r.Uri.OriginalString.Split('/', '#').Last()).OrderBy(n => n, StringComparer.Ordinal).ToArray();
+        }
+
+        /// <summary>
+        /// A link that was set is the link that is read, whether or not the old one was read first.
+        /// </summary>
+        /// <remarks>
+        /// The old link was still waiting to be loaded, and reading the property loaded it over the new one
+        /// (#30). Committing then wrote the old link back.
+        /// </remarks>
+        [Test]
+        public void ALinkReplacedBeforeItWasReadStaysReplaced()
+        {
+            var group = CreateGroup("new-group");
+
+            var person = LoadPersonWithUnreadLinks();
+            person.Group = group;
+
+            Assert.AreEqual(group, person.Group);
+
+            person.Commit();
+
+            Assert.AreEqual(group, person.Group);
+            Assert.AreEqual(group, Model1.GetResource<Person>(person.Uri).Group);
+        }
+
+        [Test]
+        public void ALinkClearedBeforeItWasReadStaysCleared()
+        {
+            var person = LoadPersonWithUnreadLinks();
+            person.Group = null;
+
+            Assert.IsNull(person.Group);
+            Assert.IsTrue(person.HasUnsavedChanges());
+
+            person.Commit();
+
+            Assert.IsNull(Model1.GetResource<Person>(person.Uri).Group);
+        }
+
+        /// <summary>
+        /// The unmapped interface reaches the same mapping another way.
+        /// </summary>
+        [Test]
+        public void ALinkReplacedThroughAddPropertyBeforeItWasReadStaysReplaced()
+        {
+            var group = CreateGroup("new-group");
+
+            var person = LoadPersonWithUnreadLinks();
+            person.AddProperty(new Property(new UriRef("http://xmlns.com/foaf/0.1/member")), group);
+
+            Assert.AreEqual(group, person.Group);
+
+            person.Commit();
+
+            Assert.AreEqual(group, Model1.GetResource<Person>(person.Uri).Group);
+        }
+
+        [Test]
+        public void ACollectionReplacedBeforeItWasReadStaysReplaced()
+        {
+            var other = CreatePerson("known-3");
+
+            var person = LoadPersonWithUnreadLinks();
+            person.KnownPeople = new List<Person> { other };
+
+            CollectionAssert.AreEqual(new[] { "known-3" }, Names(person.KnownPeople));
+
+            person.Commit();
+
+            CollectionAssert.AreEqual(new[] { "known-3" }, Names(Model1.GetResource<Person>(person.Uri).KnownPeople));
+        }
+
+        /// <summary>
+        /// Adding a link to a collection nobody has read yet adds it, and deletes nothing.
+        /// </summary>
+        /// <remarks>
+        /// The links still waiting to be loaded were no longer counted as soon as the collection held one
+        /// value, so the commit took them for removed and deleted them from the store.
+        /// </remarks>
+        [Test]
+        public void ALinkAddedToAnUnreadCollectionKeepsTheOthers()
+        {
+            var expected = new[] { "known-1", "known-2", "known-3" };
+
+            var person = LoadPersonWithUnreadLinks();
+            person.AddProperty(Knows, CreatePerson("known-3"));
+
+            CollectionAssert.AreEqual(expected, Names(person.ListValues(Knows).Cast<IResource>()));
+            CollectionAssert.AreEqual(expected,
+                Names(person.ListValues().Where(v => v.Item1.Equals(Knows)).Select(v => (IResource)v.Item2)));
+
+            person.Commit();
+
+            CollectionAssert.AreEqual(expected, Names(Model1.GetResource<Person>(person.Uri).KnownPeople));
+            CollectionAssert.AreEqual(expected, Names(person.KnownPeople));
+        }
+
+        [Test]
+        public void ALinkAddedAgainToAnUnreadCollectionIsListedOnce()
+        {
+            var person = LoadPersonWithUnreadLinks();
+            person.AddProperty(Knows, Model1.GetResource<Person>(BaseUri.GetUriRef("known-1")));
+
+            CollectionAssert.AreEqual(new[] { "known-1", "known-2" }, Names(person.ListValues(Knows).Cast<IResource>()));
+            Assert.IsFalse(person.HasUnsavedChanges());
+        }
+
+        [Test]
+        public void ALinkRemovedFromAnUnreadCollectionIsRemoved()
+        {
+            var person = LoadPersonWithUnreadLinks();
+            person.RemoveProperty(Knows, Model1.GetResource<Person>(BaseUri.GetUriRef("known-1")));
+            person.Commit();
+
+            CollectionAssert.AreEqual(new[] { "known-2" }, Names(person.KnownPeople));
+            CollectionAssert.AreEqual(new[] { "known-2" }, Names(Model1.GetResource<Person>(person.Uri).KnownPeople));
+        }
+
+        #endregion
 
         /// <summary>
         /// Replacing one value with another, where both are hard to write, leaves exactly the new one -

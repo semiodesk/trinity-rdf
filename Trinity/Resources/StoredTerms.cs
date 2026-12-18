@@ -56,6 +56,9 @@ namespace Semiodesk.Trinity
             /// <summary>The stored terms, which are also what the value is written as.</summary>
             public readonly List<string> Written = new List<string>(1);
 
+            /// <summary>The term each of <see cref="Written"/> was serialized from, at the same index.</summary>
+            public readonly List<object> WrittenTerms = new List<object>(1);
+
             /// <summary>Terms the store might hold instead, which the reader could not tell apart.</summary>
             public readonly List<string> Alternates = new List<string>(0);
         }
@@ -71,9 +74,10 @@ namespace Semiodesk.Trinity
         /// </summary>
         /// <param name="value">The value.</param>
         /// <param name="stored">The stored fragment.</param>
-        public void Add(HeldValue value, string stored)
+        /// <param name="term">The term it was serialized from.</param>
+        public void Add(HeldValue value, string stored, object term)
         {
-            AddTo(GetOrAdd(value).Written, stored);
+            AddWritten(GetOrAdd(value), stored, term);
         }
 
         /// <summary>
@@ -83,11 +87,12 @@ namespace Semiodesk.Trinity
         /// Without one the term is the only one there is, and needs no remembering.
         /// </remarks>
         /// <param name="value">The value.</param>
-        public void AddOwn(HeldValue value)
+        /// <param name="held">The value as the resource holds it.</param>
+        public void AddOwn(HeldValue value, object held)
         {
             if (_records.TryGetValue(value, out Record record))
             {
-                AddTo(record.Written, value.Fragment);
+                AddWritten(record, value.Fragment, held);
             }
         }
 
@@ -111,6 +116,23 @@ namespace Semiodesk.Trinity
             return stored != null && stored._records.TryGetValue(value, out Record record) && record.Written.Count > 0
                 ? record.Written
                 : (IEnumerable<string>)new[] { value.Fragment };
+        }
+
+        /// <summary>
+        /// The terms a value is written as, for a writer that needs them as terms and not as SPARQL text:
+        /// what the store held for it, or the value itself.
+        /// </summary>
+        /// <remarks>
+        /// The same terms as <see cref="GetWritten"/>, so that a document states what a commit would store.
+        /// </remarks>
+        /// <param name="stored">The records of the resource, or <c>null</c> if it has none.</param>
+        /// <param name="value">The value.</param>
+        /// <param name="held">The value as the resource holds it.</param>
+        public static IEnumerable<object> GetWrittenTerms(StoredTerms stored, HeldValue value, object held)
+        {
+            return stored != null && stored._records.TryGetValue(value, out Record record) && record.Written.Count > 0
+                ? record.WrittenTerms
+                : (IEnumerable<object>)new[] { held };
         }
 
         /// <summary>
@@ -151,6 +173,15 @@ namespace Semiodesk.Trinity
             }
 
             return record;
+        }
+
+        private static void AddWritten(Record record, string stored, object term)
+        {
+            if (!record.Written.Contains(stored))
+            {
+                record.Written.Add(stored);
+                record.WrittenTerms.Add(term);
+            }
         }
 
         private static void AddTo(List<string> terms, string term)

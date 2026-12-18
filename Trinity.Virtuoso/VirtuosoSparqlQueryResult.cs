@@ -297,6 +297,7 @@ namespace Semiodesk.Trinity.Store.Virtuoso
         {
             Dictionary<string, Resource> result = new Dictionary<string, Resource>();
             Dictionary<string, List<Class>> types = new Dictionary<string, List<Class>>();
+            HashSet<string> blankNodes = new HashSet<string>();
             string s, p, o;
 
             // Collect all types for every resource in the types dictionary.
@@ -313,6 +314,13 @@ namespace Semiodesk.Trinity.Store.Virtuoso
                     if (!types.ContainsKey(s))
                     {
                         types.Add(s, new List<Class>());
+
+                        // Virtuoso spells a blank node nodeID://b10000, so only the cell can tell it from
+                        // an IRI.
+                        if (row[subjectColumn] is SqlExtendedString cell && cell.IsBlankId())
+                        {
+                            blankNodes.Add(s);
+                        }
                     }
 
                     if (OntologyDiscovery.Classes.ContainsKey(o))
@@ -341,7 +349,7 @@ namespace Semiodesk.Trinity.Store.Virtuoso
                     }
                     #endif
 
-                    Resource resource = (Resource)Activator.CreateInstance(classType[0], new UriRef(subject));
+                    Resource resource = (Resource)Activator.CreateInstance(classType[0], new UriRef(subject, blankNodes.Contains(subject)));
                     resource.SetModel(_model);
                     resource.IsNew = false;
 
