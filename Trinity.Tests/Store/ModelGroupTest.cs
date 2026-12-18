@@ -30,6 +30,7 @@ using Semiodesk.Trinity.Ontologies;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 
 namespace Semiodesk.Trinity.Tests.Store
 {
@@ -123,6 +124,71 @@ namespace Semiodesk.Trinity.Tests.Store
             Assert.AreEqual(u1, gr1.Uri);
             Assert.AreEqual(1, gr1.ListValues(rdf.type).Count());
             Assert.Contains(nco.Contact, gr1.ListValues(rdf.type).ToList());
+        }
+
+        /// <summary>
+        /// A group returns every resource of a type that one of its models holds, and none from a model outside
+        /// it (#56).
+        /// </summary>
+        [Test]
+        public virtual void GetResourcesOfATypeReadsEveryModelOfTheGroup()
+        {
+            var r1 = Model1.CreateResource<MappingTestClass>(BaseUri.GetUriRef("r1"));
+            r1.Commit();
+
+            var r2 = Model2.CreateResource<MappingTestClass>(BaseUri.GetUriRef("r2"));
+            r2.Commit();
+
+            var both = Store.CreateModelGroup(Model1.Uri, Model2.Uri);
+
+            CollectionAssert.AreEquivalent(new[] { r1.Uri, r2.Uri }, both.GetResources<MappingTestClass>().Select(r => r.Uri).ToList());
+
+            var first = Store.CreateModelGroup(Model1.Uri);
+
+            CollectionAssert.AreEquivalent(new[] { r1.Uri }, first.GetResources<MappingTestClass>().Select(r => r.Uri).ToList());
+        }
+
+        /// <summary>
+        /// A group holds the models it was made from, whichever overload makes it and whatever the static type
+        /// of the variable that holds the store (#68).
+        /// </summary>
+        /// <remarks>
+        /// A store that declared an overload <c>new</c> answered a call through its own type differently from a
+        /// call through <see cref="IStore"/>. Reflection finds the method a call through the store's own type
+        /// binds to.
+        /// </remarks>
+        [Test]
+        public virtual void AGroupHoldsTheModelsItWasMadeFrom()
+        {
+            var u1 = BaseUri.GetUriRef("r1");
+            var u2 = BaseUri.GetUriRef("r2");
+
+            var r1 = Model1.CreateResource(u1);
+            r1.AddProperty(rdf.type, nco.Contact);
+            r1.Commit();
+
+            var r2 = Model2.CreateResource(u2);
+            r2.AddProperty(rdf.type, nco.Contact);
+            r2.Commit();
+
+            Type type = Store.GetType();
+            MethodInfo fromModels = type.GetMethod(nameof(IStore.CreateModelGroup), new[] { typeof(IModel[]) });
+            MethodInfo fromUris = type.GetMethod(nameof(IStore.CreateModelGroup), new[] { typeof(Uri[]) });
+
+            var groups = new Dictionary<string, IModelGroup>
+            {
+                ["IStore, models"] = Store.CreateModelGroup(Model1, Model2),
+                ["IStore, URIs"] = Store.CreateModelGroup(Model1.Uri, Model2.Uri),
+                [type.Name + ", models"] = (IModelGroup)fromModels.Invoke(Store, new object[] { new[] { Model1, Model2 } }),
+                [type.Name + ", URIs"] = (IModelGroup)fromUris.Invoke(Store, new object[] { new Uri[] { Model1.Uri, Model2.Uri } }),
+            };
+
+            foreach (var group in groups)
+            {
+                Assert.AreEqual(2, group.Value.Count, group.Key);
+                Assert.IsTrue(group.Value.ContainsResource(u1), group.Key);
+                Assert.IsTrue(group.Value.ContainsResource(u2), group.Key);
+            }
         }
 
         [Test]

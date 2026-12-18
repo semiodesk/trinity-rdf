@@ -361,6 +361,42 @@ namespace Semiodesk.Trinity.Tests
         }
 
         /// <summary>
+        /// The query that fetches the subjects of a page parses, keeps the caller's whole order and reads only
+        /// the model (#73).
+        /// </summary>
+        /// <remarks>
+        /// Only Virtuoso's inferenced paging issues it, so no test ran it. It lost the space before the dataset
+        /// clause, declared a prefix without its namespace, and kept only bare variables of the order.
+        /// </remarks>
+        [TestCase("")]
+        [TestCase("LIMIT 10")]
+        [TestCase("ORDER BY ?s")]
+        [TestCase("ORDER BY DESC(?s)")]
+        [TestCase("ORDER BY ?o DESC(?s)")]
+        [TestCase("ORDER BY ASC(STR(?s)) DESC(?o = \"a \\\"b\\\" c\")")]
+        [TestCase("ORDER BY DESC(?s) LIMIT 10")]
+        public void TheQueryForAPagesSubjectsKeepsTheOrderAndTheModel(string order)
+        {
+            var model = StoreFactory.CreateStore("provider=dotnetrdf").GetModel(new Uri("http://example.org/model"));
+
+            var query = new SparqlQuery("PREFIX nco: <http://www.semanticdesktop.org/ontologies/2007/03/22/nco#> "
+                + "SELECT ?s ?p ?o WHERE { ?s ?p ?o . ?s a nco:Contact . } " + order);
+
+            string fetch = new SparqlQuery(SparqlSerializer.SerializeFetchUris(model, query, 1, 3)).ToString();
+
+            var parser = new VDS.RDF.Parsing.SparqlQueryParser();
+            VDS.RDF.Query.SparqlQuery parsed = parser.ParseFromString(fetch);
+            VDS.RDF.Query.SparqlQuery original = parser.ParseFromString(query.ToString());
+
+            Assert.AreEqual(original.OrderBy?.ToString(), parsed.OrderBy?.ToString(), fetch);
+            CollectionAssert.AreEqual(new[] { "s" }, parsed.Variables.Where(v => v.IsResultVariable).Select(v => v.Name).ToList(), fetch);
+            CollectionAssert.AreEqual(new[] { "http://example.org/model" },
+                parsed.DefaultGraphNames.OfType<VDS.RDF.IUriNode>().Select(n => n.Uri.OriginalString).ToList(), fetch);
+            Assert.AreEqual(1, parsed.Offset, fetch);
+            Assert.AreEqual(3, parsed.Limit, fetch);
+        }
+
+        /// <summary>
         /// The datatype IRI of a typed literal goes through the same hazard: interpolating the
         /// <see cref="Uri"/> would emit its display form. A custom datatype is the realistic case —
         /// the built-in ones are all <c>xsd:</c> and never percent-encoded.

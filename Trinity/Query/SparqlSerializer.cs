@@ -537,6 +537,33 @@ namespace Semiodesk.Trinity
         }
 
         /// <summary>
+        /// The query for every resource of a mapped type, with all its triples.
+        /// </summary>
+        /// <remarks>
+        /// Shared by a model and a model group, which run it through their own dataset. The group had no copy
+        /// and threw (#56).
+        /// </remarks>
+        /// <param name="type">A mapped type with a constructor taking a URI.</param>
+        internal static string GenerateTypedResourcesQuery(Type type)
+        {
+            var instance = (Resource)Activator.CreateInstance(type, new UriRef("urn:"));
+
+            StringBuilder queryBuilder = new StringBuilder();
+            queryBuilder.Append("SELECT ?s ?p ?o WHERE { ?s ?p ?o . ");
+
+            foreach (Class rdfClass in instance.GetTypes())
+            {
+                // SerializeUri, not the raw Uri: interpolating one calls Uri.ToString(), which returns
+                // the display form and unescapes percent-encoding. See ADR-0046.
+                queryBuilder.Append($"?s a {SerializeUri(rdfClass.Uri)} . ");
+            }
+
+            queryBuilder.Append("}");
+
+            return queryBuilder.ToString();
+        }
+
+        /// <summary>
         /// Splits a set of subjects into <c>VALUES</c> blocks of at most
         /// <paramref name="batchSize"/> entries, dropping the ones SPARQL cannot address.
         /// </summary>
@@ -894,14 +921,16 @@ namespace Semiodesk.Trinity
             string orderby = query.GetRootOrderByClause();
 
             StringBuilder queryBuilder = new StringBuilder();
-            
-            foreach(string prefix in query.GetDeclaredPrefixes())
-            {
-                queryBuilder.Append($"PREFIX <{prefix}> ");
-            }
 
+            // No prefix declarations, as in the other queries built from a caller's: parsing the result declares
+            // every registered prefix it uses. GetDeclaredPrefixes() gives only the names, and the PREFIX <name>
+            // written from them was a syntax error for any query that declared one (#73).
             queryBuilder.Append("SELECT DISTINCT ");
             queryBuilder.Append(variable);
+
+            // The dataset clause does not start with a space. Without one, Virtuoso read the variable and FROM as
+            // one name, ?sFROM, and the model's IRI as a second column (#73).
+            queryBuilder.Append(' ');
             queryBuilder.Append(from);
             queryBuilder.Append(" WHERE { ");
             queryBuilder.Append(where);

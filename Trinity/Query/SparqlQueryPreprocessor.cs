@@ -362,27 +362,27 @@ namespace Semiodesk.Trinity
                 return "";
             }
 
+            int start = Tokens.FindIndex(i, t => t.TokenType == Token.ORDERBY);
+
+            if (start < 0)
+            {
+                return "";
+            }
+
+            // Every condition up to the next solution modifier, written back as the rest of the query is. Only
+            // ORDER BY and bare variables were kept, so ORDER BY DESC(?s) became a bare ORDER BY (#73).
             StringBuilder resultBuilder = new StringBuilder();
 
-            bool orderby = false;
-
-            while (i < Tokens.Count)
+            for (int j = start; j < Tokens.Count; j++)
             {
-                IToken token = Tokens[i];
+                int type = Tokens[j].TokenType;
 
-                orderby = token.TokenType == Token.ORDERBY || orderby && token.TokenType == Token.VARIABLE;
-
-                if (orderby)
-                {
-                    resultBuilder.Append(token.Value);
-                    resultBuilder.Append(' ');
-                }
-                else if (resultBuilder.Length > 0)
+                if (type == Token.LIMIT || type == Token.OFFSET || type == Token.VALUES || type == Token.EOF)
                 {
                     break;
                 }
 
-                i++;
+                AppendToken(resultBuilder, j);
             }
 
             return resultBuilder.ToString();

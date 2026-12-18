@@ -198,6 +198,21 @@ When upgrading from rc.6:
   Multilingual Plane in a form no RDF parser accepts: in N-Triples and N-Quads always, in Turtle and N3 for
   a graph with about one triple per subject, and in their zipped variants.
 
+**Model groups and queries:**
+
+- **`GetResources<T>()` on a model group threw `NotImplementedException`**
+  ([#56](https://github.com/semiodesk/trinity-rdf/issues/56)). It now returns every resource of the type that
+  one of the group's models holds, as on a single model.
+- **`CreateModelGroup(models)` returned an empty group** on a SPARQL endpoint store, and on the in-memory store
+  when called through its own type rather than `IStore`
+  ([#68](https://github.com/semiodesk/trinity-rdf/issues/68)). An empty group reads nothing and reports no
+  error.
+- **Virtuoso: a page of a query run with inference, `GetResources<T>(offset, limit)`, always threw**
+  ([#73](https://github.com/semiodesk/trinity-rdf/issues/73)). The query for the page's subjects had three
+  defects: it named the variable and the dataset clause as one, so it would also have read the whole store;
+  it declared a prefix without its namespace; and it kept only the bare variables of the order, so
+  `ORDER BY DESC(?s)` became a syntax error. Ordering the page took time quadratic in its size.
+
 ### Changed
 
 - Exports in the five text formats are faster and smaller. Writing 200,000 triples takes half the time in
@@ -209,6 +224,9 @@ When upgrading from rc.6:
 
 Found while testing this release, measured on all five stores, and open:
 
+- **Virtuoso: a page of a query result, `GetResources<T>(offset, limit)`, throws `KeyNotFoundException` if the
+  query declares a prefix that is not registered** through `OntologyDiscovery`. Only Virtuoso pages a query
+  result; the other stores throw `NotImplementedException`.
 - **Fuseki: replacing a graph percent-encodes every IRI with a character outside ASCII**, so
   `http://example.org/Müller` is not found afterwards. Reading with `update: true` is not affected. The cause
   is in dotNetRDF's connector. See [`known-test-failures.md`](doc/known-test-failures.md).
