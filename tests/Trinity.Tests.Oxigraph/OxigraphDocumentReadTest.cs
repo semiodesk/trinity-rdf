@@ -24,11 +24,30 @@
 //
 // Copyright (c) Semiodesk GmbH 2026
 
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using NUnit.Framework;
 using Semiodesk.Trinity.Tests.Store;
+using VDS.RDF;
 
 namespace Semiodesk.Trinity.Tests.Oxigraph
 {
     [TestFixture]
-    public class OxigraphDocumentReadTest : DocumentReadTest<OxigraphTestSetup> { }
+    public class OxigraphDocumentReadTest : DocumentReadTest<OxigraphTestSetup>
+    {
+        /// <summary>
+        /// Oxigraph keeps one datatype for all integers, see <c>doc/known-test-failures.md</c>.
+        /// </summary>
+        protected override IEnumerable<Triple> GetStoredForm(IEnumerable<Triple> sent)
+        {
+            const string xsd = "http://www.w3.org/2001/XMLSchema#";
+
+            var factory = new NodeFactory();
+
+            return sent.Select(t => t.Object is ILiteralNode literal && literal.DataType?.OriginalString == xsd + "int"
+                ? new Triple(t.Subject, t.Predicate, factory.CreateLiteralNode(literal.Value, new Uri(xsd + "integer")))
+                : t);
+        }
+    }
 }

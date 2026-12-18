@@ -399,7 +399,7 @@ namespace Semiodesk.Trinity.Store.Oxigraph
         /// "High speed mode", which it picks for a graph of about one triple per subject, writes an emoji as the
         /// escapes of its two UTF-16 halves, and Oxigraph refuses the document with HTTP 400. The compression
         /// level above <c>Medium</c> abbreviates lists, and the search for them overflows the stack or never
-        /// ends when a list continues into itself (ADR-0055).
+        /// ends when a list continues into itself (ADR-0057).
         /// </remarks>
         private static CompressingTurtleWriter CreateWriter()
         {

@@ -27,6 +27,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Linq;
 using System.Text;
 using System.Xml;
@@ -68,6 +69,10 @@ namespace Semiodesk.Trinity
             public static Uri _decimal = new Uri(ns, "#decimal");
             public static Uri nonNegativeInteger = new Uri(ns, "#nonNegativeInteger");
             public static Uri anyUri = new Uri(ns, "#anyURI");
+            public static Uri _byte = new Uri(ns, "#byte");
+            public static Uri _ubyte = new Uri(ns, "#unsignedByte");
+            public static Uri time = new Uri(ns, "#time");
+            public static Uri _string = new Uri(ns, "#string");
         }
 
         /// <summary>
@@ -75,6 +80,8 @@ namespace Semiodesk.Trinity
         /// </summary>
         protected static Dictionary<Type, Uri> NativeToXsd = new Dictionary<Type, Uri>()
         {
+            {typeof(sbyte), Xsd._byte},
+            {typeof(byte), Xsd._ubyte},
             {typeof(Int16), Xsd._short},
             {typeof(Int32), Xsd._int},
             {typeof(Int64), Xsd._long},
@@ -91,6 +98,7 @@ namespace Semiodesk.Trinity
             {typeof(AnyUri), Xsd.anyUri},
 #if NET6_0_OR_GREATER
             {typeof(DateOnly), Xsd.date},
+            {typeof(TimeOnly), Xsd.time},
 #endif
         };
 
@@ -101,6 +109,8 @@ namespace Semiodesk.Trinity
         {
             
             {Xsd.nonNegativeInteger.AbsoluteUri, typeof(UInt64)},
+            {Xsd._byte.AbsoluteUri, typeof(sbyte)},
+            {Xsd._ubyte.AbsoluteUri, typeof(byte)},
             {Xsd._short.AbsoluteUri, typeof(Int16)},
             {Xsd._int.AbsoluteUri, typeof(Int32)},
             {Xsd._long.AbsoluteUri, typeof(Int64)},
@@ -117,6 +127,7 @@ namespace Semiodesk.Trinity
             {Xsd.anyUri.AbsoluteUri, typeof(AnyUri)},
 #if NET6_0_OR_GREATER
             {Xsd.date.AbsoluteUri, typeof(DateOnly)},
+            {Xsd.time.AbsoluteUri, typeof(TimeOnly)},
 #endif
         };
 
@@ -125,6 +136,8 @@ namespace Semiodesk.Trinity
         /// </summary>
         protected static Dictionary<Type, ObjectSerializationDelegate> Serializers = new Dictionary<Type, ObjectSerializationDelegate>()
         {
+            {typeof(sbyte), SerializeSByte},
+            {typeof(byte), SerializeByte},
             {typeof(Int16), SerializeInt16},
             {typeof(Int32), SerializeInt32},
             {typeof(Int64), SerializeInt64},
@@ -146,6 +159,7 @@ namespace Semiodesk.Trinity
             {typeof(byte[]), SerializeByteArray},
 #if NET6_0_OR_GREATER
             {typeof(DateOnly), SerializeDate},
+            {typeof(TimeOnly), SerializeTime},
 #endif
         };
 
@@ -154,6 +168,9 @@ namespace Semiodesk.Trinity
         /// </summary>
         static Dictionary<string, ObjectDeserializationDelegate> Deserializers = new Dictionary<string, ObjectDeserializationDelegate>()
         {
+            {Xsd._string.AbsoluteUri, DeserializeString},
+            {Xsd._byte.AbsoluteUri, DeserializeSByte},
+            {Xsd._ubyte.AbsoluteUri, DeserializeByte},
             {Xsd._short.AbsoluteUri, DeserializeInt16},
             {Xsd._int.AbsoluteUri, DeserializeInt32},
             {Xsd._long.AbsoluteUri, DeserializeInt64},
@@ -164,6 +181,9 @@ namespace Semiodesk.Trinity
             {Xsd.integer.AbsoluteUri, DeserializeInteger},
             {Xsd.datetime.AbsoluteUri, DeserializeDateTime},
             {Xsd.date.AbsoluteUri, DeserializeDate},
+#if NET6_0_OR_GREATER
+            {Xsd.time.AbsoluteUri, DeserializeTime},
+#endif
             {Xsd.duration.AbsoluteUri, DeserializeTimeSpan},
             {Xsd.boolean.AbsoluteUri, DeserializeBool},
             {Xsd._decimal.AbsoluteUri, DeserializeDecimal},
@@ -381,6 +401,16 @@ namespace Semiodesk.Trinity
         {
             return ((DateOnly)obj).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         }
+
+        /// <summary>
+        /// Serialize a TimeOnly to the lexical form of an <c>xsd:time</c>.
+        /// </summary>
+        /// <param name="obj">A <c>TimeOnly</c>.</param>
+        /// <returns>The time as <c>HH:mm:ss</c>, with a fraction only if there is one, and no zone.</returns>
+        public static string SerializeTime(object obj)
+        {
+            return ((TimeOnly)obj).ToString("HH:mm:ss.FFFFFFF", CultureInfo.InvariantCulture);
+        }
 #endif
 
         /// <summary>
@@ -420,6 +450,26 @@ namespace Semiodesk.Trinity
         public static string SerializeBool(object obj)
         {
             return XmlConvert.ToString((bool)obj).ToString();
+        }
+
+        /// <summary>
+        /// Serialize an sbyte, the .NET type of an <c>xsd:byte</c>.
+        /// </summary>
+        /// <param name="obj">An <see cref="sbyte"/>.</param>
+        /// <returns>The lexical form.</returns>
+        public static string SerializeSByte(object obj)
+        {
+            return XmlConvert.ToString((sbyte)obj);
+        }
+
+        /// <summary>
+        /// Serialize a byte, the .NET type of an <c>xsd:unsignedByte</c>.
+        /// </summary>
+        /// <param name="obj">A <see cref="byte"/>.</param>
+        /// <returns>The lexical form.</returns>
+        public static string SerializeByte(object obj)
+        {
+            return XmlConvert.ToString((byte)obj);
         }
 
         /// <summary>
@@ -534,40 +584,130 @@ namespace Semiodesk.Trinity
         }
 
         /// <summary>
-        /// Deserialize string with given type uri.
+        /// Reads a literal, given its text and datatype, into the .NET type that holds it.
         /// </summary>
-        /// <param name="str">The value as string.</param>
-        /// <param name="typeUri">The xsd type.</param>
-        /// <returns>The value in its correct type.</returns>
+        /// <param name="str">The text of the literal.</param>
+        /// <param name="typeUri">The datatype of the literal.</param>
+        /// <returns>The value, or a <see cref="TypedLiteral"/> if no .NET type holds it.</returns>
         /// <remarks>
-        /// A lexical form the datatype's deserializer cannot read - out of range, or malformed - comes back
-        /// as the lexical string rather than throwing. It used to throw, and because every value of a query
-        /// passes through here, one such literal failed the whole read: every row of <c>GetBindings</c>,
-        /// and every resource of a <c>GetResources</c>. As a string it is refused by every mapping but a
-        /// <c>string</c> one, so it lands among the unmapped values and stays reachable through
-        /// <c>ListValues</c>, as a refused numeric conversion does (ADR-0040, ADR-0053).
+        /// <para>
+        /// A datatype with no .NET type, and text its datatype cannot be read from - out of range, or
+        /// malformed - both come back as a <see cref="TypedLiteral"/>. The first used to be a plain string,
+        /// which is written back as an <c>xsd:string</c>; the second threw, and because every value of a
+        /// query passes through here, one such literal failed the whole read (ADR-0053, ADR-0056).
+        /// </para>
+        /// <para>
+        /// A datatype that cannot be written into SPARQL is the exception and still reads as a string. The
+        /// commit snapshot serializes every value of a resource on read, so a literal holding one would make
+        /// its resource unreadable.
+        /// </para>
         /// </remarks>
         public static object DeserializeString(string str, Uri typeUri)
         {
-            if (Deserializers.TryGetValue(typeUri.AbsoluteUri, out var deserialize))
+            if (Deserializers.TryGetValue(typeUri.OriginalString, out var deserialize))
             {
                 try
                 {
                     return deserialize(str);
                 }
-                catch (FormatException)
-                {
-                    return str;
-                }
-                catch (OverflowException)
-                {
-                    return str;
-                }
+                catch (FormatException) { }
+                catch (OverflowException) { }
             }
-            else
+
+            return SparqlSerializer.IsWritableIriRef(typeUri) ? new TypedLiteral(str, typeUri) : (object)str;
+        }
+
+        /// <summary>
+        /// Reads a stored RDF term into the .NET value it is read as.
+        /// </summary>
+        /// <remarks>
+        /// The second half of reading: a store's result reader turns what its driver returned into the exact
+        /// term, and this turns that into a value, so every store decides it alike. Public because the store
+        /// adapters are separate assemblies (ADR-0056).
+        /// </remarks>
+        /// <param name="term">A <see cref="TypedLiteral"/>, or any other term, which is its own value.</param>
+        /// <returns>The value.</returns>
+        [EditorBrowsable(EditorBrowsableState.Never)]
+        public static object DeserializeTerm(object term)
+        {
+            return term is TypedLiteral literal ? DeserializeString(literal.Value, literal.Datatype) : term;
+        }
+
+        /// <summary>
+        /// Indicates whether a term is what Trinity itself writes for a value.
+        /// </summary>
+        /// <remarks>
+        /// Asked once per literal read, so it compares the parts instead of serializing both.
+        /// </remarks>
+        /// <param name="term">A stored term.</param>
+        /// <param name="value">The value it was read as.</param>
+        /// <returns><c>true</c> if writing the value would write the same term.</returns>
+        internal static bool IsWrittenAs(object term, object value)
+        {
+            if (!(term is TypedLiteral literal) || value is TypedLiteral)
             {
-                return str;
+                return term.Equals(value);
             }
+
+            Type type = value.GetType();
+
+            return HasXsdTypeUri(type)
+                && string.Equals(GetXsdTypeUri(type).OriginalString, literal.Datatype.OriginalString, StringComparison.Ordinal)
+                && string.Equals(SerializeObject(value), literal.Value, StringComparison.Ordinal);
+        }
+
+        /// <summary>
+        /// Indicates whether a type is the one an <c>xsd:time</c> is read as.
+        /// </summary>
+        /// <param name="type">A .NET type, or <c>null</c>.</param>
+        /// <returns><c>true</c> for <c>TimeOnly</c>, which the netstandard2.0 build does not have.</returns>
+        internal static bool IsTime(Type type)
+        {
+#if NET6_0_OR_GREATER
+            return type == typeof(TimeOnly);
+#else
+            return false;
+#endif
+        }
+
+        /// <summary>
+        /// Indicates whether a <see cref="string"/> member receives the text of a value from the store.
+        /// </summary>
+        /// <remarks>
+        /// True for what had no .NET type before 2.0 and so always reached a <see cref="string"/> as text. A model
+        /// declared then keeps reading its <c>xsd:token</c> or <c>xsd:time</c> data (ADR-0056).
+        /// </remarks>
+        /// <param name="value">The value a literal is read as.</param>
+        /// <returns><c>true</c> if a <see cref="string"/> receives its text.</returns>
+        internal static bool IsReadAsText(object value)
+        {
+#if NET6_0_OR_GREATER
+            if (value is TimeOnly)
+            {
+                return true;
+            }
+#endif
+            return value is TypedLiteral || value is byte || value is sbyte;
+        }
+
+        /// <summary>
+        /// Deserialize an <c>xsd:byte</c>, which is signed.
+        /// </summary>
+        /// <param name="str">The serialized byte.</param>
+        /// <returns>An <see cref="sbyte"/>.</returns>
+        public static object DeserializeSByte(string str)
+        {
+            return XmlConvert.ToSByte(str);
+        }
+
+        /// <summary>
+        /// Deserialize an <c>xsd:unsignedByte</c>.
+        /// </summary>
+        /// <param name="str">The serialized byte.</param>
+        /// <returns>A <see cref="byte"/>.</returns>
+        public static object DeserializeByte(string str)
+        {
+            return XmlConvert.ToByte(str);
         }
 
         /// <summary>
@@ -600,7 +740,7 @@ namespace Semiodesk.Trinity
         /// the <c>xsd:long</c> Trinity writes. Reading it as an <c>Int32</c> overflowed (#54). A value that
         /// fits stays an <c>Int32</c>, so what an <c>int</c> property receives does not change, and ADR-0040's
         /// conversion narrows or widens the rest into the declared type. A value beyond <c>decimal</c>
-        /// overflows, which <see cref="DeserializeString(string, Uri)"/> turns into the lexical string.
+        /// overflows, which <see cref="DeserializeString(string, Uri)"/> turns into a <see cref="TypedLiteral"/>.
         /// </remarks>
         /// <param name="str">The serialized integer.</param>
         /// <returns>An <c>Int32</c>, <c>Int64</c> or <c>decimal</c>.</returns>
@@ -731,7 +871,7 @@ namespace Semiodesk.Trinity
         /// <c>xsd:dateTime</c>. A date has no time and no instant, so it is read as a calendar date. A
         /// zone offset is accepted and dropped: <c>DateOnly</c> cannot hold it, so a zoned date writes back
         /// zone-less. A year outside 1 to 9999 is a <see cref="FormatException"/>, which
-        /// <see cref="DeserializeString(string, Uri)"/> turns into the lexical string (ADR-0053).
+        /// <see cref="DeserializeString(string, Uri)"/> turns into a <see cref="TypedLiteral"/> (ADR-0056).
         /// </remarks>
         /// <param name="str">The serialized date.</param>
         /// <returns>A <c>DateOnly</c>, or a <see cref="DateTime"/> on netstandard2.0.</returns>
@@ -761,15 +901,64 @@ namespace Semiodesk.Trinity
                  char.IsDigit(zone[1]) && char.IsDigit(zone[2]) && char.IsDigit(zone[4]) && char.IsDigit(zone[5]));
         }
 
+#if NET6_0_OR_GREATER
+        /// <summary>
+        /// Deserialize an <c>xsd:time</c> into a <c>TimeOnly</c>.
+        /// </summary>
+        /// <remarks>
+        /// As for a date, a zone offset is accepted and dropped, because <c>TimeOnly</c> cannot hold it; an
+        /// unedited value keeps it in the store. <c>24:00:00</c>, which is midnight at the end of the day, and
+        /// a fraction finer than 100 ns have no <c>TimeOnly</c> and are a <see cref="FormatException"/>, which
+        /// <see cref="DeserializeString(string, Uri)"/> turns into a <see cref="TypedLiteral"/> (ADR-0056).
+        /// </remarks>
+        /// <param name="str">The serialized time.</param>
+        /// <returns>A <c>TimeOnly</c>.</returns>
+        public static object DeserializeTime(string str)
+        {
+            int zone = str.IndexOfAny(new[] { 'Z', '+', '-' });
+            string time = zone < 0 ? str : str.Substring(0, zone);
 
+            if ((zone >= 0 && !IsZoneDesignator(str.Substring(zone))) ||
+                !TimeOnly.TryParseExact(time, "HH:mm:ss.FFFFFFF", CultureInfo.InvariantCulture, DateTimeStyles.None, out TimeOnly result))
+            {
+                throw new FormatException($"'{str}' is not an xsd:time a TimeOnly can hold.");
+            }
+
+            return result;
+        }
+#endif
 
         /// <summary>
-        /// Deserialize a TimeSpan from a string.
+        /// Deserialize an <c>xsd:duration</c> into a <see cref="TimeSpan"/>.
         /// </summary>
-        /// <param name="str">The serialized TimeSpan</param>
-        /// <returns>A TimeSpan value</returns>
+        /// <remarks>
+        /// A duration of years or months is refused: how long it is depends on when it starts, so a
+        /// <see cref="TimeSpan"/> cannot hold one. .NET counts a year as 365 days and a month as 30, and
+        /// <c>P1Y</c> was written back as <c>P365D</c>, a different value. The <see cref="FormatException"/>
+        /// makes <see cref="DeserializeString(string, Uri)"/> return a <see cref="TypedLiteral"/> (ADR-0056).
+        /// </remarks>
+        /// <param name="str">The serialized duration.</param>
+        /// <returns>A <see cref="TimeSpan"/>.</returns>
         public static object DeserializeTimeSpan(string str)
         {
+            bool nonZero = false;
+
+            // Up to the 'T', where an 'M' stops meaning months and starts meaning minutes.
+            foreach (char c in str)
+            {
+                if (c == 'T')
+                {
+                    break;
+                }
+
+                if ((c == 'Y' || c == 'M') && nonZero)
+                {
+                    throw new FormatException($"'{str}' has years or months, which a TimeSpan cannot hold.");
+                }
+
+                nonZero = char.IsDigit(c) && (nonZero || c != '0');
+            }
+
             return XmlConvert.ToTimeSpan(str);
         }
 

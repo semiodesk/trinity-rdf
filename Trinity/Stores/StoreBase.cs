@@ -333,7 +333,7 @@ namespace Semiodesk.Trinity
         /// False if the resource has never been synchronized, so no delta can be computed and the caller
         /// must fall back to replacing the whole resource.
         /// </returns>
-        protected static bool TryBuildDeltaUpdate(Resource resource, Uri modelUri, bool ignoreUnmappedProperties, out string updateString)
+        protected bool TryBuildDeltaUpdate(Resource resource, Uri modelUri, bool ignoreUnmappedProperties, out string updateString)
         {
             updateString = null;
 
@@ -348,43 +348,66 @@ namespace Semiodesk.Trinity
             }
 
             var subject = SparqlSerializer.SerializeUri(resource.Uri);
-            var update = new StringBuilder();
 
-            // GRAPH-qualified, not WITH-scoped: a graph-scoped modify against a graph holding no
-            // triples silently applies nothing on Jena. See UpdateResources for the measurement.
-            var graph = SparqlSerializer.SerializeIriRef(modelUri);
-
-            if (deleted.Count > 0)
-            {
-                update.AppendFormat("DELETE {{ GRAPH {0} {{ {1} }} }} ", graph, SerializeTripleBlock(subject, deleted));
-            }
-
-            if (inserted.Count > 0)
-            {
-                update.AppendFormat("INSERT {{ GRAPH {0} {{ {1} }} }} ", graph, SerializeTripleBlock(subject, inserted));
-            }
-
-            // An empty pattern yields exactly one solution, so the ground templates apply once.
-            update.Append("WHERE {}");
-
-            updateString = update.ToString();
+            updateString = BuildGroundUpdate(
+                SparqlSerializer.SerializeIriRef(modelUri),
+                SerializeTriples(subject, deleted),
+                SerializeTriples(subject, inserted));
 
             return true;
         }
 
         /// <summary>
-        /// Joins <c>predicate object</c> fragments into a triple block for a single subject.
+        /// Builds the update that removes some triples from a graph and adds others.
         /// </summary>
-        protected static string SerializeTripleBlock(string subject, IEnumerable<string> predicateObjects)
+        /// <remarks>
+        /// The one place a commit's delta becomes SPARQL, for a single resource and for a batch, so a store
+        /// that cannot run this form overrides it once.
+        /// </remarks>
+        /// <param name="graph">The target graph, already serialized as an <c>IRIREF</c>.</param>
+        /// <param name="deleted">Triples with no variables, each with its final dot. May be empty.</param>
+        /// <param name="inserted">Triples with no variables, each with its final dot. May be empty.</param>
+        /// <returns>The update.</returns>
+        protected virtual string BuildGroundUpdate(string graph, ICollection<string> deleted, ICollection<string> inserted)
         {
-            var result = new StringBuilder();
+            var update = new StringBuilder();
 
-            foreach (var predicateObject in predicateObjects)
+            // GRAPH-qualified, not WITH-scoped: a graph-scoped modify against a graph holding no
+            // triples silently applies nothing on Jena. See UpdateResources for the measurement.
+            if (deleted.Count > 0)
             {
-                result.AppendFormat("{0} {1}. ", subject, predicateObject);
+                update.AppendFormat("DELETE {{ GRAPH {0} {{ {1} }} }} ", graph, string.Join(" ", deleted));
             }
 
-            return result.ToString();
+            if (inserted.Count > 0)
+            {
+                update.AppendFormat("INSERT {{ GRAPH {0} {{ {1} }} }} ", graph, string.Join(" ", inserted));
+            }
+
+            // An empty pattern yields exactly one solution, so the ground templates apply once.
+            update.Append("WHERE {}");
+
+            return update.ToString();
+        }
+
+        /// <summary>
+        /// Turns <c>predicate object</c> fragments into triples of a single subject.
+        /// </summary>
+        private static List<string> SerializeTriples(string subject, IEnumerable<string> predicateObjects)
+        {
+            return predicateObjects.Select(predicateObject => subject + " " + predicateObject + ".").ToList();
+        }
+
+        /// <summary>
+        /// The triples a resource is written as, each with its final dot.
+        /// </summary>
+        /// <param name="resource">The resource to write.</param>
+        /// <param name="ignoreUnmappedProperties">Set this to true to write only mapped properties.</param>
+        protected static List<string> SerializeTriples(Resource resource, bool ignoreUnmappedProperties)
+        {
+            return SerializeTriples(
+                SparqlSerializer.SerializeUri(resource.Uri),
+                SparqlSerializer.SerializeWrittenTerms(resource, ignoreUnmappedProperties));
         }
 
         /// <summary>
@@ -407,8 +430,8 @@ namespace Semiodesk.Trinity
 
             // Resources that have been synchronized are written as a delta, exactly as in
             // UpdateResource — a bulk write must not erase other writers' values either.
-            StringBuilder deltaDelete = new StringBuilder();
-            StringBuilder deltaInsert = new StringBuilder();
+            var deltaDelete = new List<string>();
+            var deltaInsert = new List<string>();
 
             // Resources without a baseline still have to be replaced wholesale.
             var wholesale = new List<Resource>();
@@ -419,15 +442,8 @@ namespace Semiodesk.Trinity
                 {
                     var subject = SparqlSerializer.SerializeUri(res.Uri);
 
-                    if (deleted.Count > 0)
-                    {
-                        deltaDelete.Append(SerializeTripleBlock(subject, deleted));
-                    }
-
-                    if (inserted.Count > 0)
-                    {
-                        deltaInsert.Append(SerializeTripleBlock(subject, inserted));
-                    }
+                    deltaDelete.AddRange(SerializeTriples(subject, deleted));
+                    deltaInsert.AddRange(SerializeTriples(subject, inserted));
                 }
                 else
                 {
@@ -445,23 +461,11 @@ namespace Semiodesk.Trinity
             // as it inserts. Verified against Fuseki 5.1.0 with raw curl for all three shapes: a
             // wholesale write into a fresh graph, a delta into a fresh graph, and a wholesale write
             // that must replace existing triples.
-            if (deltaDelete.Length > 0 || deltaInsert.Length > 0)
+            if (deltaDelete.Count > 0 || deltaInsert.Count > 0)
             {
-                var delta = new StringBuilder();
+                string delta = BuildGroundUpdate(graph, deltaDelete, deltaInsert);
 
-                if (deltaDelete.Length > 0)
-                {
-                    delta.AppendFormat("DELETE {{ GRAPH {0} {{ {1} }} }} ", graph, deltaDelete);
-                }
-
-                if (deltaInsert.Length > 0)
-                {
-                    delta.AppendFormat("INSERT {{ GRAPH {0} {{ {1} }} }} ", graph, deltaInsert);
-                }
-
-                delta.Append("WHERE {}");
-
-                ExecuteNonQuery(new SparqlUpdate(delta.ToString()), transaction);
+                ExecuteNonQuery(new SparqlUpdate(delta), transaction);
             }
 
             WriteWholesale(wholesale, graph, transaction, ignoreUnmappedProperties, nameof(resources));
@@ -573,6 +577,60 @@ namespace Semiodesk.Trinity
         }
 
         /// <summary>
+        /// Writes statements to the given stream, with their terms as they are.
+        /// </summary>
+        /// <param name="stream">Stream to which the content should be written.</param>
+        /// <param name="statements">The statements.</param>
+        /// <param name="format">The serialization format.</param>
+        /// <param name="leaveOpen">Indicates if the stream should be left open after writing completes.</param>
+        public void Write(Stream stream, IEnumerable<Statement> statements, RdfSerializationFormat format, bool leaveOpen = false)
+        {
+            using (var graph = new Graph())
+            {
+                // By identifier, so one blank node stays one. Its label is not kept: a store's own form of it,
+                // such as Virtuoso's nodeID://b1, is no label in any of the formats.
+                var blankNodes = new Dictionary<string, INode>();
+
+                // Not the UriRef itself: its hash code differs from a Uri's, so dotNetRDF would not find such a
+                // node where it looks one up by a Uri of its own, as its writers do.
+                Uri ToUri(UriRef uri) => new Uri(uri.OriginalString);
+
+                INode ToNode(object term)
+                {
+                    switch (term)
+                    {
+                        case UriRef uri when uri.IsBlankId:
+                            if (!blankNodes.TryGetValue(uri.OriginalString, out INode blankNode))
+                            {
+                                blankNodes[uri.OriginalString] = blankNode = graph.CreateBlankNode();
+                            }
+
+                            return blankNode;
+
+                        case UriRef uri:
+                            return graph.CreateUriNode(ToUri(uri));
+
+                        case LangString langString:
+                            return graph.CreateLiteralNode(langString.Value, langString.Language);
+
+                        case TypedLiteral literal:
+                            return graph.CreateLiteralNode(literal.Value, ToUri(literal.Datatype));
+
+                        default:
+                            return graph.CreateLiteralNode((string)term);
+                    }
+                }
+
+                foreach (Statement statement in statements)
+                {
+                    graph.Assert(new Triple(ToNode(statement.Subject), ToNode(statement.Predicate), ToNode(statement.Object)));
+                }
+
+                Write(stream, graph, format, leaveOpen);
+            }
+        }
+
+        /// <summary>
         /// Writes a serialized graph to the given stream. See allowed <see cref="RdfSerializationFormat">formats</see>.
         /// </summary>
         /// <param name="stream">Stream to which the content should be written.</param>
@@ -633,7 +691,7 @@ namespace Semiodesk.Trinity
 
                     case RdfSerializationFormat.RdfXml:
                         // Medium is the highest level at which dotNetRDF does not look for lists to
-                        // abbreviate, a search that never ends for a list that runs in a circle (ADR-0055).
+                        // abbreviate, a search that never ends for a list that runs in a circle (ADR-0057).
                         new RdfXmlWriter(WriterCompressionLevel.Medium).Save(graph, writer, true);
                         break;
 

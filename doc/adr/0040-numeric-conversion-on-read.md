@@ -113,6 +113,9 @@ may rely on.
   their 64-bit siblings `Int64Test`/`Uint64Test`, each naming the datatype. They remain evidence of the
   store-fidelity divergence that let the original defect go unnoticed, and must be restored if `ListValues`
   is ever given a CLR-type-fidelity guarantee.
+  - [0056](0056-a-literal-keeps-its-term.md) found the cause for `xsd:short` and its siblings: Virtuoso
+    turns every integer datatype into `xsd:integer` in the `INSERT` template a commit uses. `INSERT DATA`
+    keeps them.
 
 ## Related
 - [0017](0017-resources-open-mapped-and-dynamic.md), [0018](0018-decorators-are-syntactic-sugar.md),

@@ -53,12 +53,10 @@ namespace Semiodesk.Trinity
         /// document.
         /// </para>
         /// <para>
-        /// <b>The values are the resource's .NET values, not the literals in the store.</b> A resource read
-        /// from a model is therefore written with another datatype where .NET has no type for the stored one:
-        /// an <c>xsd:integer</c> as <c>xsd:int</c>, <c>xsd:long</c> or <c>xsd:decimal</c>, and an
-        /// <c>xsd:gYear</c>, an <c>xsd:time</c> or a datatype of your own as a plain string. An
-        /// <c>xsd:duration</c> with years or months is written in days, and an <c>xsd:dateTime</c> in UTC.
-        /// For an exact copy, export the model with <see cref="IModel.Write(Stream, RdfSerializationFormat, INamespaceMap, Uri, bool)"/>.
+        /// A literal is written as <see cref="ITransactional.Commit"/> would write it. A value read from the store
+        /// and not changed since is written as the store held it, also where its .NET value would be written
+        /// otherwise: an <c>xsd:integer</c> read into an <c>int</c> stays an <c>xsd:integer</c>. A value set or
+        /// changed is written with the datatype of its .NET type.
         /// </para>
         /// <para>
         /// IRIs are written exactly as they are spelled. RDF/XML and RDF/JSON cannot do that for an IRI that
@@ -162,6 +160,10 @@ namespace Semiodesk.Trinity
 
             INode subject = CreateNode(factory, blankNodes, resource.Uri);
 
+            // A literal the store holds in another form than Trinity's is written as it is stored, as Commit()
+            // writes it (ADR-0056). Only a resource read from a store has such records.
+            StoredTerms stored = (resource as Resource)?.StoredTerms;
+
             foreach (Tuple<Property, object> value in resource.ListValues())
             {
                 if (value.Item2 == null)
@@ -169,10 +171,16 @@ namespace Semiodesk.Trinity
                     continue;
                 }
 
-                triples.Add(new Triple(
-                    subject,
-                    CreateNode(factory, blankNodes, value.Item1.Uri),
-                    CreateNode(factory, blankNodes, value.Item2)));
+                INode predicate = CreateNode(factory, blankNodes, value.Item1.Uri);
+
+                IEnumerable<object> terms = stored == null
+                    ? new[] { value.Item2 }
+                    : StoredTerms.GetWrittenTerms(stored, new HeldValue(value.Item1, value.Item2), value.Item2);
+
+                foreach (object term in terms)
+                {
+                    triples.Add(new Triple(subject, predicate, CreateNode(factory, blankNodes, term)));
+                }
             }
 
             return triples;
@@ -196,6 +204,12 @@ namespace Semiodesk.Trinity
 
                 case LangString text:
                     return factory.CreateLiteralNode(text.Value, text.Language);
+
+                case TypedLiteral literal:
+                    SparqlSerializer.RequireWritableIri(literal.Datatype);
+
+                    // Not the UriRef itself, for the reason StoreBase.Write gives for its statements.
+                    return factory.CreateLiteralNode(literal.Value, new Uri(literal.Datatype.OriginalString));
 
                 case Uri uri:
                     return CreateNode(factory, blankNodes, uri);

@@ -28,6 +28,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using VDS.RDF;
 using VDS.RDF.Query;
@@ -51,6 +52,12 @@ namespace Semiodesk.Trinity.Store
         private SparqlResultSet _queryResults;
 
         private StoreBase _store;
+
+        /// <summary>
+        /// The datatypes met so far. A result has few, and parsing one into a <see cref="UriRef"/> for every
+        /// literal cost more than the literal.
+        /// </summary>
+        private readonly Dictionary<string, UriRef> _datatypes = new Dictionary<string, UriRef>();
 
         #endregion
 
@@ -104,6 +111,8 @@ namespace Semiodesk.Trinity.Store
 
         #region Methods
 
+        private const string XsdString = "http://www.w3.org/2001/XMLSchema#string";
+
         /// <summary>
         /// Returns the boolean answer of an ASK query.
         /// </summary>
@@ -127,6 +136,16 @@ namespace Semiodesk.Trinity.Store
         /// <returns>An enumeration of variable bindings.</returns>
         public IEnumerable<BindingSet> GetBindings()
         {
+            return GetBindings(false);
+        }
+
+        /// <summary>
+        /// Returns the variable bindings of a SELECT query, as .NET values or as the exact RDF terms.
+        /// </summary>
+        /// <param name="exactTerms"><c>true</c> for the exact terms.</param>
+        /// <returns>An enumeration of variable bindings.</returns>
+        public IEnumerable<BindingSet> GetBindings(bool exactTerms)
+        {
             if (_query.QueryType == SparqlQueryType.Select)
             {
                 foreach (SparqlResult result in _queryResults)
@@ -137,7 +156,7 @@ namespace Semiodesk.Trinity.Store
                     {
                         if (r.Value != null)
                         {
-                            b.Add(r.Key, ParseCellValue(r.Value));
+                            b.Add(r.Key, exactTerms ? ParseTerm(r.Value) : ParseCellValue(r.Value));
                         }
                     }
 
@@ -148,6 +167,48 @@ namespace Semiodesk.Trinity.Store
             {
                 throw new ArgumentException("Cannot return bindings for queries of type " + _query.QueryType.ToString());
             }
+        }
+
+        /// <summary>
+        /// Returns the triples of the result with their exact RDF terms.
+        /// </summary>
+        /// <returns>An enumeration of statements.</returns>
+        /// <exception cref="ArgumentException">Thrown if the query does not provide statements.</exception>
+        public IEnumerable<Statement> GetStatements()
+        {
+            if (!_query.ProvidesStatements())
+            {
+                throw new ArgumentException("The given query cannot be resolved into statements.");
+            }
+
+            // Read at once: the triples are behind a cursor, which GetResources moves as well.
+            var result = new List<Statement>(_tripleProvider.Count);
+
+            _tripleProvider.Reset();
+
+            while (_tripleProvider.HasNext)
+            {
+                result.Add(new Statement(
+                    (UriRef)ParseTerm(_tripleProvider.S),
+                    _tripleProvider.P.ToUriRef(),
+                    ParseTerm(_tripleProvider.O)));
+
+                _tripleProvider.SetNext();
+            }
+
+            return result;
+        }
+
+        /// <summary>
+        /// Writes the triples of the result to a stream, without converting their values.
+        /// </summary>
+        /// <param name="stream">The stream to write to.</param>
+        /// <param name="format">The serialization format.</param>
+        /// <param name="leaveOpen">Set this to true to leave the stream open.</param>
+        /// <exception cref="ArgumentException">Thrown if the query does not provide statements.</exception>
+        public void Write(Stream stream, RdfSerializationFormat format, bool leaveOpen = false)
+        {
+            _store.Write(stream, GetStatements(), format, leaveOpen);
         }
 
         /// <summary>
@@ -323,7 +384,7 @@ namespace Semiodesk.Trinity.Store
 
                         if (currentResource.HasPropertyMapping(p, uri.GetType()))
                         {
-                            currentResource.AddPropertyToMapping(p, uri, false);
+                            currentResource.AddPropertyToMapping(p, uri, true);
                         }
                         else if (cache.ContainsKey(uri.OriginalString))
                         {
@@ -346,7 +407,7 @@ namespace Semiodesk.Trinity.Store
                     }
                     else
                     {
-                        currentResource.AddPropertyToMapping(p, ParseCellValue(o), true);
+                        currentResource.AddStoredValue(p, ParseTerm(o));
                     }
                 }
             }
@@ -358,6 +419,15 @@ namespace Semiodesk.Trinity.Store
         }
 
         private object ParseCellValue(INode p)
+        {
+            return XsdTypeMapper.DeserializeTerm(ParseTerm(p));
+        }
+
+        /// <summary>
+        /// The exact RDF term of a node: a <see cref="UriRef"/>, <see cref="string"/>,
+        /// <see cref="LangString"/> or <see cref="TypedLiteral"/>.
+        /// </summary>
+        private object ParseTerm(INode p)
         {
             if (p.NodeType == NodeType.Uri)
             {
@@ -379,12 +449,18 @@ namespace Semiodesk.Trinity.Store
                     return new LangString(literalNode.Value, literalNode.Language);
                 }
 
-                if (literalNode.DataType == null)
+                // Under RDF 1.1 "a" and "a"^^xsd:string are one term, which Trinity writes as the first.
+                if (literalNode.DataType == null || literalNode.DataType.OriginalString == XsdString)
                 {
                     return literalNode.Value;
                 }
 
-                return XsdTypeMapper.DeserializeString(literalNode.Value, literalNode.DataType);
+                if (!_datatypes.TryGetValue(literalNode.DataType.OriginalString, out UriRef datatype))
+                {
+                    _datatypes[literalNode.DataType.OriginalString] = datatype = literalNode.DataType.ToUriRef();
+                }
+
+                return new TypedLiteral(literalNode.Value, datatype);
             }
             else if(p.NodeType == NodeType.Blank)
             {
@@ -406,7 +482,9 @@ namespace Semiodesk.Trinity.Store
             string p;
             INode o;
 
-            //_tripleProvider.Reset();
+            // The cursor is at the end if the result has been read before, and then no resource had a type.
+            _tripleProvider.Reset();
+
             // Collect all types for every resource in the types dictionary.
             // I was going to use _queryResults.Select(), but that doesn't work with Virtuoso.
             while (_tripleProvider.HasNext)

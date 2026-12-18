@@ -1,9 +1,10 @@
-# 0055. A single resource is written as RDF; the JSON converter is removed
+# 0057. A single resource is written as RDF; the JSON converter is removed
 
 Date: 2026-12-16
 
 ## Status
-Accepted. Supersedes the JSON converter in [0034](0034-rdf-serialization-formats.md).
+Accepted. Supersedes the JSON converter in [0034](0034-rdf-serialization-formats.md). Written as 0055, which
+is reserved for the RDF 1.2 proposal ([0056](0056-a-literal-keeps-its-term.md)).
 
 ## Context
 RDF could be written for a whole graph (`IModel.Write`, `IStore.Write`) but not for one resource. The only
@@ -37,6 +38,9 @@ waiting links, and they no longer come back (#30).
 decide a value's term: `SparqlSerializer.SerializeValue`, as SPARQL text, and `ResourceExtensions`, as a
 node. `EveryValueBecomesTheTermCommitWrites` compares them for every type in `XsdTypeMapper`'s table and
 fails for a type that has no sample, so they cannot drift apart unnoticed.
+
+**A literal is written as `Commit()` writes it**, including the terms a resource remembers from the store
+([0056](0056-a-literal-keeps-its-term.md)). `StoredTerms` keeps the term beside its SPARQL text for this.
 
 **A blank node is recognized by `IsBlankId()`, not by its spelling.** This is the opposite of the rule for
 queries ([0046](0046-bulk-subject-binding-with-values.md)), because the readers differ. A query is read by
@@ -117,12 +121,15 @@ Turtle case.
 - **There is no per-resource read.** `model.Read(stream, format, update: true)` adds triples and replaces
   nothing. Applying an edited document needs a decision about what a missing value means, and that is left
   open.
-- **A document holds .NET values, not the store's literals.** Where .NET has no type for a datatype, a
-  resource that was read and written again has another one: `xsd:integer` becomes `xsd:int`, `xsd:long` or
-  `xsd:decimal`; `xsd:gYear`, `xsd:time` and custom datatypes become plain strings; a duration with months is
-  counted in days; a `dateTime` is converted to UTC. `IModel.Write` keeps all of them. Keeping the stored
-  literal beside every value was considered and left out: every resource would have to carry it, for a case
-  the model export covers. `ADatatypeWithoutADotNetTypeIsKeptOnlyByTheModel` records the list.
+- **A document states what `Commit()` would store.** A literal read from the store and not changed since is
+  written as the store held it, also where its .NET value would be written otherwise: an `xsd:integer` read
+  into an `int`, an `xsd:dateTime` with a zone, `"007"^^xsd:int`. A changed value carries the datatype of its
+  .NET type, as it does in the store after a commit. This was written first as a limit, because a resource
+  kept only .NET values: `xsd:integer` became `xsd:int`, and `xsd:gYear`, `xsd:time` and custom datatypes
+  became plain strings. [0056](0056-a-literal-keeps-its-term.md) made resources remember the stored terms,
+  and the document uses them. What a store normalizes before Trinity reads it is gone in every export: Oxigraph
+  and Virtuoso keep a number's value, not its text. `AReadLiteralIsWrittenAsTheStoreHoldsIt` and
+  `AnEditedResourceIsWrittenAsCommitWouldStoreIt` are the guards.
 - **Some limits of dotNetRDF remain.**
   - Its parsers and graphs normalize an IRI when a document is *read* (#53), so a document can be exact and
     still come back changed.
@@ -131,7 +138,7 @@ Turtle case.
 
 ## Related
 - [0017](0017-resources-open-mapped-and-dynamic.md), [0034](0034-rdf-serialization-formats.md),
-  [0048](0048-localized-literals-typed-containers.md)
+  [0048](0048-localized-literals-typed-containers.md), [0056](0056-a-literal-keeps-its-term.md)
 - `Trinity/Extensions/ResourceExtensions.cs`, `Trinity/Stores/RdfTextWriter.cs`,
   `Trinity/Stores/StoreBase.cs`, `Trinity/Resources/ResourceCache.cs`
 - `Trinity.Tests/ResourceSerializationTest.cs`, `Trinity.Tests/Store/InterruptedLoadTest.cs`,

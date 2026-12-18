@@ -20,8 +20,9 @@ restricts `T` to these supported types (plus `IResource`/`Uri`/tuple/lists).
 
 ## Consequences
 - Stable, locale-independent round-tripping of typed literals.
-- The supported type set is **fixed and hardcoded**; unknown datatypes fall back to `string`.
-  There is no extension point for custom datatypes.
+- The supported type set is **fixed and hardcoded**; ~~unknown datatypes fall back to `string`~~.
+  There is no extension point for custom datatypes. Since [0056](0056-a-literal-keeps-its-term.md) an
+  unknown datatype reads as a `TypedLiteral`, which keeps the text and the datatype.
 - ~~Minor inconsistencies to tidy (`boolean_` alias; `xsd:integer`→`Int32` vs
   `xsd:nonNegativeInteger`→`UInt64`).~~ Both settled by
   [0053](0053-literal-datatypes-that-round-trip.md):
@@ -60,3 +61,5 @@ parse output in favour of a single `LangString`. The extensible datatype registr
 - [0048](0048-localized-literals-typed-containers.md) — unifies the localized-literal path
 - [0053](0053-literal-datatypes-that-round-trip.md) — `xsd:date` as `DateOnly`, every `xsd:dateTime`
   read as UTC, `xsd:anyURI` as `AnyUri`, `xsd:integer` beyond `Int32`
+- [0056](0056-a-literal-keeps-its-term.md) — `TypedLiteral` for every other datatype, `xsd:time` as
+  `TimeOnly`, `xsd:unsignedByte` as `byte`, `xsd:byte` as `sbyte`

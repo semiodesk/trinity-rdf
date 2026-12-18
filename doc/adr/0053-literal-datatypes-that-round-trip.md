@@ -3,7 +3,8 @@
 Date: 2026-10-05
 
 ## Status
-Accepted (2.0).
+Accepted (2.0). Two rules are replaced by [0056](0056-a-literal-keeps-its-term.md): text its datatype
+cannot read now comes back as a `TypedLiteral`, and `xsd:time` reads as a `TimeOnly`. Both are marked below.
 
 ## Context
 While moving ElectrixOS to 2.0, its developers measured four datatype defects on rc.4 and again on rc.5,
@@ -44,7 +45,8 @@ resource of a `GetResources` call.
   that fits `Int32` still reads as one, so an `int` property receives exactly what it did before. That
   was the worry that kept this out of ADR-0040. ADR-0040's conversion then narrows the value into the
   declared type, or widens it.
-- **A lexical form that its datatype's deserializer cannot read comes back as the lexical string.** This
+- **A lexical form that its datatype's deserializer cannot read comes back as the lexical string.**
+  (Since [0056](0056-a-literal-keeps-its-term.md): as a `TypedLiteral`, so it keeps its datatype.) This
   covers out-of-range and malformed values. As a string, it fails the mapping gate, so it lands among
   the unmapped values and can still be reached through `ListValues`. That is where a refused numeric
   conversion already goes (ADR-0040). It never throws, and it never fails the read around it.
@@ -65,7 +67,8 @@ resource of a `GetResources` call.
   the read now agrees with both. Values Trinity wrote always carry `Z` (ADR-0026), so they read back
   unchanged. (The first draft of this ADR said the serializer shifted an `Unspecified` value on
   write-back. It doesn't; `ADateTimeRoundTripsAsTheSameInstant` pins what it does.)
-- **An `xsd:time` binds as its lexical string on every store** until a type maps it (#83). Virtuoso
+- **An `xsd:time` binds as its lexical string on every store** until a type maps it (#83). (Since
+  [0056](0056-a-literal-keeps-its-term.md): as a `TimeOnly`.) Virtuoso
   handed out its own `VirtuosoTimeSpan`, for which the commit snapshot found no serializer, so any
   resource holding one threw on read. One form does not survive there: the provider reports a time
   stored with `Z` and one stored with no zone alike, so the `Z` is lost. Fractions and offsets are kept.
@@ -121,7 +124,7 @@ or be written as one of them, without a word. That is exactly the confusion this
   Either way the term is a different one, so the original stays beside the new value. The commit delta
   (ADR-0039) deletes what Trinity would write, not what the store holds. Oxigraph and Virtuoso
   canonicalize integers on the server, so they escape the first case. This is not new, and this ADR does
-  not change it.
+  not change it. **Fixed by [0056](0056-a-literal-keeps-its-term.md)**, which deletes the stored term.
 - CI runs the `build` and `stores` jobs with `TZ=Europe/Berlin`. On a UTC runner the Virtuoso date shift
   read correctly, which is how it stayed invisible.
 - The shared store suites pin each case on all five backends:
@@ -142,13 +145,13 @@ or be written as one of them, without a word. That is exactly the confusion this
 | Issue | Defect | How the suites pin it |
 |---|---|---|
 | #78 | The preprocessor writes `name (`, and Oxigraph 0.5.5 cannot parse 13 builtins that way, `COALESCE` and `isLiteral` among them. So any LINQ comparison, ordering, aggregate or projection on a value-type member fails on Oxigraph | Oxigraph `Assert.Inconclusive` on the value-type LINQ cases |
-| #79 | Editing a value whose stored term differs from Trinity's serialization leaves the old value | Not yet |
+| #79 | Editing a value whose stored term differs from Trinity's serialization leaves the old value | Fixed by [0056](0056-a-literal-keeps-its-term.md) |
 | #80 | Virtuoso binds a computed boolean as an `Int32` | The anyURI test filters with `DATATYPE` instead |
 | #81 | Virtuoso wraps integers at or beyond 64 bits, `long.MinValue` included, stores `xsd:decimal` as a double and lower-cases `INF` | Virtuoso `Assert.Inconclusive` on those cases |
 | #82 | The in-memory engine casts a zone-less `xsd:dateTime("…")` in the machine's time zone, and cannot cast `xsd:date` (dotNetRDF) | Not yet |
-| #83 | `xsd:time` has no mapping; it reads as a string and writes back as `xsd:string` | `ATimeReadsAsItsLexicalForm` |
+| #83 | `xsd:time` has no mapping; it reads as a string and writes back as `xsd:string` | Fixed by [0056](0056-a-literal-keeps-its-term.md) |
 | #84 | A LINQ comparison on a nullable value-type member throws `NullReferenceException` | The LINQ cases use non-nullable members |
-| #85 | XSD coverage. Unmapped datatypes (`time`, `gYear`, `byte`, `hexBinary`, the string subtypes, …) read as `string` and write back as `xsd:string`, and `xsd:duration` years and months become days. A typed-literal fallback is proposed | Not yet |
+| #85 | XSD coverage. Unmapped datatypes (`time`, `gYear`, `byte`, `hexBinary`, the string subtypes, …) read as `string` and write back as `xsd:string`, and `xsd:duration` years and months become days. A typed-literal fallback is proposed | Fixed by [0056](0056-a-literal-keeps-its-term.md) |
 
 ## Related
 - [0025](0025-resource-identity-uriref-blanknodes.md), [0026](0026-xsd-dotnet-datatype-mapping.md),

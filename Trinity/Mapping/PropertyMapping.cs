@@ -222,6 +222,8 @@ namespace Semiodesk.Trinity
                                                  typeof(float), typeof(float?), 
                                                  typeof(double), typeof(double?),
                                                  typeof(decimal), typeof(decimal?),
+                                                 typeof(byte), typeof(byte?),
+                                                 typeof(sbyte), typeof(sbyte?),
                                                  typeof(Int16), typeof(Int16?),
                                                  typeof(Int32), typeof(Int32?),
                                                  typeof(Int64), typeof(Int64?),
@@ -230,10 +232,13 @@ namespace Semiodesk.Trinity
                                                  typeof(UInt64), typeof(UInt64?),
                                                  typeof(DateTime), typeof(DateTime?),
                                                  typeof(TimeSpan), typeof(TimeSpan?),
-                                                 typeof(System.Uri), typeof(LangString), typeof(AnyUri)};
+                                                 typeof(System.Uri), typeof(LangString), typeof(AnyUri),
+                                                 typeof(TypedLiteral)};
 #if NET6_0_OR_GREATER
             allowed.Add(typeof(DateOnly));
             allowed.Add(typeof(DateOnly?));
+            allowed.Add(typeof(TimeOnly));
+            allowed.Add(typeof(TimeOnly?));
 #endif
 
             // Membership in 'allowed' is exact type identity, which rejects every subclass. That
@@ -406,6 +411,65 @@ namespace Semiodesk.Trinity
         }
 
         /// <summary>
+        /// Converts a value into what this mapping holds for it.
+        /// </summary>
+        /// <remarks>
+        /// The one place this is decided. Adding, removing and looking up a value each had their own copy and
+        /// did not convert the same values; and what a stored literal is compared with to see whether Trinity
+        /// would write it the same way has to be the value held, not the one that arrived (ADR-0056).
+        /// </remarks>
+        /// <param name="value">The value.</param>
+        /// <returns>The value as this mapping holds it, or <c>null</c> if it cannot hold it.</returns>
+        object IPropertyMapping.ConvertValue(object value)
+        {
+            if (value == null)
+            {
+                return null;
+            }
+
+            if (_isContainer)
+            {
+                return value is LangString || value is string ? value : null;
+            }
+
+            Type target = _isList ? _genericType : _dataType;
+            Type source = value.GetType();
+
+            // target.IsAssignableFrom(source), not the reverse: a list of Resource holds any subclass, and a
+            // supertype cannot be in it.
+            if (target.IsAssignableFrom(source))
+            {
+                return value;
+            }
+
+            if (source.IsValueType && NumericConversion.TryConvert(value, target, out object number))
+            {
+                return number;
+            }
+
+            if (DateConversion.TryConvert(value, target, out object date))
+            {
+                return date;
+            }
+
+            if (typeof(Uri).IsAssignableFrom(target) && value is Resource resource)
+            {
+                return resource.Uri;
+            }
+
+            // A plain Uri arriving at a UriRef mapping. Callers reach the unmapped surface with raw Uri values
+            // -- IResource.AddProperty(property, Uri) takes one -- and TRIN007 plus the constructor check force
+            // every mapping to UriRef, so without this the value would land in the unmapped bag and the mapped
+            // getter would return null.
+            if (target == typeof(UriRef) && value is Uri uri)
+            {
+                return uri.ToUriRef();
+            }
+
+            return null;
+        }
+
+        /// <summary>
         /// Sets a single literal value or adds a value to a property mapped to a value collection.
         /// </summary>
         /// <remarks>
@@ -415,108 +479,38 @@ namespace Semiodesk.Trinity
         /// <param name="value">The value.</param>
         void IPropertyMapping.SetOrAddMappedValue(object value)
         {
-            if (_isContainer)
+            object converted = ((IPropertyMapping)this).ConvertValue(value);
+
+            if (converted != null)
             {
-                // The container owns the multiplicity: LocalizedString keeps one value per language and
-                // LocalizedStringCollection keeps them all. This path is called once per triple by the
-                // read path, so it adds rather than replaces and lets the container decide.
-                if (value is LangString langString)
+                if (_isContainer)
                 {
-                    AddToContainer(langString);
+                    // The container owns the multiplicity: LocalizedString keeps one value per language and
+                    // LocalizedStringCollection keeps them all. This path is called once per triple by the
+                    // read path, so it adds rather than replaces and lets the container decide.
+                    if (converted is LangString langString)
+                    {
+                        AddToContainer(langString);
+                    }
+                    else
+                    {
+                        AddInvariantToContainer((string)converted);
+                    }
 
                     return;
                 }
 
-                if (value is string plain)
-                {
-                    AddInvariantToContainer(plain);
-
-                    return;
-                }
-            }
-            else if (_isList)
-            {
-                if (_value is IList list)
-                {
-                    Type t = value.GetType();
-
-                    if (t == _genericType || _genericType.IsAssignableFrom(t))
-                    {
-                        list.Add(value);
-                        _isUnsetValue = false;
-
-                        return;
-                    }
-                    else if (t.IsValueType &&
-                             NumericConversion.TryConvert(value, _genericType, out object convertedItem))
-                    {
-                        list.Add(convertedItem);
-                        _isUnsetValue = false;
-
-                        return;
-                    }
-                    else if (DateConversion.TryConvert(value, _genericType, out object dateItem))
-                    {
-                        list.Add(dateItem);
-                        _isUnsetValue = false;
-
-                        return;
-                    }
-                    else if (typeof(Uri).IsAssignableFrom(_genericType) && typeof(Resource).IsAssignableFrom(t))
-                    {
-                        list.Add((value as Resource).Uri);
-                        _isUnsetValue = false;
-
-                        return;
-                    }
-                    else if (_genericType == typeof(UriRef) && value is Uri uriItem)
-                    {
-                        list.Add(uriItem.ToUriRef());
-                        _isUnsetValue = false;
-
-                        return;
-                    }
-                }
-            }
-            else
-            {
-                Type t = value.GetType();
-
-                if (t == _dataType || _dataType.IsAssignableFrom(t))
-                {
-                    _value = (T)value;
-                    _isUnsetValue = false;
-
-                    return;
-                }
-                else if (t.IsValueType && NumericConversion.TryConvert(value, _dataType, out object converted))
+                if (!_isList)
                 {
                     _value = (T)converted;
                     _isUnsetValue = false;
 
                     return;
                 }
-                else if (DateConversion.TryConvert(value, _dataType, out object date))
-                {
-                    _value = (T)date;
-                    _isUnsetValue = false;
 
-                    return;
-                }
-                else if (typeof(Uri).IsAssignableFrom(_dataType) && typeof(Resource).IsAssignableFrom(t))
+                if (_value is IList list)
                 {
-                    _value = (T) (object)(value as Resource).Uri;
-                    _isUnsetValue = false;
-
-                    return;
-                }
-                // A plain Uri arriving at a UriRef mapping. Callers reach the unmapped surface with
-                // raw Uri values -- IResource.AddProperty(property, Uri) takes one -- and TRIN007 plus
-                // the constructor check now force every mapping to UriRef, so without this the value
-                // would land in the unmapped bag and the mapped getter would return null.
-                else if (_dataType == typeof(UriRef) && value is Uri uriValue)
-                {
-                    _value = (T) (object)uriValue.ToUriRef();
+                    list.Add(converted);
                     _isUnsetValue = false;
 
                     return;
@@ -545,74 +539,34 @@ namespace Semiodesk.Trinity
         /// <param name="value"></param>
         void IPropertyMapping.RemoveOrResetValue(object value)
         {
-            if (_isContainer)
-            {
-                if (value is LangString langString)
-                {
-                    RemoveFromContainer(langString);
+            // The same conversion as when adding, or a value that could be added could not be removed again:
+            // a date in a DateTime property, a plain Uri or a resource in a UriRef one, a long in an int one.
+            object converted = ((IPropertyMapping)this).ConvertValue(value);
 
-                    return;
-                }
-
-                if (value is string plain)
-                {
-                    RemoveInvariantFromContainer(plain);
-
-                    return;
-                }
-            }
-            else if (_isList)
+            if (converted != null)
             {
-                // _genericType.IsAssignableFrom(value's type), not the reverse. The test used to be
-                // inverted, and it failed in both directions.
-                //
-                // The one that mattered: it *rejected subclasses*, which is the ordinary polymorphic
-                // case. Person.Interests is List<Resource>, so removing any Resource subclass through
-                // the mapped interface threw "Provided argument value was not of type Resource". The
-                // collection's own List<T>.Remove does not come through here, which is why the existing
-                // tests never saw it.
-                //
-                // The other: it accepted *supertypes* -- a value that cannot possibly be in the list --
-                // which then reached IList.Remove, where the internal type check drops the call. That
-                // is a silent no-op, and a following Commit() re-persists the value the caller asked to
-                // delete. Refused below instead, matching the scalar branch and this method's own
-                // fallthrough.
-                if (_genericType.IsAssignableFrom(value.GetType()))
+                if (_isContainer)
                 {
-                    ((IList)_value).Remove(value);
-                    return;
+                    if (converted is LangString langString)
+                    {
+                        RemoveFromContainer(langString);
+                    }
+                    else
+                    {
+                        RemoveInvariantFromContainer((string)converted);
+                    }
                 }
-                // Symmetric with SetOrAddMappedValue: a plain Uri widens into a UriRef collection.
-                // Without this, a value that could be added could not be removed again.
-                else if (_genericType == typeof(UriRef) && value is Uri uriItem)
+                else if (_isList)
                 {
-                    ((IList)_value).Remove(uriItem.ToUriRef());
-                    return;
+                    ((IList)_value).Remove(converted);
                 }
-                // Symmetric for the same reason: a date added to a DateTime collection was converted.
-                else if (DateConversion.TryConvert(value, _genericType, out object dateItem))
-                {
-                    ((IList)_value).Remove(dateItem);
-                    return;
-                }
-            }
-            else
-            {
-                if (typeof(T).IsAssignableFrom(value.GetType()))
+                else
                 {
                     _value = default(T);
                     _isUnsetValue = true;
-                    return;
                 }
-                // As above: the add path widens a plain Uri into a UriRef mapping, so the remove path
-                // has to accept the same value or the property can be set but never cleared.
-                else if ((_dataType == typeof(UriRef) && value is Uri)
-                    || DateConversion.IsConvertible(value.GetType(), _dataType))
-                {
-                    _value = default(T);
-                    _isUnsetValue = true;
-                    return;
-                }
+
+                return;
             }
 
             string typeString;

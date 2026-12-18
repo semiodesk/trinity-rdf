@@ -1888,7 +1888,7 @@ namespace Semiodesk.Trinity.Tests.Store
 
         /// <summary>
         /// A resource read back from the store is written with everything the store holds about it, through
-        /// the mapped type and through <see cref="IResource"/> alike (ADR-0055).
+        /// the mapped type and through <see cref="IResource"/> alike (ADR-0057).
         /// </summary>
         [Test]
         public virtual void AResourceReadFromTheStoreIsWrittenInFull()

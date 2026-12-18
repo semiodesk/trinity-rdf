@@ -300,7 +300,7 @@ namespace Semiodesk.Trinity.Tests.Store
 
         /// <summary>
         /// A malformed literal of a numeric datatype fails neither its own resource nor the rest of the
-        /// read: it reads as its lexical form, among the unmapped values.
+        /// read: it reads as it is stored, among the unmapped values.
         /// </summary>
         [Test]
         public void AMalformedIntegerFailsNeitherItsResourceNorTheRead()
@@ -314,7 +314,7 @@ namespace Semiodesk.Trinity.Tests.Store
             var thing = Model1.GetResource<NumericThing>(malformed);
 
             Assert.IsNull(thing.NullableInt);
-            Assert.AreEqual("abc", thing.ListValues(Property("nullableInt")).Single());
+            Assert.AreEqual(new TypedLiteral("abc", new Uri("http://www.w3.org/2001/XMLSchema#int")), thing.ListValues(Property("nullableInt")).Single());
             Assert.AreEqual(7, Model1.GetResource<NumericThing>(sibling).NullableInt);
 
             var bindings = Model1.GetBindings(new SparqlQuery("SELECT ?s ?o WHERE { ?s @p ?o }")
@@ -329,8 +329,8 @@ namespace Semiodesk.Trinity.Tests.Store
         /// </summary>
         /// <remarks>
         /// One out-of-range literal made the whole <c>GetBindings</c> call throw, so a query over many
-        /// subjects failed for all of them. The value now lands among the unmapped values as its lexical
-        /// form, and the numeric property reads as unset, as a refused conversion does (ADR-0040).
+        /// subjects failed for all of them. The value now lands among the unmapped values as it is stored, and
+        /// the numeric property reads as unset, as a refused conversion does (ADR-0040).
         /// </remarks>
         [Test]
         public virtual void IntegerBeyondDecimalFailsNeitherItsResourceNorTheRead()

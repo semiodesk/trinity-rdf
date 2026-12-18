@@ -202,8 +202,8 @@ namespace Semiodesk.Trinity.Tests.Store
         /// and writes nothing else (ADR-0052).
         /// </summary>
         /// <remarks>
-        /// The datatype is one no deserializer knows, so every store hands the lexical form back as a
-        /// string. <c>SerializeTypedLiteral</c> used to place a string between quotes of
+        /// The datatype is one no deserializer knows, so every store hands the literal back as it is stored.
+        /// <c>SerializeTypedLiteral</c> used to place a string between quotes of
         /// <c>XsdTypeMapper</c>'s own, unescaped: <c>abc</c> was stored with the quotes, and an apostrophe
         /// ended the literal early.
         /// </remarks>
@@ -232,7 +232,7 @@ namespace Semiodesk.Trinity.Tests.Store
                     .Bind("@predicate", predicate)
                     .Bind("@datatype", datatype);
 
-                CollectionAssert.AreEqual(new[] { values[i] }, Model1.GetBindings(query).Select(b => b["o"]),
+                CollectionAssert.AreEqual(new[] { new TypedLiteral(values[i], datatype) }, Model1.GetBindings(query).Select(b => b["o"]),
                     SparqlLiteralOracle.Display(values[i]));
             }
 

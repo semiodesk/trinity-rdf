@@ -4,7 +4,7 @@ Date: 2026-07-13 (grounding decision, original to the design)
 
 ## Status
 Accepted. The JSON converter described here was removed in 2.0 and replaced by writing a single resource as
-RDF ([0055](0055-per-resource-rdf-serialization.md)).
+RDF ([0057](0057-per-resource-rdf-serialization.md)).
 
 ## Context
 Resources and graphs must move in and out of the store and across the wire in standard RDF
@@ -29,4 +29,4 @@ resources. `Resource.ListValues()` lists mapped **and** unmapped properties
 
 ## Related
 - [0006](0006-build-on-dotnetrdf.md), [0017](0017-resources-open-mapped-and-dynamic.md),
-  [0055](0055-per-resource-rdf-serialization.md)
+  [0057](0057-per-resource-rdf-serialization.md)

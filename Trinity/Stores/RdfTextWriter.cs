@@ -40,7 +40,7 @@ namespace Semiodesk.Trinity
     /// <remarks>
     /// <para>
     /// dotNetRDF's writers for these formats change terms, and offer no way to replace only the part that
-    /// does (ADR-0055). They write an IRI from its normalized form, so <c>http://example.org:80/a</c>
+    /// does (ADR-0057). They write an IRI from its normalized form, so <c>http://example.org:80/a</c>
     /// becomes another resource; a decimal without a fraction as a bare <c>5</c>, which is an integer; and
     /// a blank node that links to itself as two nodes. Their search for lists to abbreviate does not end,
     /// or ends the process, for a list that runs in a circle.

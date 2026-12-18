@@ -613,7 +613,7 @@ namespace Semiodesk.Trinity.Tests.Store
         }
 
         /// <summary>
-        /// A link to a blank node leaves the store as a blank node (ADR-0055).
+        /// A link to a blank node leaves the store as a blank node (ADR-0057).
         /// </summary>
         /// <remarks>
         /// Virtuoso is the backend this is for. It hands a blank node back as <c>nodeID://b10000</c>, which

@@ -43,7 +43,7 @@ using VDS.RDF.Writing;
 namespace Semiodesk.Trinity.Tests
 {
     /// <summary>
-    /// Writing a single resource as RDF (ADR-0055).
+    /// Writing a single resource as RDF (ADR-0057).
     /// </summary>
     [TestFixture]
     public class ResourceSerializationTest
@@ -88,6 +88,9 @@ namespace Semiodesk.Trinity.Tests
             1.5f,
             new AnyUri("http://example.org/a%20b#c"),
             new DateOnly(2026, 12, 16),
+            new TimeOnly(10, 30, 15),
+            (byte)200,
+            (sbyte)-5,
         };
 
         #endregion
@@ -149,6 +152,8 @@ namespace Semiodesk.Trinity.Tests
             {
                 "text",
                 new LangString("Straße", "de-AT"),
+                new TypedLiteral("2026", new Uri("http://www.w3.org/2001/XMLSchema#gYear")),
+                new TypedLiteral("x \"y\"", new Uri("http://example.org/custom#type")),
                 new UriRef("http://example.org/a#1"),
                 new Uri("http://example.org/a%20b#c"),
                 new Resource(new Uri("http://example.org/a#2")),
@@ -426,7 +431,7 @@ namespace Semiodesk.Trinity.Tests
         {
             if (format == RdfSerializationFormat.JsonLd && triples.Contains("rdf:first _:a"))
             {
-                // dotNetRDF follows the JSON-LD algorithm, which leaves such a list out (ADR-0055).
+                // dotNetRDF follows the JSON-LD algorithm, which leaves such a list out (ADR-0057).
                 return;
             }
 
@@ -740,48 +745,38 @@ namespace Semiodesk.Trinity.Tests
         }
 
         /// <summary>
-        /// A resource read from a model is written from its .NET values, so a datatype without a .NET type of
-        /// its own is not kept. <c>model.Write</c> keeps every one (ADR-0055).
+        /// A literal read from a model and not changed since is written as the store holds it, as
+        /// <c>Commit()</c> writes it (ADR-0056, ADR-0057). The model's own export keeps it as well.
         /// </summary>
         /// <remarks>
-        /// Records the limit the documentation of <c>resource.Write</c> states. A case that starts to keep its
-        /// datatype is an improvement: move it to the kept ones, and correct the documentation.
+        /// Before literals kept their stored term, each of the first group was written with another datatype or
+        /// text. A store that normalizes a literal, as Oxigraph and Virtuoso do, returns the normalized one, and
+        /// both exports write that.
         /// </remarks>
-        [TestCase("42", "integer", "42", "int")]
-        [TestCase("5000000000", "integer", "5000000000", "long")]
-        [TestCase("99999999999999999999", "integer", "99999999999999999999", "decimal")]
-        [TestCase("7", "nonNegativeInteger", "7", "unsignedLong")]
-        [TestCase("P1Y2M", "duration", "P425D", "duration")]
-        [TestCase("2026-12-16T10:00:00+02:00", "dateTime", "2026-12-16T08:00:00Z", "dateTime")]
-        [TestCase("2026", "gYear", "2026", "string")]
-        [TestCase("10:30:00", "time", "10:30:00", "string")]
-        [TestCase("x", "http://example.org/custom", "x", "string")]
-        // These are kept.
-        [TestCase("2026-12-16", "date", "2026-12-16", "date")]
-        [TestCase("http://example.org/a b", "anyURI", "http://example.org/a b", "anyURI")]
-        [TestCase("P1DT2H", "duration", "P1DT2H", "duration")]
-        [TestCase("5.00", "decimal", "5.00", "decimal")]
-        public void ADatatypeWithoutADotNetTypeIsKeptOnlyByTheModel(string value, string type, string writtenValue, string writtenType)
+        [TestCase("42", "integer")]
+        [TestCase("5000000000", "integer")]
+        [TestCase("99999999999999999999", "integer")]
+        [TestCase("007", "int")]
+        [TestCase("7", "nonNegativeInteger")]
+        [TestCase("P1Y2M", "duration")]
+        [TestCase("2026-12-16T10:00:00+02:00", "dateTime")]
+        [TestCase("2026", "gYear")]
+        [TestCase("10:30:00+02:00", "time")]
+        [TestCase("x", "http://example.org/custom")]
+        [TestCase("abc", "int")]
+        // These were kept before.
+        [TestCase("2026-12-16", "date")]
+        [TestCase("http://example.org/a b", "anyURI")]
+        [TestCase("P1DT2H", "duration")]
+        [TestCase("5.00", "decimal")]
+        public void AReadLiteralIsWrittenAsTheStoreHoldsIt(string value, string type)
         {
-            string ToTerm(string lexical, string name)
-            {
-                string iri = name.StartsWith("http") ? name : "http://www.w3.org/2001/XMLSchema#" + name;
+            string iri = type.StartsWith("http") ? type : "http://www.w3.org/2001/XMLSchema#" + type;
+            string stored = $"<{Subject.OriginalString}> <{P.Uri.OriginalString}> \"{value}\"^^<{iri}> .";
 
-                return name == "string" ? $"\"{lexical}\"" : $"\"{lexical}\"^^<{iri}>";
-            }
+            IModel model = ReadModel(stored);
 
-            string stored = $"<{Subject.OriginalString}> <{P.Uri.OriginalString}> {ToTerm(value, type)} .";
-            string written = $"<{Subject.OriginalString}> <{P.Uri.OriginalString}> {ToTerm(writtenValue, writtenType)} .";
-
-            var model = StoreFactory.CreateStore("provider=dotnetrdf").GetModel(new Uri("http://example.org/datatypes"));
-            model.Clear();
-
-            using (var content = new MemoryStream(Encoding.UTF8.GetBytes(stored)))
-            {
-                model.Read(content, RdfSerializationFormat.Turtle, true);
-            }
-
-            Assert.AreEqual(written, Write(model.GetResource(Subject), RdfSerializationFormat.NTriples).Trim());
+            Assert.AreEqual(stored, Write(model.GetResource(Subject), RdfSerializationFormat.NTriples).Trim());
 
             using (var stream = new MemoryStream())
             {
@@ -789,6 +784,51 @@ namespace Semiodesk.Trinity.Tests
 
                 Assert.AreEqual(stored, Encoding.UTF8.GetString(stream.ToArray()).Trim());
             }
+        }
+
+        /// <summary>
+        /// Of a resource read from a model, the document states what <c>Commit()</c> would store: the edited
+        /// value with the datatype of its .NET type, and the others as the store holds them.
+        /// </summary>
+        [Test]
+        public void AnEditedResourceIsWrittenAsCommitWouldStoreIt()
+        {
+            const string xsd = "http://www.w3.org/2001/XMLSchema#";
+            const string term = "semio:test:term:";
+
+            IModel model = ReadModel(
+                $"<{Subject.OriginalString}> <{term}number> \"7\"^^<{xsd}integer> .\n"
+                + $"<{Subject.OriginalString}> <{term}text> \"a\"^^<{xsd}token> .\n"
+                + $"<{Subject.OriginalString}> <{term}link> \"http://example.org/b\"^^<{xsd}anyURI> .");
+
+            var thing = model.GetResource<StoredTermThing>(Subject);
+            thing.Number = 8;
+
+            string document = Write(thing, RdfSerializationFormat.NTriples);
+
+            StringAssert.Contains($"<{term}number> \"8\"^^<{xsd}int> .", document);
+            StringAssert.DoesNotContain($"\"7\"^^<{xsd}integer>", document);
+            StringAssert.Contains($"<{term}text> \"a\"^^<{xsd}token> .", document);
+            StringAssert.Contains($"<{term}link> \"http://example.org/b\"^^<{xsd}anyURI> .", document);
+
+            var committed = new Graph();
+            new NTriplesParser().Load(committed, new StringReader(string.Join("\n",
+                SparqlSerializer.SerializeWrittenTerms(thing, false).Select(t => $"<{Subject.OriginalString}> {t} ."))));
+
+            AssertSameGraph(committed, Parse(document, RdfSerializationFormat.NTriples), document);
+        }
+
+        private static IModel ReadModel(string ntriples)
+        {
+            var model = StoreFactory.CreateStore("provider=dotnetrdf").GetModel(new Uri("http://example.org/datatypes"));
+            model.Clear();
+
+            using (var content = new MemoryStream(Encoding.UTF8.GetBytes(ntriples)))
+            {
+                model.Read(content, RdfSerializationFormat.NTriples, true);
+            }
+
+            return model;
         }
 
         [Test]

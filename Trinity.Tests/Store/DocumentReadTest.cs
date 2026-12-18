@@ -26,6 +26,7 @@
 
 using NUnit.Framework;
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -85,12 +86,23 @@ namespace Semiodesk.Trinity.Tests.Store
             }
         }
 
-        private static IGraph ToGraph(IResource resource)
+        private static IGraph ToGraph(IEnumerable<Triple> triples)
         {
             var graph = new Graph();
-            graph.Assert(resource.GetTriples());
+            graph.Assert(triples);
 
             return graph;
+        }
+
+        /// <summary>
+        /// The triples a store holds for those it was sent, if it changes some on reading.
+        /// </summary>
+        /// <remarks>
+        /// A resource read back is written as the store holds it (ADR-0056), so it states such a change.
+        /// </remarks>
+        protected virtual IEnumerable<Triple> GetStoredForm(IEnumerable<Triple> sent)
+        {
+            return sent;
         }
 
         private static int Count(IModel model)
@@ -125,8 +137,8 @@ namespace Semiodesk.Trinity.Tests.Store
 
             Read(document, Model1.Uri, format, false, fromStream);
 
-            IGraph expected = ToGraph(resource);
-            IGraph actual = ToGraph(Model1.GetResource(resource.Uri));
+            IGraph expected = ToGraph(GetStoredForm(resource.GetTriples()));
+            IGraph actual = ToGraph(Model1.GetResource(resource.Uri).GetTriples());
 
             Assert.IsTrue(expected.Equals(actual),
                 $"Expected:\n{string.Join("\n", expected.Triples)}\n\nActual:\n{string.Join("\n", actual.Triples)}\n\nDocument:\n{document}");
