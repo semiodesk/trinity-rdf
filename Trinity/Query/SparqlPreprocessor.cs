@@ -456,30 +456,42 @@ namespace Semiodesk.Trinity
         }
 
         /// <summary>
-        /// Gets the PREFIX definitions in the query.
+        /// Gets the prologue: the <c>BASE</c> and <c>PREFIX</c> declarations in front of the query, including
+        /// those this preprocessor added for registered prefixes.
         /// </summary>
-        /// <returns></returns>
-        public string GetPrefixDeclarations()
+        /// <remarks>
+        /// A query rebuilt from this one, such as its count or a page of it, must start with the prologue.
+        /// Parsing the rebuilt text declares only registered prefixes, so a prefix the caller declared with
+        /// another namespace was read in the registered one, and any other declaration was lost. The IRIs are
+        /// written through <see cref="AppendToken"/>, and so checked like the rest of the query (ADR-0052).
+        /// It replaces <c>GetPrefixDeclarations()</c>, which nothing called and which left out each IRI.
+        /// </remarks>
+        /// <returns>The declarations, each followed by a space, or an empty string.</returns>
+        public string GetPrologue()
         {
             StringBuilder resultBuilder = new StringBuilder();
 
-            foreach (IToken token in Tokens)
+            for (int i = 0; i < Tokens.Count; i++)
             {
-                switch(token.TokenType)
+                switch (Tokens[i].TokenType)
                 {
+                    case Token.BASEDIRECTIVE:
                     case Token.PREFIXDIRECTIVE:
                     case Token.PREFIX:
+                    case Token.URI:
                         {
-                            resultBuilder.Append(token.Value);
-                            resultBuilder.Append(' ');
+                            AppendToken(resultBuilder, i);
 
                             break;
                         }
-                    case Token.ASK:
-                    case Token.DESCRIBE:
-                    case Token.SELECT:
-                    case Token.CONSTRUCT:
+                    case Token.BOF:
+                    case Token.COMMENT:
                         {
+                            break;
+                        }
+                    default:
+                        {
+                            // The prologue ends where the query does not consist of declarations any more.
                             return resultBuilder.ToString();
                         }
                 }
@@ -645,88 +657,104 @@ namespace Semiodesk.Trinity
                     continue;
                 }
 
-                switch (token.TokenType)
-                {
-                    default:
-                        {
-                            outputBuilder.Append(token.Value);
-                            outputBuilder.Append(' ');
-
-                            break;
-                        }
-                    case Token.URI:
-                        {
-                            // The tokenizer has decoded the IRI's \u escapes, so <a\u003Eb> arrives as a
-                            // raw '>' that would end it early: checked before it is written back (ADR-0052).
-                            SparqlSerializer.RequireWritableIri(token.Value);
-
-                            outputBuilder.AppendFormat("<{0}> ", token.Value);
-
-                            break;
-                        }
-                    case Token.DATATYPE:
-                        {
-                            // A datatype written as an IRIREF carries its brackets in the token value.
-                            string value = token.Value;
-
-                            if (value.Length >= 2 && value[0] == '<' && value[value.Length - 1] == '>')
-                            {
-                                SparqlSerializer.RequireWritableIri(value.Substring(1, value.Length - 2));
-                            }
-
-                            outputBuilder.Append(value);
-                            outputBuilder.Append(' ');
-
-                            break;
-                        }
-                    case Token.LITERAL:
-                    case Token.LONGLITERAL:
-                        {
-                            IToken next = i < Tokens.Count ? Tokens[i + 1] : null;
-
-                            outputBuilder.Append(SparqlSerializer.SerializeString(token.Value));
-
-                            if(next.TokenType != Token.LANGSPEC)
-                            {
-                                outputBuilder.Append(' ');
-                            }
-
-                            break;
-                        }
-                    case Token.LANGSPEC:
-                        {
-                            outputBuilder.AppendFormat("@{0} ", token.Value);
-
-                            break;
-                        }
-                    case Token.HATHAT:
-                        {
-                            outputBuilder.Append(token.Value);
-
-                            break;
-                        }
-                    case CustomToken.PARAMETER:
-                    case CustomToken.GRAPHPARAMETER:
-                    case CustomToken.PLAINLITERALPARAMETER:
-                    {
-                            var key = token.Value;
-
-                            if (!ParameterValues.ContainsKey(key))
-                            {
-                                var msg = $"No value set for query parameter {key}.";
-
-                                throw new KeyNotFoundException(msg);
-                            }
-
-                            outputBuilder.Append(ParameterValues[key]);
-                            outputBuilder.Append(' ');
-
-                            break;
-                        }
-                }
+                AppendToken(outputBuilder, i);
             }
 
             return outputBuilder.ToString().Trim();
+        }
+
+        /// <summary>
+        /// Writes one token back as query text, followed by a space where the grammar allows one.
+        /// </summary>
+        /// <remarks>
+        /// Literals and IRIs go through the serializer and are checked, because the tokenizer has decoded them
+        /// (ADR-0052). Every part of a query that is written back goes through here.
+        /// </remarks>
+        /// <param name="outputBuilder">The text written so far.</param>
+        /// <param name="i">The index of the token.</param>
+        protected void AppendToken(StringBuilder outputBuilder, int i)
+        {
+            var token = Tokens[i];
+
+            switch (token.TokenType)
+            {
+                default:
+                    {
+                        outputBuilder.Append(token.Value);
+                        outputBuilder.Append(' ');
+
+                        break;
+                    }
+                case Token.URI:
+                    {
+                        // The tokenizer has decoded the IRI's \u escapes, so <a\u003Eb> arrives as a
+                        // raw '>' that would end it early: checked before it is written back (ADR-0052).
+                        SparqlSerializer.RequireWritableIri(token.Value);
+
+                        outputBuilder.AppendFormat("<{0}> ", token.Value);
+
+                        break;
+                    }
+                case Token.DATATYPE:
+                    {
+                        // A datatype written as an IRIREF carries its brackets in the token value.
+                        string value = token.Value;
+
+                        if (value.Length >= 2 && value[0] == '<' && value[value.Length - 1] == '>')
+                        {
+                            SparqlSerializer.RequireWritableIri(value.Substring(1, value.Length - 2));
+                        }
+
+                        outputBuilder.Append(value);
+                        outputBuilder.Append(' ');
+
+                        break;
+                    }
+                case Token.LITERAL:
+                case Token.LONGLITERAL:
+                    {
+                        IToken next = i < Tokens.Count ? Tokens[i + 1] : null;
+
+                        outputBuilder.Append(SparqlSerializer.SerializeString(token.Value));
+
+                        if(next.TokenType != Token.LANGSPEC)
+                        {
+                            outputBuilder.Append(' ');
+                        }
+
+                        break;
+                    }
+                case Token.LANGSPEC:
+                    {
+                        outputBuilder.AppendFormat("@{0} ", token.Value);
+
+                        break;
+                    }
+                case Token.HATHAT:
+                    {
+                        outputBuilder.Append(token.Value);
+
+                        break;
+                    }
+                case CustomToken.PARAMETER:
+                case CustomToken.GRAPHPARAMETER:
+                case CustomToken.PLAINLITERALPARAMETER:
+                {
+                        var key = token.Value;
+
+                        if (!ParameterValues.ContainsKey(key))
+                        {
+                            var msg = $"No value set for query parameter {key}.";
+
+                            throw new KeyNotFoundException(msg);
+                        }
+
+                        outputBuilder.Append(ParameterValues[key]);
+                        outputBuilder.Append(' ');
+
+                        break;
+                    }
+            }
         }
 
         /// <summary>

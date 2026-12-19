@@ -129,6 +129,9 @@ namespace Semiodesk.Trinity.Tests.Store
             Group().GetResources(Subjects(10), typeof(Resource)).ToList();
 
             AssertBoundWithValues(1);
+
+            // Its graphs may hold the same triple, and three of the five stores return it once for each.
+            StringAssert.Contains("SELECT DISTINCT ?s ?p ?o", _store.Queries.Single());
         }
 
         /// <summary>

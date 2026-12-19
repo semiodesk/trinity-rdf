@@ -69,6 +69,16 @@ namespace Semiodesk.Trinity
         IEnumerable<string> GetDeclaredPrefixes();
 
         /// <summary>
+        /// Gets the query's <c>BASE</c> and <c>PREFIX</c> declarations, as query text.
+        /// </summary>
+        /// <remarks>
+        /// A query rebuilt from this one, such as its count or a page of it, starts with these. Without them a
+        /// prefix the query declared is read in the namespace registered for it, or not at all.
+        /// </remarks>
+        /// <returns>The declarations, or an empty string if there are none.</returns>
+        string GetPrologue();
+
+        /// <summary>
         /// Enumerates the graphs which are declared in FROM directives at the root level, i.e. the
         /// query's default graph.
         /// </summary>

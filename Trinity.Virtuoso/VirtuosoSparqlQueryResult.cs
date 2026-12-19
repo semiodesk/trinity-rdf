@@ -467,7 +467,19 @@ namespace Semiodesk.Trinity.Store.Virtuoso
 
                 if (_isOrdered)
                 {
-                    foreach (T t in queryResult.GetResources<T>().OrderBy(o => uris.IndexOf(o.Uri)))
+                    // A position per URI, looked up once per resource. IndexOf scanned the list for each one,
+                    // so ordering a page took time quadratic in its size (#73).
+                    var positions = new Dictionary<UriRef, int>();
+
+                    for (int i = 0; i < uris.Count; i++)
+                    {
+                        if (!positions.ContainsKey(uris[i]))
+                        {
+                            positions.Add(uris[i], i);
+                        }
+                    }
+
+                    foreach (T t in queryResult.GetResources<T>().OrderBy(o => positions.TryGetValue(o.Uri, out int position) ? position : -1))
                     {
                         yield return t;
                     }

@@ -27,9 +27,36 @@
 
 using NUnit.Framework;
 using Semiodesk.Trinity.Tests.Store;
+using System.Linq;
 
 namespace Semiodesk.Trinity.Tests.Virtuoso
 {
     [TestFixture]
-    public class VirtuosoModelGroupTest : ModelGroupTest<VirtuosoTestSetup> { }
+    public class VirtuosoModelGroupTest : ModelGroupTest<VirtuosoTestSetup>
+    {
+        /// <summary>
+        /// A page of a group's query holds each value of a resource in both models once, with or without
+        /// inference. Only Virtuoso pages a query result.
+        /// </summary>
+        /// <remarks>
+        /// Without inference the page reads the resources' triples itself, and read each value twice, as the
+        /// group's own reads did. With inference it reads them with <c>DESCRIBE</c>, whose answer is a graph.
+        /// </remarks>
+        [Test]
+        public void APageOfAGroupsQueryHoldsEachValueOnce()
+        {
+            UriRef uri = AddToBothModels();
+
+            var group = Store.CreateModelGroup(Model1, Model2);
+
+            foreach (bool inference in new[] { false, true })
+            {
+                var query = new SparqlQuery("SELECT ?s ?p ?o WHERE { ?s ?p ?o . ?s a @type . }").Bind("@type", to.TestClass);
+
+                MappingTestClass resource = group.ExecuteQuery(query, inference).GetResources<MappingTestClass>(0, 10).Single();
+
+                CollectionAssert.AreEquivalent(new[] { 1, 2 }, resource.intTest, inference ? "with inference" : "without");
+            }
+        }
+    }
 }

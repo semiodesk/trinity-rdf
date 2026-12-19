@@ -531,9 +531,56 @@ namespace Semiodesk.Trinity
         /// failure that does not look like a query problem. <c>SparqlSerializerTest</c> pins both.
         /// </remarks>
         /// <param name="subjectBinding">A <c>VALUES</c> block from <see cref="GenerateSubjectBindings"/>.</param>
-        internal static string GenerateResourceQuery(string subjectBinding)
+        /// <param name="distinct">Whether the query runs over several graphs; see <see cref="SelectStatements"/>.</param>
+        internal static string GenerateResourceQuery(string subjectBinding, bool distinct)
         {
-            return "SELECT ?s ?p ?o WHERE { " + subjectBinding + "?s ?p ?o. }";
+            return SelectStatements(distinct) + " WHERE { " + subjectBinding + "?s ?p ?o. }";
+        }
+
+        /// <summary>
+        /// The projection of a query for whole resources, <c>SELECT ?s ?p ?o</c>, with <c>DISTINCT</c> where the
+        /// query reads several graphs.
+        /// </summary>
+        /// <remarks>
+        /// Oxigraph, GraphDB and Virtuoso return a triple once for every <c>FROM</c> graph that holds it; Fuseki
+        /// and the in-memory engine merge them, as SPARQL's default graph says. A mapped list adds every row it is
+        /// given, so a resource in two models of a group read each value twice, or four times where the type
+        /// pattern doubled the rows again. One model is one graph and keeps the plain form, so its cost does not
+        /// change.
+        /// </remarks>
+        /// <param name="distinct"><c>true</c> for a query over a model group.</param>
+        private static string SelectStatements(bool distinct)
+        {
+            return distinct ? "SELECT DISTINCT ?s ?p ?o" : "SELECT ?s ?p ?o";
+        }
+
+        /// <summary>
+        /// The query for every resource of a mapped type, with all its triples.
+        /// </summary>
+        /// <remarks>
+        /// Shared by a model and a model group, which run it through their own dataset. The group had no copy
+        /// and threw (#56).
+        /// </remarks>
+        /// <param name="type">A mapped type with a constructor taking a URI.</param>
+        /// <param name="distinct">Whether the query runs over several graphs; see <see cref="SelectStatements"/>.</param>
+        internal static string GenerateTypedResourcesQuery(Type type, bool distinct)
+        {
+            var instance = (Resource)Activator.CreateInstance(type, new UriRef("urn:"));
+
+            StringBuilder queryBuilder = new StringBuilder();
+            queryBuilder.Append(SelectStatements(distinct));
+            queryBuilder.Append(" WHERE { ?s ?p ?o . ");
+
+            foreach (Class rdfClass in instance.GetTypes())
+            {
+                // SerializeUri, not the raw Uri: interpolating one calls Uri.ToString(), which returns
+                // the display form and unescapes percent-encoding. See ADR-0046.
+                queryBuilder.Append($"?s a {SerializeUri(rdfClass.Uri)} . ");
+            }
+
+            queryBuilder.Append("}");
+
+            return queryBuilder.ToString();
         }
 
         /// <summary>
@@ -867,6 +914,9 @@ namespace Semiodesk.Trinity
 
             StringBuilder queryBuilder = new StringBuilder();
 
+            // The caller's declarations: parsing this text again would read a prefix in the namespace registered
+            // for it, or fail for one that is not registered, a default prefix or a base.
+            queryBuilder.Append(query.GetPrologue());
             queryBuilder.Append("SELECT ( COUNT(DISTINCT ");
             queryBuilder.Append(variable);
             queryBuilder.Append(") AS ?count )");
@@ -894,14 +944,16 @@ namespace Semiodesk.Trinity
             string orderby = query.GetRootOrderByClause();
 
             StringBuilder queryBuilder = new StringBuilder();
-            
-            foreach(string prefix in query.GetDeclaredPrefixes())
-            {
-                queryBuilder.Append($"PREFIX <{prefix}> ");
-            }
 
+            // The caller's declarations. GetDeclaredPrefixes() gives only the names, and the PREFIX <name> written
+            // from them was a syntax error for any query that declared one (#73).
+            queryBuilder.Append(query.GetPrologue());
             queryBuilder.Append("SELECT DISTINCT ");
             queryBuilder.Append(variable);
+
+            // The dataset clause does not start with a space. Without one, Virtuoso read the variable and FROM as
+            // one name, ?sFROM, and the model's IRI as a second column (#73).
+            queryBuilder.Append(' ');
             queryBuilder.Append(from);
             queryBuilder.Append(" WHERE { ");
             queryBuilder.Append(where);
@@ -947,8 +999,12 @@ namespace Semiodesk.Trinity
                 ? LayeredModelSparql.Overlay(layeredModel, variable, "?p", "?o")
                 : string.Format("{0} ?p ?o", variable);
 
+            // A model group's graphs may hold the same triple, and three of the five stores return it once for each.
+            string select = model is IModelGroup ? "SELECT DISTINCT" : "SELECT";
+
             StringBuilder resultBuilder = new StringBuilder();
-            resultBuilder.AppendFormat("SELECT {0} ?p ?o {1} WHERE {{ {2} {{", variable, from, outer);
+            resultBuilder.Append(query.GetPrologue());
+            resultBuilder.AppendFormat("{0} {1} ?p ?o {2} WHERE {{ {3} {{", select, variable, from, outer);
             resultBuilder.AppendFormat("SELECT DISTINCT {0} WHERE {{ {1} }}", variable, where);
 
             if (offset != -1)
