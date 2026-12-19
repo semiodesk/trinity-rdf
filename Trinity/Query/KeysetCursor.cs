@@ -46,7 +46,8 @@ namespace Semiodesk.Trinity
     /// </para>
     /// <para>
     /// A client can read the key of the page's last node, which the page itself shows only if the view query
-    /// includes it. For a view ordered by a value its client must not see, encrypt the token.
+    /// includes it. For a view ordered by a value its client must not see, encrypt the token with authenticated
+    /// encryption: a client that can alter a token it cannot read can still probe where a key falls.
     /// </para>
     /// </remarks>
     public sealed class KeysetCursor

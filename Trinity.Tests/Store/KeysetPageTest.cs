@@ -450,6 +450,38 @@ namespace Semiodesk.Trinity.Tests.Store
         }
 
         /// <summary>
+        /// A page is written in the format asked for, and reads back as the page's triples.
+        /// </summary>
+        [Test]
+        public virtual void APageIsWrittenInTheFormatAskedFor()
+        {
+            Seed(Events);
+
+            KeysetPage page = Model1.GetPage(NewView(descending: true), 2);
+
+            foreach (RdfSerializationFormat format in new[] { RdfSerializationFormat.Turtle, RdfSerializationFormat.NTriples })
+            {
+                Model2.Clear();
+
+                using (var stream = new MemoryStream())
+                {
+                    page.Write(stream, format, leaveOpen: true);
+
+                    Model2.Read(Encoding.UTF8.GetString(stream.ToArray()), format, false);
+                }
+
+                IEnumerable<Statement> read = Model2
+                    .ExecuteQuery(new SparqlQuery("CONSTRUCT { ?s ?p ?o } WHERE { ?s ?p ?o }"))
+                    .GetStatements();
+
+                CollectionAssert.AreEquivalent(
+                    page.GetStatements().Select(t => t.ToString()),
+                    read.Select(t => t.ToString()),
+                    format.ToString());
+            }
+        }
+
+        /// <summary>
         /// A page is written as JSON-LD compacted against a context (ADR-0058).
         /// </summary>
         [Test]
