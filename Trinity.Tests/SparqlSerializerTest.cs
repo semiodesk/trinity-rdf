@@ -397,6 +397,56 @@ namespace Semiodesk.Trinity.Tests
         }
 
         /// <summary>
+        /// The count, a page and the subjects of a page are rebuilt from the caller's query and parsed again before
+        /// they run. They lost the caller's prologue, so each prefix was looked up among the registered ones.
+        /// </summary>
+        /// <remarks>
+        /// Runs the three queries in memory, because only Virtuoso runs the two for a page. The shared
+        /// <c>SparqlQueryTest</c> runs the count on every store, and Virtuoso's the pages. dotNetRDF's parser does
+        /// not carry a base into a sub-select, and a page is one, so with a base only Virtuoso runs the page.
+        /// </remarks>
+        [TestCase("PREFIX dc: <http://purl.org/dc/terms/> SELECT ?s ?p ?o WHERE { ?s ?p ?o . ?s dc:title ?t . } ORDER BY ?s")]
+        [TestCase("PREFIX zz: <http://purl.org/dc/terms/> SELECT ?s ?p ?o WHERE { ?s ?p ?o . ?s zz:title ?t . } ORDER BY ?s")]
+        [TestCase("PREFIX : <http://purl.org/dc/terms/> SELECT ?s ?p ?o WHERE { ?s ?p ?o . ?s :title ?t . } ORDER BY ?s")]
+        [TestCase("BASE <http://purl.org/dc/terms/> SELECT ?s ?p ?o WHERE { ?s ?p ?o . ?s <title> ?t . } ORDER BY ?s")]
+        public void TheQueriesRebuiltFromACallersKeepItsPrologue(string text)
+        {
+            OntologyDiscovery.AddNamespace("dc", new Uri("http://purl.org/dc/elements/1.1/"));
+
+            IModel model = StoreFactory.CreateStore("provider=dotnetrdf").GetModel(new Uri("http://example.org/model"));
+
+            var titled = new[] { new UriRef("http://example.org/titled-0"), new UriRef("http://example.org/titled-1") };
+
+            foreach (UriRef uri in titled)
+            {
+                IResource resource = model.CreateResource(uri);
+                resource.AddProperty(new Property(new Uri("http://purl.org/dc/terms/title")), "A title");
+                resource.Commit();
+            }
+
+            // What the registered dc prefix names.
+            IResource element = model.CreateResource(new UriRef("http://example.org/element"));
+            element.AddProperty(new Property(new Uri("http://purl.org/dc/elements/1.1/title")), "A title");
+            element.Commit();
+
+            var query = new SparqlQuery(text);
+
+            ISparqlQueryResult Run(string rebuilt) => model.ExecuteQuery(new SparqlQuery(rebuilt));
+
+            Assert.AreEqual(2, Run(SparqlSerializer.SerializeCount(model, query)).GetBindings().Single()["count"],
+                "the count");
+            CollectionAssert.AreEquivalent(titled,
+                Run(SparqlSerializer.SerializeFetchUris(model, query, 0, 10)).GetBindings().Select(b => b["s"]),
+                "the subjects of a page");
+            if (!text.StartsWith("BASE"))
+            {
+                CollectionAssert.AreEquivalent(titled,
+                    Run(SparqlSerializer.SerializeOffsetLimit(model, query, 0, 10)).GetResources().Select(r => r.Uri),
+                    "a page");
+            }
+        }
+
+        /// <summary>
         /// The datatype IRI of a typed literal goes through the same hazard: interpolating the
         /// <see cref="Uri"/> would emit its display form. A custom datatype is the realistic case —
         /// the built-in ones are all <c>xsd:</c> and never percent-encoded.
@@ -473,7 +523,7 @@ namespace Semiodesk.Trinity.Tests
             Assert.IsFalse(binding.Contains("_:"), "no blank node label may reach the query text");
 
             Assert.DoesNotThrow(() => new VDS.RDF.Parsing.SparqlQueryParser().ParseFromString(
-                SparqlSerializer.GenerateResourceQuery(binding)));
+                SparqlSerializer.GenerateResourceQuery(binding, distinct: false)));
         }
 
         /// <summary>

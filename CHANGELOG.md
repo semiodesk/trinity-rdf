@@ -212,8 +212,23 @@ When upgrading from rc.6:
   defects: it named the variable and the dataset clause as one, so it would also have read the whole store;
   it declared a prefix without its namespace; and it kept only the bare variables of the order, so
   `ORDER BY DESC(?s)` became a syntax error. Ordering the page took time quadratic in its size.
+- **`Count()`, and a page on Virtuoso, lost the query's `PREFIX` and `BASE` lines.** Both run a query rebuilt
+  from yours, which looked each prefix up among the registered ones. A prefix you declared with another
+  namespace than the registered one counted or paged the wrong resources, without an error. A prefix that is not
+  registered, the default prefix `:` or a `BASE` made them fail. The count was affected on every store.
+- **A resource held in more than one model of a group read each list value several times** on Oxigraph,
+  GraphDB and Virtuoso: twice when read by URI, which is also how a link is loaded, and four times when read by
+  type. These stores return a triple once for every graph of the query that holds it. A group's reads now ask
+  for distinct rows, and a single model's are unchanged. Measured with 10,000 resources, this makes a group's
+  read about a fifth slower in memory; on the four servers the difference is within the noise.
+- **`Count()` threw `NullReferenceException` on the in-memory store when nothing matched.** It returns 0, as
+  the other stores do.
 
 ### Changed
+
+- **`ISparqlQuery` has a new member, `GetPrologue()`.** The queries Trinity rebuilds from yours start with it,
+  so an implementation of your own needs it. `SparqlPreprocessor.GetPrefixDeclarations()` is removed: nothing
+  called it, and it left out each prefix's IRI.
 
 - Exports in the five text formats are faster and smaller. Writing 200,000 triples takes half the time in
   Turtle and a quarter of it in N-Triples, and the Turtle file is about a third smaller.
@@ -224,9 +239,6 @@ When upgrading from rc.6:
 
 Found while testing this release, measured on all five stores, and open:
 
-- **Virtuoso: a page of a query result, `GetResources<T>(offset, limit)`, throws `KeyNotFoundException` if the
-  query declares a prefix that is not registered** through `OntologyDiscovery`. Only Virtuoso pages a query
-  result; the other stores throw `NotImplementedException`.
 - **Fuseki: replacing a graph percent-encodes every IRI with a character outside ASCII**, so
   `http://example.org/Müller` is not found afterwards. Reading with `update: true` is not affected. The cause
   is in dotNetRDF's connector. See [`known-test-failures.md`](doc/known-test-failures.md).

@@ -220,6 +220,12 @@ namespace Semiodesk.Trinity
             return _preprocessor.DeclaredPrefixes;
         }
 
+        /// <inheritdoc/>
+        public string GetPrologue()
+        {
+            return _preprocessor.GetPrologue();
+        }
+
         /// <summary>
         /// Gets the names of all variables which are defined in the root graph pattern.
         /// </summary>

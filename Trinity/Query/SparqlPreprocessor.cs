@@ -456,30 +456,42 @@ namespace Semiodesk.Trinity
         }
 
         /// <summary>
-        /// Gets the PREFIX definitions in the query.
+        /// Gets the prologue: the <c>BASE</c> and <c>PREFIX</c> declarations in front of the query, including
+        /// those this preprocessor added for registered prefixes.
         /// </summary>
-        /// <returns></returns>
-        public string GetPrefixDeclarations()
+        /// <remarks>
+        /// A query rebuilt from this one, such as its count or a page of it, must start with the prologue.
+        /// Parsing the rebuilt text declares only registered prefixes, so a prefix the caller declared with
+        /// another namespace was read in the registered one, and any other declaration was lost. The IRIs are
+        /// written through <see cref="AppendToken"/>, and so checked like the rest of the query (ADR-0052).
+        /// It replaces <c>GetPrefixDeclarations()</c>, which nothing called and which left out each IRI.
+        /// </remarks>
+        /// <returns>The declarations, each followed by a space, or an empty string.</returns>
+        public string GetPrologue()
         {
             StringBuilder resultBuilder = new StringBuilder();
 
-            foreach (IToken token in Tokens)
+            for (int i = 0; i < Tokens.Count; i++)
             {
-                switch(token.TokenType)
+                switch (Tokens[i].TokenType)
                 {
+                    case Token.BASEDIRECTIVE:
                     case Token.PREFIXDIRECTIVE:
                     case Token.PREFIX:
+                    case Token.URI:
                         {
-                            resultBuilder.Append(token.Value);
-                            resultBuilder.Append(' ');
+                            AppendToken(resultBuilder, i);
 
                             break;
                         }
-                    case Token.ASK:
-                    case Token.DESCRIBE:
-                    case Token.SELECT:
-                    case Token.CONSTRUCT:
+                    case Token.BOF:
+                    case Token.COMMENT:
                         {
+                            break;
+                        }
+                    default:
+                        {
+                            // The prologue ends where the query does not consist of declarations any more.
                             return resultBuilder.ToString();
                         }
                 }

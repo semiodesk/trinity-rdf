@@ -73,5 +73,24 @@ namespace Semiodesk.Trinity.Tests.Virtuoso
 
             CollectionAssert.AreEqual(new[] { contacts[3], contacts[2], contacts[1] }, page);
         }
+
+        /// <summary>
+        /// A page is a query rebuilt from the caller's, with or without inference, and it lost the caller's
+        /// prologue. The redeclared <c>dc</c> paged the Dublin Core element without an error, and the other three
+        /// declarations made the page fail.
+        /// </summary>
+        [TestCaseSource(nameof(PrologueQueries))]
+        public void APageKeepsTheQuerysPrologue(string text)
+        {
+            UriRef[] titled = AddTitles();
+
+            foreach (bool inference in new[] { false, true })
+            {
+                List<UriRef> page = Model1.ExecuteQuery(new SparqlQuery(text), inference)
+                    .GetResources<Resource>(0, 10).Select(r => r.Uri).ToList();
+
+                CollectionAssert.AreEquivalent(titled, page, inference ? "with inference" : "without");
+            }
+        }
     }
 }

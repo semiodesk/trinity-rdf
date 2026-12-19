@@ -395,6 +395,54 @@ namespace Semiodesk.Trinity.Tests.Store
             Assert.AreEqual(present, resources[0].Uri);
         }
 
+        /// <summary>
+        /// Stores one resource, with two values in a list, in both models of the group.
+        /// </summary>
+        /// <returns>The resource's URI.</returns>
+        protected UriRef AddToBothModels()
+        {
+            UriRef uri = BaseUri.GetUriRef("in-both");
+
+            foreach (IModel model in new[] { Model1, Model2 })
+            {
+                var resource = model.CreateResource<MappingTestClass>(uri);
+                resource.intTest.Add(1);
+                resource.intTest.Add(2);
+                resource.Commit();
+            }
+
+            return uri;
+        }
+
+        /// <summary>
+        /// Oxigraph, GraphDB and Virtuoso return a triple once for each graph of a group that holds it, and a
+        /// mapped list adds every row. So a resource in both models read each value twice by URI, and four times
+        /// by type, where the type pattern doubled the rows again. A link is read lazily by URI.
+        /// </summary>
+        [Test]
+        public virtual void AResourceInEveryModelOfAGroupHoldsEachValueOnce()
+        {
+            UriRef uri = AddToBothModels();
+
+            var linking = Model1.CreateResource<MappingTestClass>(BaseUri.GetUriRef("linking"));
+            linking.resProperty = new Resource(uri);
+            linking.Commit();
+
+            var group = Store.CreateModelGroup(Model1, Model2);
+            var values = new[] { 1, 2 };
+
+            CollectionAssert.AreEquivalent(values, group.GetResources<MappingTestClass>().Single(r => r.Uri == uri).intTest,
+                "read by type");
+            CollectionAssert.AreEquivalent(values, group.GetResources(new Uri[] { uri }, typeof(MappingTestClass))
+                .Cast<MappingTestClass>().Single().intTest, "read by URI");
+            CollectionAssert.AreEquivalent(values, group.GetResource<MappingTestClass>(uri).intTest, "read alone");
+
+            var linked = group.GetResource<MappingTestClass>(linking.Uri).resProperty as MappingTestClass;
+
+            Assert.IsNotNull(linked, "the link is read as its mapped type");
+            CollectionAssert.AreEquivalent(values, linked.intTest, "read through a link");
+        }
+
         #endregion
     }
 }

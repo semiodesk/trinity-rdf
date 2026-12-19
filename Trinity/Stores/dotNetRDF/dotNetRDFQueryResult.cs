@@ -588,6 +588,13 @@ namespace Semiodesk.Trinity.Store
 
                 if (set.Count > 0 && set[0].Count > 0)
                 {
+                    // The in-memory engine leaves the count unbound when nothing matches, where the other stores
+                    // answer 0. Reading the unbound cell threw NullReferenceException.
+                    if (set[0][0] == null)
+                    {
+                        return 0;
+                    }
+
                     var value = ParseCellValue(set[0][0]);
 
                     if (value.GetType() == typeof(int))
