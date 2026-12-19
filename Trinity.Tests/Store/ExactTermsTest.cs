@@ -32,6 +32,7 @@ using System.Linq;
 using System.Text;
 using Semiodesk.Trinity.Tests.Query;
 using VDS.RDF;
+using VDS.RDF.JsonLd;
 using VDS.RDF.Parsing;
 
 namespace Semiodesk.Trinity.Tests.Store
@@ -235,25 +236,7 @@ namespace Semiodesk.Trinity.Tests.Store
         [TestCase(RdfSerializationFormat.RdfXml)]
         public virtual void AConstructedGraphIsWrittenAsItIsStored(RdfSerializationFormat format)
         {
-            var terms = new object[]
-            {
-                new TypedLiteral("2026-09-23", new Uri(Xsd + "date")),
-                new TypedLiteral("2026-09-23T10:15:00Z", new Uri(Xsd + "dateTime")),
-                new TypedLiteral("42", new Uri(Xsd + "integer")),
-                new TypedLiteral("a \"quoted\"\nline", new Uri("urn:dt:custom")),
-                new TypedLiteral("true", new Uri(Xsd + "boolean")),
-                new LangString("Hallo", "de"),
-                new UriRef("http://example.org/a#fragment"),
-                "plain"
-            };
-
-            foreach (object term in terms)
-            {
-                Insert(Model1, _subject, term);
-            }
-
-            Model1.ExecuteUpdate(new SparqlUpdate("INSERT DATA { GRAPH @g { @s @p _:b . _:b @p 'nested' , _:b } }")
-                .Bind("@g", Model1).Bind("@s", _subject).Bind("@p", new Uri(P)));
+            object[] terms = InsertWrittenTerms();
 
             using (var stream = new MemoryStream())
             {
@@ -261,22 +244,50 @@ namespace Semiodesk.Trinity.Tests.Store
 
                 stream.Position = 0;
 
-                IGraph graph = Parse(stream, format);
+                AssertWrittenTerms(Parse(stream, format), terms);
+            }
+        }
 
-                Assert.AreEqual(terms.Length + 3, graph.Triples.Count);
+        /// <summary>
+        /// A constructed graph written as JSON-LD against a published context reads back with its literals as they
+        /// are stored (ADR-0058).
+        /// </summary>
+        /// <remarks>
+        /// The context sets a default language, so the German literal is written as a bare string that a reader must
+        /// give the tag back, and the untagged one as a value object. It coerces nothing: the property holds every
+        /// kind of value, so a coerced term would leave most of them under the full IRI, where dotNetRDF's reader
+        /// applies the coercion anyway (ADR-0058). <c>JsonLdCompactionTest</c> covers coercion without a store.
+        /// </remarks>
+        [Test]
+        public virtual void AConstructedGraphIsWrittenAsCompactedJsonLd()
+        {
+            object[] terms = InsertWrittenTerms();
 
-                foreach (object term in terms)
+            var published = new Uri("https://example.org/contexts/exact.jsonld");
+
+            var options = new JsonLdWriteOptions
+            {
+                Context = "{ \"@context\": { \"p\": { \"@id\": \"" + P + "\" }, \"@language\": \"de\" } }",
+                ContextUrl = published
+            };
+
+            using (var stream = new MemoryStream())
+            {
+                Construct().Write(stream, RdfSerializationFormat.JsonLd, options, leaveOpen: true);
+
+                stream.Position = 0;
+
+                var store = new TripleStore();
+
+                RemoteDocument Load(Uri url, JsonLdLoaderOptions loaderOptions) =>
+                    new RemoteDocument { Document = Newtonsoft.Json.Linq.JToken.Parse(options.Context), DocumentUrl = url };
+
+                using (var reader = new StreamReader(stream))
                 {
-                    INode node =
-                        term is UriRef uri ? graph.CreateUriNode(new Uri(uri.OriginalString)) :
-                        term is LangString text ? graph.CreateLiteralNode(text.Value, text.Language) :
-                        term is TypedLiteral literal ? graph.CreateLiteralNode(literal.Value, new Uri(literal.Datatype.OriginalString)) :
-                        (INode)graph.CreateLiteralNode((string)term);
-
-                    Assert.IsTrue(graph.ContainsTriple(new Triple(graph.CreateUriNode(new Uri(_subject.OriginalString)), graph.CreateUriNode(new Uri(P)), node)), "missing: " + term);
+                    new JsonLdParser(new JsonLdProcessorOptions { DocumentLoader = Load }).Load(store, reader);
                 }
 
-                Assert.AreEqual(1, graph.Nodes.Count(n => n.NodeType == NodeType.Blank), "one blank node, used three times");
+                AssertWrittenTerms(store.Graphs.Single(g => g.Triples.Count > 0), terms);
             }
         }
 
@@ -409,6 +420,55 @@ namespace Semiodesk.Trinity.Tests.Store
         }
 
         #region Helpers
+
+        /// <summary>
+        /// Stores one term of each kind on the subject, and a blank node used three times.
+        /// </summary>
+        private object[] InsertWrittenTerms()
+        {
+            var terms = new object[]
+            {
+                new TypedLiteral("2026-09-23", new Uri(Xsd + "date")),
+                new TypedLiteral("2026-09-23T10:15:00Z", new Uri(Xsd + "dateTime")),
+                new TypedLiteral("42", new Uri(Xsd + "integer")),
+                new TypedLiteral("a \"quoted\"\nline", new Uri("urn:dt:custom")),
+                new TypedLiteral("true", new Uri(Xsd + "boolean")),
+                new LangString("Hallo", "de"),
+                new UriRef("http://example.org/a#fragment"),
+                "plain"
+            };
+
+            foreach (object term in terms)
+            {
+                Insert(Model1, _subject, term);
+            }
+
+            Model1.ExecuteUpdate(new SparqlUpdate("INSERT DATA { GRAPH @g { @s @p _:b . _:b @p 'nested' , _:b } }")
+                .Bind("@g", Model1).Bind("@s", _subject).Bind("@p", new Uri(P)));
+
+            return terms;
+        }
+
+        /// <summary>
+        /// The graph read from a document holds each term of <see cref="InsertWrittenTerms"/> as it is stored.
+        /// </summary>
+        private void AssertWrittenTerms(IGraph graph, object[] terms)
+        {
+            Assert.AreEqual(terms.Length + 3, graph.Triples.Count);
+
+            foreach (object term in terms)
+            {
+                INode node =
+                    term is UriRef uri ? graph.CreateUriNode(new Uri(uri.OriginalString)) :
+                    term is LangString text ? graph.CreateLiteralNode(text.Value, text.Language) :
+                    term is TypedLiteral literal ? graph.CreateLiteralNode(literal.Value, new Uri(literal.Datatype.OriginalString)) :
+                    (INode)graph.CreateLiteralNode((string)term);
+
+                Assert.IsTrue(graph.ContainsTriple(new Triple(graph.CreateUriNode(new Uri(_subject.OriginalString)), graph.CreateUriNode(new Uri(P)), node)), "missing: " + term);
+            }
+
+            Assert.AreEqual(1, graph.Nodes.Count(n => n.NodeType == NodeType.Blank), "one blank node, used three times");
+        }
 
         private void Insert(IModel model, Uri subject, object term)
         {

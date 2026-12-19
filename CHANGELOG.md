@@ -12,10 +12,13 @@ records the reasoning. Release mechanics are in [`RELEASING.md`](RELEASING.md).
 Reads a literal into a type that can hold it and writes it back as the same datatype. A commit now
 replaces the value the store holds, whatever way it is written there. Query results can be read as exact
 RDF terms, bindings follow one contract on every store, and a single resource can be written in any RDF
-format. It also fixes a loss of data: adding a link to a collection could delete the links already in it.
+format. JSON-LD can be compacted against a context you supply, and a view can be paged by key rather than by
+offset. It also fixes a loss of data: adding a link to a collection could delete the links already in it.
 ([ADR-0053](doc/adr/0053-literal-datatypes-that-round-trip.md),
 [ADR-0056](doc/adr/0056-a-literal-keeps-its-term.md),
-[ADR-0057](doc/adr/0057-per-resource-rdf-serialization.md))
+[ADR-0057](doc/adr/0057-per-resource-rdf-serialization.md),
+[ADR-0058](doc/adr/0058-json-ld-compacted-against-a-given-context.md),
+[ADR-0059](doc/adr/0059-views-page-by-key.md))
 
 The authoring model is unchanged. Some values read back as different types now:
 
@@ -93,6 +96,17 @@ When upgrading from rc.6:
   are not included. A literal is written as `Commit()` would write it, so one read from the store and not
   changed keeps its datatype and text. ([#51](https://github.com/semiodesk/trinity-rdf/issues/51),
   [ADR-0057](doc/adr/0057-per-resource-rdf-serialization.md))
+- **JSON-LD can be compacted against a context you supply** (#89), with
+  `Write(stream, format, JsonLdWriteOptions)` on a query result, a model, a resource and a keyset page. The
+  context is passed as JSON text, and the document can name the URL you publish it at instead of including it.
+  Nothing is fetched: a context that imports a URL you did not supply in `Contexts` is refused. A literal keeps
+  its datatype and language, and the same graph gives the same bytes.
+  ([ADR-0058](doc/adr/0058-json-ld-compacted-against-a-given-context.md))
+- **A view can be paged by key** (#90). A `KeysetView` is two queries: a SELECT of the focus node and its key,
+  and a CONSTRUCT of each node's subgraph. `model.GetPage(view, size, after)` returns the page's nodes, their
+  subgraph and a cursor for the next page, which a client holds as a token (`KeysetCursor.ToString()` and
+  `Parse`). Unlike an offset, a page does not shift when data changes before it, and it works on every store
+  and model kind. ([ADR-0059](doc/adr/0059-views-page-by-key.md))
 - **`TypedLiteral`, for a literal of any datatype** (#85). It keeps the text and the datatype verbatim. Use it
   as a mapped property type, an unmapped value, a query parameter or a LINQ constant, for example to write
   an `xsd:integer`, where an `int` writes `xsd:int`.
@@ -197,6 +211,11 @@ When upgrading from rc.6:
 - **A document holding an emoji could not be read back.** `Write` escaped every character outside the Basic
   Multilingual Plane in a form no RDF parser accepts: in N-Triples and N-Quads always, in Turtle and N3 for
   a graph with about one triple per subject, and in their zipped variants.
+
+**Queries:**
+
+- **A CONSTRUCT written without the optional `WHERE` keyword failed when run against a model.** The model's
+  `FROM` clause was put in front of the first group, which in such a query is its template.
 
 ### Changed
 
