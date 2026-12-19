@@ -59,6 +59,7 @@ category with its own baseline, so every `Ratio` is against the right thing.
 | `WideResourceBenchmarks` | twenty mapped values per resource, both directions | typed literals by hand | ADR-0040 |
 | `LinqShapeBenchmarks` | paging, `Count()`, `Any()`, `Contains` | the SPARQL each should become | ADR-0037 |
 | `LinqSelectivityBenchmarks` | `Any`, `First`, `Count` over a value half the resources hold, at 1k and 100k | the hand-written query, which can stop early | ADR-0051's trade-off: the equality lookup is evaluated in full first |
+| `KeysetPagingBenchmarks` | a page of a view read by key, the first and one in the middle, at 10k and 100k events | the page's two queries by hand; the middle page also by `OFFSET` | ADR-0059: no store indexes the sort key, so a page sorts the whole view |
 | `SerializationBenchmarks` | `IStore.Read`/`Write` in Turtle, N-Triples, JSON-LD | `INSERT DATA` / a bindings fetch | ADR-0034 |
 
 The `Layered*` classes each have a `…LargeBenchmarks` subclass in the `Large` category at 1M.
