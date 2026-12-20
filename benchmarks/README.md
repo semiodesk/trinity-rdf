@@ -61,6 +61,7 @@ category with its own baseline, so every `Ratio` is against the right thing.
 | `LinqShapeBenchmarks` | paging, `Count()`, `Any()`, `Contains` | the SPARQL each should become | ADR-0037 |
 | `LinqSelectivityBenchmarks` | `Any`, `First`, `Count` over a value half the resources hold, at 1k and 100k | the hand-written query, which can stop early | ADR-0051's trade-off: the equality lookup is evaluated in full first |
 | `KeysetPagingBenchmarks` | a page of a view read by key, the first and one in the middle, at 10k and 100k events | the page's two queries by hand; the middle page also by `OFFSET` | ADR-0059: no store indexes the sort key, so a page sorts the whole view |
+| `ResultPagingBenchmarks` | a page of a caller's query read into objects, `ExecuteQuery(q).GetResources<T>(offset, limit)`, through a model, a group and a layered view, at 1k and 100k resources: the first page, one at offset 500, and an ordered one. Only Virtuoso has the paged overload; elsewhere the rows read its query text into objects (#103) | the page written with its sub-select first | #102: the triple pattern ahead of the page's sub-select read the whole dataset (Fuseki 219 ms against 2.7 ms at 400k triples) |
 | `SerializationBenchmarks` | `IStore.Read`/`Write` in Turtle, N-Triples, JSON-LD | `INSERT DATA` / a bindings fetch | ADR-0034 |
 
 The `Layered*` classes each have a `…LargeBenchmarks` subclass in the `Large` category at 1M.
