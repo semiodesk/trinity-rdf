@@ -44,7 +44,9 @@ namespace Semiodesk.Trinity.Tests
 
         private const string Ex = "http://example.org/keyset/";
 
-        private const string DateTime = "http://www.w3.org/2001/XMLSchema#dateTime";
+        private const string Xsd = "http://www.w3.org/2001/XMLSchema#";
+
+        private const string DateTime = Xsd + "dateTime";
 
         private const string Focus = "PREFIX ex: <http://example.org/keyset/> SELECT ?e ?date WHERE { ?e a ex:Event ; ex:date ?date }";
 
@@ -177,6 +179,11 @@ namespace Semiodesk.Trinity.Tests
                 ["one variable"] = "SELECT ?e WHERE { ?e <http://example.org/keyset/date> ?date }",
                 ["three variables"] = "SELECT ?e ?date ?t WHERE { ?e <http://example.org/keyset/date> ?date ; <http://example.org/keyset/title> ?t }",
                 ["an expression"] = "SELECT ?e (MAX(?d) AS ?date) WHERE { ?e <http://example.org/keyset/date> ?d } GROUP BY ?e",
+                ["an expression without GROUP BY"] = "SELECT ?e (STR(?d) AS ?date) WHERE { ?e <http://example.org/keyset/date> ?d }",
+                ["a constant as the key"] = "SELECT ?e (1 AS ?date) WHERE { ?e a <http://example.org/keyset/Event> }",
+                ["the focus node as the key"] = "SELECT ?e (?e AS ?date) WHERE { ?e a <http://example.org/keyset/Event> }",
+                ["a key the pattern does not bind"] = "SELECT ?e ?date WHERE { ?e a <http://example.org/keyset/Event> }",
+                ["a focus node the pattern does not bind"] = "SELECT ?x ?date WHERE { ?e <http://example.org/keyset/date> ?date }",
                 ["ORDER BY"] = Focus + " ORDER BY ?date",
                 ["LIMIT"] = Focus + " LIMIT 10",
                 ["OFFSET"] = Focus + " OFFSET 10",
@@ -235,6 +242,24 @@ namespace Semiodesk.Trinity.Tests
 
             Assert.AreEqual("after", e.ParamName);
             StringAssert.Contains("http://www.w3.org/2001/XMLSchema#gYear", e.Message);
+
+            // A datatype a page can be cut after, but text that compares with nothing: NaN equals no value, itself
+            // included, and text its datatype does not allow makes every comparison an error.
+            foreach ((string text, string datatype) in new[]
+            {
+                ("NaN", "double"), ("NaN", "float"), ("abc", "int"), ("300", "byte"), ("1.5", "integer"),
+                ("0", "positiveInteger"), ("1", "negativeInteger"), ("-1", "nonNegativeInteger"), ("1", "nonPositiveInteger"),
+                ("1e3", "decimal"), ("2026-13-01", "date"), ("noon", "dateTime")
+            })
+            {
+                var cursor = new KeysetCursor(new TypedLiteral(text, new Uri(Xsd + datatype)), new UriRef(Ex + "e1"), true);
+
+                e = Assert.Throws<ArgumentException>(() => _model.GetPage(view, 10, cursor), $"{text} as xsd:{datatype}");
+
+                Assert.AreEqual("after", e.ParamName);
+                StringAssert.Contains($"\"{text}\"", e.Message);
+            }
+
             Assert.Throws<ArgumentNullException>(() => _model.GetPage(null, 10));
             Assert.Throws<ArgumentNullException>(() => ((IModel)null).GetPage(view, 10));
 
@@ -243,6 +268,31 @@ namespace Semiodesk.Trinity.Tests
             Assert.Throws<NotSupportedException>(() => layered.GetPage(view, 10));
 
             Assert.IsEmpty(_store.Queries);
+        }
+
+        /// <summary>
+        /// A key is accepted whatever value its datatype allows, including integers and decimals larger than any
+        /// .NET number type, and infinity, which compares with every number.
+        /// </summary>
+        [Test]
+        public void AKeyIsAcceptedWhateverValueItsDatatypeAllows()
+        {
+            var view = new KeysetView(new SparqlQuery(Focus), new SparqlQuery(View), true);
+
+            foreach ((string text, string datatype) in new[]
+            {
+                ("INF", "double"), ("-INF", "float"), ("1.0E0", "double"),
+                ("123456789012345678901234567890", "integer"), ("+7", "integer"), ("-123456789012345678901234567890", "negativeInteger"),
+                ("123456789012345678901234567890", "nonNegativeInteger"), ("1", "positiveInteger"), ("0", "nonPositiveInteger"),
+                ("123456789012345678901234567890.5", "decimal"), ("-.5", "decimal"), ("7.", "decimal"),
+                ("255", "unsignedByte"), ("-128", "byte"), ("2026-01-01", "date"), ("2026-01-01T10:00:00Z", "dateTime"),
+                ("", "string")
+            })
+            {
+                var cursor = new KeysetCursor(new TypedLiteral(text, new Uri(Xsd + datatype)), new UriRef(Ex + "e1"), true);
+
+                Assert.DoesNotThrow(() => _model.GetPage(view, 10, cursor), $"{text} as xsd:{datatype}");
+            }
         }
 
         /// <summary>

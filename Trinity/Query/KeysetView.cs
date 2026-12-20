@@ -26,8 +26,11 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
+using System.Numerics;
 using System.Text;
+using System.Text.RegularExpressions;
 using VDS.RDF.Parsing.Tokens;
 
 namespace Semiodesk.Trinity
@@ -181,6 +184,21 @@ namespace Semiodesk.Trinity
                     + string.Join(", ", variables.Select(n => "?" + n)) + ".");
             }
 
+            // The page reads both from the pattern, where a variable only an expression or nothing binds is unbound:
+            // every node would drop out of the view, without an error.
+            if (fp.OutermostIndex(Token.AS) >= 0)
+            {
+                throw Refuse(nameof(focus), "must select its two variables as its pattern binds them, not an expression.");
+            }
+
+            foreach (string variable in variables)
+            {
+                if (!fp.IsUsedInWhereClause(variable))
+                {
+                    throw Refuse(nameof(focus), $"must bind ?{variable} in its WHERE clause, or no node is in the view.");
+                }
+            }
+
             foreach (var clause in new[]
             {
                 (Token.ORDERBY, "ORDER BY"), (Token.LIMIT, "LIMIT"), (Token.OFFSET, "OFFSET"),
@@ -272,6 +290,14 @@ namespace Semiodesk.Trinity
                     nameof(after));
             }
 
+            if (after != null && !IsComparable(after.Key))
+            {
+                throw new ArgumentException(
+                    $"The cursor's key, {SparqlSerializer.SerializeValue(after.Key)}, compares with no value, so no page can follow it. "
+                    + Incomparable,
+                    nameof(after));
+            }
+
             if (model is ILayeredModel layered && !layered.IsMaterialized)
             {
                 throw new NotSupportedException(
@@ -310,6 +336,13 @@ namespace Semiodesk.Trinity
                     throw new NotSupportedException(
                         $"The key of {SparqlSerializer.SerializeIriRef(node)} has the datatype {DatatypeOf(key)}, after which no page can "
                         + $"be cut. {OrderedKeys}");
+                }
+
+                if (!IsComparable(key))
+                {
+                    throw new NotSupportedException(
+                        $"The key of {SparqlSerializer.SerializeIriRef(node)}, {SparqlSerializer.SerializeValue(key)}, compares with no value, "
+                        + $"so the node has no place in the view. {Incomparable}");
                 }
 
                 nodes.Add(node);
@@ -487,6 +520,75 @@ namespace Semiodesk.Trinity
         private static bool IsOrdered(object key)
         {
             return key is string || (key is TypedLiteral literal && OrderedDatatypes.Contains(literal.Datatype.OriginalString));
+        }
+
+        /// <summary>
+        /// Why a key that compares with no value is refused, for a message.
+        /// </summary>
+        private const string Incomparable = "NaN equals no value, itself included, and text its datatype does not allow makes every "
+            + "comparison an error, so such a key has no place before or after any other (ADR-0059).";
+
+        /// <summary>
+        /// The integer datatypes without a fixed range, each with the signs it allows.
+        /// </summary>
+        /// <remarks>
+        /// Checked as text, because the mapper reads them into .NET numbers, which a valid value can overflow.
+        /// </remarks>
+        private static readonly Dictionary<string, Func<int, bool>> UnboundedIntegers = new Dictionary<string, Func<int, bool>>(StringComparer.Ordinal)
+        {
+            [Xsd + "integer"] = sign => true,
+            [Xsd + "nonNegativeInteger"] = sign => sign >= 0,
+            [Xsd + "positiveInteger"] = sign => sign > 0,
+            [Xsd + "nonPositiveInteger"] = sign => sign <= 0,
+            [Xsd + "negativeInteger"] = sign => sign < 0
+        };
+
+        /// <summary>
+        /// The lexical form of an <c>xsd:decimal</c>, which has no fixed range either.
+        /// </summary>
+        private static readonly Regex DecimalText = new Regex(@"^[ \t\r\n]*[+-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)[ \t\r\n]*$", RegexOptions.CultureInvariant);
+
+        /// <summary>
+        /// Whether a key of a datatype a page can be cut after is a value that compares with other values: not NaN,
+        /// and not text its datatype does not allow.
+        /// </summary>
+        /// <remarks>
+        /// The datatype alone does not decide it. Measured in memory, after a cursor holding <c>"abc"^^xsd:int</c>
+        /// the next page was empty and the view ended there, and paging from the earliest key never reached the
+        /// node holding it. The in-memory engine orders NaN below every number, but a comparison with NaN is false
+        /// by the rules SPARQL follows, so where it is placed depends on the store.
+        /// </remarks>
+        private static bool IsComparable(object key)
+        {
+            if (!(key is TypedLiteral literal))
+            {
+                return true;
+            }
+
+            string datatype = literal.Datatype.OriginalString;
+
+            if (UnboundedIntegers.TryGetValue(datatype, out Func<int, bool> allows))
+            {
+                return BigInteger.TryParse(literal.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out BigInteger value)
+                    && allows(value.Sign);
+            }
+
+            if (datatype == Xsd + "decimal")
+            {
+                return DecimalText.IsMatch(literal.Value);
+            }
+
+            switch (XsdTypeMapper.DeserializeTerm(literal))
+            {
+                case TypedLiteral _:
+                    return false;
+                case double d:
+                    return !double.IsNaN(d);
+                case float f:
+                    return !float.IsNaN(f);
+                default:
+                    return true;
+            }
         }
 
         /// <summary>

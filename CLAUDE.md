@@ -744,7 +744,9 @@ Invariants that surprise newcomers:
     later condition — Fuseki lost nodes without them. They are `ORDER BY` *expressions*: projected beside the key,
     dotNetRDF leaves `STR(DATATYPE(MAX(?k)))` unbound and misorders the ties;
   - only numbers, strings, `xsd:date` and `xsd:dateTime` keys: every other datatype measured lost nodes on at
-    least one store (Virtuoso repeated one forever), so each page refuses them from the rows it read.
+    least one store (Virtuoso repeated one forever), so each page refuses them from the rows it read. The datatype
+    is not enough: NaN and text the datatype does not allow (`"abc"^^xsd:int`) compare with nothing and are refused
+    too, checked as text for `xsd:decimal` and the unbounded integer types, which a .NET number can overflow.
   The focus node is read as `STR` of its IRI because dotNetRDF's result parsers percent-encode non-ASCII IRIs,
   which made paging endless on Oxigraph. The cursor is unsigned on purpose: its values reach the query only through
   `SparqlSerializer`, and it reveals the last node's key.

@@ -51,7 +51,9 @@ string next = page.Next?.ToString();
 | `KeysetCursor.ToString()`, `Parse`, `TryParse` | The cursor as a token for a client, and back |
 
 **A view refuses what a page cannot keep.** The focus query must name its two variables, with no `SELECT *` and
-no expression, and must have no `ORDER BY`, `LIMIT`, `OFFSET`, `GROUP BY`, `HAVING` or outer `VALUES`, because the
+no expression, and must bind both in its `WHERE` clause: the page reads them from the pattern, where a constant, a
+copy of the focus variable or a variable nothing binds is unbound, and the view would be empty without an error. It
+must have no `ORDER BY`, `LIMIT`, `OFFSET`, `GROUP BY`, `HAVING` or outer `VALUES`, because the
 page adds those. The view query must write its template out: in the short form `CONSTRUCT WHERE { … }`, the
 `VALUES` block would become part of the template. It must use the focus variable in its `WHERE` clause, or every
 page would hold the whole view, and must have no `LIMIT` or `OFFSET`, which would cut a page's subgraph short.
@@ -116,6 +118,16 @@ before a client holds a cursor. Measured before it existed, with page size 1:
 
 "Lost" means the first page is right and the pages after it are short or empty. SPARQL 1.1 defines `<` for
 numbers, strings, booleans and `xsd:dateTime` only; `xsd:date` works on all five stores and the suite tests it.
+
+**A key must also be a value that compares with others.** NaN equals no value, itself included, and text its
+datatype does not allow, such as `"abc"^^xsd:int` or `"300"^^xsd:byte`, makes every comparison an error. Such a key
+is refused the same way, on a page and in a cursor. Measured in memory before the check, with page size 1: after a
+cursor holding `"abc"^^xsd:int` the next page was empty and the view ended, and paging from the earliest key never
+reached the node holding it. The in-memory engine orders NaN below every number and lost nothing, but SPARQL
+compares numbers as XSD does, where every comparison with NaN is false. The text is checked by the datatype's own
+reader in `XsdTypeMapper`, except for `xsd:decimal` and the integer types without a fixed range, which are checked by
+their lexical form and sign, so that a value too large for a .NET number is not refused. A date or dateTime after
+the year 9999, which that reader cannot read, is refused.
 
 ### What Virtuoso needs
 The query has one level, everything after its `GROUP BY` is an aggregate, and two comparisons are spelled in a

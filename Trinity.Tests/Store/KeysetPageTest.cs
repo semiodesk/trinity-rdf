@@ -342,6 +342,40 @@ namespace Semiodesk.Trinity.Tests.Store
         }
 
         /// <summary>
+        /// A key whose datatype a page can be cut after, but whose text compares with nothing, is refused, naming the
+        /// node.
+        /// </summary>
+        /// <remarks>
+        /// NaN equals no value, itself included, and text its datatype does not allow makes a comparison an error. A
+        /// cursor holding either key matched no node, so the page after it came back empty and the view ended there;
+        /// a node holding one after the cursor was skipped on every page.
+        /// </remarks>
+        [Test]
+        public virtual void AKeyThatComparesWithNothingIsRefused()
+        {
+            foreach ((string a, string b, string c) in new[]
+            {
+                ("\"1.0E0\"^^xsd:double", "\"NaN\"^^xsd:double", "\"3.0E0\"^^xsd:double"),
+                ("\"1\"^^xsd:int", "\"abc\"^^xsd:int", "\"3\"^^xsd:int")
+            })
+            {
+                Model1.Clear();
+
+                Seed(Prefixes +
+                    $"ex:a a ex:Event ; ex:date {a} ; ex:title \"A\" .\n" +
+                    $"ex:b a ex:Event ; ex:date {b} ; ex:title \"B\" .\n" +
+                    $"ex:c a ex:Event ; ex:date {c} ; ex:title \"C\" .");
+
+                foreach (bool descending in new[] { true, false })
+                {
+                    var e = Assert.Throws<NotSupportedException>(() => Model1.GetPage(NewView(descending), 5), b);
+
+                    StringAssert.Contains("<http://example.org/keyset/b>", e.Message, b);
+                }
+            }
+        }
+
+        /// <summary>
         /// A view written without the optional <c>WHERE</c> keywords is paged.
         /// </summary>
         /// <remarks>
