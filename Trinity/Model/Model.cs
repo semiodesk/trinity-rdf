@@ -427,9 +427,8 @@ namespace Semiodesk.Trinity
         {
             QuerySubject.Require(uri);
 
-            ISparqlQuery query = new SparqlQuery("SELECT DISTINCT ?s ?p ?o FROM @model WHERE { ?s ?p ?o. FILTER (?s = @subject) }");
-            query.Bind("@model", Uri);
-            query.Bind("@subject", uri);
+            // VALUES, not a FILTER after the pattern, which Oxigraph answers by reading the whole graph (#66).
+            ISparqlQuery query = new SparqlQuery(SparqlSerializer.GenerateResourceQuery(uri, distinct: false));
 
             ISparqlQueryResult result = ExecuteQuery(query, transaction: transaction);
 

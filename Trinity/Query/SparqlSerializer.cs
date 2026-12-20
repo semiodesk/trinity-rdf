@@ -538,6 +538,24 @@ namespace Semiodesk.Trinity
         }
 
         /// <summary>
+        /// The query a single-resource read issues: <see cref="GenerateResourceQuery(string, bool)"/> with one subject
+        /// in its <c>VALUES</c> block.
+        /// </summary>
+        /// <remarks>
+        /// <c>Model.GetResource(Uri)</c> and both <c>ModelGroup.GetResource</c> overloads bound their subject with
+        /// <c>FILTER (?s = &lt;u&gt;)</c> after <c>?s ?p ?o</c>, which Oxigraph answers by reading every triple of the
+        /// graph: 1.1 ms at 1k resources and 46.7 ms at 100k (#66). The bulk read had left that shape for
+        /// <c>VALUES</c> (ADR-0046); these three kept it.
+        /// </remarks>
+        /// <param name="subject">The subject, already checked with <c>QuerySubject.Require</c>, so the binding
+        /// cannot have skipped it.</param>
+        /// <param name="distinct">Whether the query runs over several graphs; see <see cref="SelectStatements"/>.</param>
+        internal static string GenerateResourceQuery(Uri subject, bool distinct)
+        {
+            return GenerateResourceQuery(GenerateSubjectBindings("?s", new[] { subject }).Single(), distinct);
+        }
+
+        /// <summary>
         /// The projection of a query for whole resources, <c>SELECT ?s ?p ?o</c>, with <c>DISTINCT</c> where the
         /// query reads several graphs.
         /// </summary>
