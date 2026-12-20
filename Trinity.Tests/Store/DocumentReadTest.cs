@@ -235,6 +235,79 @@ namespace Semiodesk.Trinity.Tests.Store
         }
 
         /// <summary>
+        /// A JSON-LD document naming a remote context is refused, naming the URL, whether it is read from a string
+        /// or a stream. Nothing is fetched and the graph stays as it was (#95, ADR-0060).
+        /// </summary>
+        /// <remarks>
+        /// Before, the context was fetched from the machine doing the reading, and the document read with whatever
+        /// came back.
+        /// </remarks>
+        [Test]
+        public void ARemoteJsonLdContextIsNotFetched([Values("string", "stream")] string source, [Values] bool update)
+        {
+            var old = Model1.CreateResource(BaseUri.GetUriRef("old"));
+            old.AddProperty(P, "old");
+            old.Commit();
+
+            using (var server = new ContextServer())
+            {
+                string document = "{ \"@context\": \"" + server.Url.OriginalString + "\", \"@id\": \"http://example.org/new\", \"name\": \"new\" }";
+
+                var e = Assert.Throws<NotSupportedException>(() =>
+                    Read(document, Model1.Uri, RdfSerializationFormat.JsonLd, update, source == "stream"));
+
+                StringAssert.Contains(server.Url.OriginalString, e.Message);
+                Assert.AreEqual(0, server.Requests);
+            }
+
+            Assert.AreEqual(1, Count(Model1), "The graph is as it was.");
+        }
+
+        /// <summary>
+        /// A context supplied through <see cref="JsonLdReadOptions"/> reads the same terms as the same context written
+        /// into the document, from a string or a stream, added or replacing (ADR-0060).
+        /// </summary>
+        /// <remarks>
+        /// The supplied context reaches the store as N-Triples, the inline one as the graph dotNetRDF parsed, so this
+        /// is what shows the hand-off loses nothing on each store.
+        /// </remarks>
+        [Test]
+        public void ASuppliedJsonLdContextReadsAsTheSameContextInline([Values] bool fromStream, [Values] bool update)
+        {
+            const string terms = "{ \"p\": { \"@id\": \"http://example.org/terms#p\", \"@type\": \"http://www.w3.org/2001/XMLSchema#integer\" }, " +
+                                 "\"q\": { \"@id\": \"http://example.org/terms#q\", \"@language\": \"de-DE\" } }";
+            const string body = ", \"@id\": \"http://example.org/s\", \"p\": \"007\", \"q\": [ \"Hallo\", \"Grüß Gott\" ] }";
+
+            var url = new Uri("https://example.org/contexts/terms.jsonld");
+
+            var options = new JsonLdReadOptions();
+            options.Contexts[url] = "{ \"@context\": " + terms + " }";
+
+            Assert.AreEqual(Model1.Uri, Store.Read("{ \"@context\": " + terms + body, Model1.Uri, RdfSerializationFormat.JsonLd, update));
+
+            string document = "{ \"@context\": \"" + url.OriginalString + "\"" + body;
+
+            if (fromStream)
+            {
+                using (var stream = GenerateStreamFromString(document))
+                {
+                    Assert.AreEqual(Model2.Uri, Store.Read(stream, Model2.Uri, RdfSerializationFormat.JsonLd, update, options, leaveOpen: true));
+                    Assert.IsTrue(stream.CanRead, "The stream is left open.");
+                }
+            }
+            else
+            {
+                Assert.AreEqual(Model2.Uri, Store.Read(document, Model2.Uri, RdfSerializationFormat.JsonLd, update, options));
+            }
+
+            string[] Statements(IModel model) => model.ExecuteQuery(new SparqlQuery("CONSTRUCT { ?s ?p ?o } WHERE { ?s ?p ?o }"))
+                .GetStatements().Select(s => s.ToString()).OrderBy(s => s, StringComparer.Ordinal).ToArray();
+
+            Assert.AreEqual(3, Statements(Model1).Length);
+            CollectionAssert.AreEqual(Statements(Model1), Statements(Model2));
+        }
+
+        /// <summary>
         /// Text outside the ASCII range, an emoji included, is loaded unchanged and can be looked up (#76).
         /// </summary>
         /// <remarks>

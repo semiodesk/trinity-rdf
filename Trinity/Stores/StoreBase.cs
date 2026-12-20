@@ -899,6 +899,9 @@ namespace Semiodesk.Trinity
         /// hardest version of this bug to notice, and a fourth copy would have been a fourth chance to
         /// reintroduce it. A new backend gets the behaviour rather than a fourth copy.
         ///
+        /// A JSON-LD document is read without fetching anything: a remote context it names is refused, naming the
+        /// URL, with a <see cref="NotSupportedException"/> (ADR-0060).
+        ///
         /// The quad formats (NQuads, TriG, JSON-LD) can name graphs of their own. They are loaded
         /// through a <see cref="GraphHandler"/>, which funnels every quad into <paramref name="graph"/>
         /// regardless of the name it carried. Callers that must preserve those names read through
@@ -932,8 +935,10 @@ namespace Semiodesk.Trinity
                 case RdfSerializationFormat.Json:
                     new RdfJsonParser().Load(graph, reader); break;
 
+                // Never with dotNetRDF's default loader, which fetches every remote context the document names
+                // (#95). A context the caller trusts is supplied through JsonLdReadOptions (ADR-0060).
                 case RdfSerializationFormat.JsonLd:
-                    new JsonLdParser().Load(new GraphHandler(graph), reader); break;
+                    new JsonLdContextLoader().Parse(reader, new GraphHandler(graph)); break;
 
                 case RdfSerializationFormat.RdfXml:
                 default:

@@ -79,34 +79,12 @@ namespace Semiodesk.Trinity
         /// be given here, as JSON text. A URL that is missing is refused, and the message names it.
         /// URLs are matched as they are spelled, fragment included (ADR-0025).
         /// </remarks>
-        public IDictionary<Uri, string> Contexts { get; } = new Dictionary<Uri, string>(SpellingComparer.Instance);
+        public IDictionary<Uri, string> Contexts { get; } = new Dictionary<Uri, string>(JsonLdContextLoader.SpellingComparer.Instance);
 
         /// <summary>
         /// Indents the document. <c>true</c> by default.
         /// </summary>
         public bool Indented { get; set; } = true;
-
-        #endregion
-
-        #region Types
-
-        /// <summary>
-        /// Compares URLs by their spelling. <see cref="Uri.Equals(object)"/> ignores the fragment.
-        /// </summary>
-        private sealed class SpellingComparer : IEqualityComparer<Uri>
-        {
-            public static readonly SpellingComparer Instance = new SpellingComparer();
-
-            public bool Equals(Uri x, Uri y)
-            {
-                return string.Equals(x?.OriginalString, y?.OriginalString, StringComparison.Ordinal);
-            }
-
-            public int GetHashCode(Uri uri)
-            {
-                return uri == null ? 0 : StringComparer.Ordinal.GetHashCode(uri.OriginalString);
-            }
-        }
 
         #endregion
     }
