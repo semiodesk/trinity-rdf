@@ -63,6 +63,13 @@ before the document is opened. To read a file with options, the caller opens it 
 So a read with options adds or replaces exactly as a read without them does. A model group or a layered view
 refuses it, as they refuse any read.
 
+N-Triples cannot hold every term a parsed graph can. `RdfTextWriter` refuses a malformed language tag (`en_US`),
+and writes an IRI with a space with an escape. The hand-off never meets either, because dotNetRDF's JSON-LD
+processor drops such a value before either path sees it. Measured on both paths, it dropped every malformed tag tried,
+every IRI with a space, `<`, `{`, `\` or `^`, and refused a malformed datatype. A mixed-case host and an explicit
+port were kept as spelled. `AReadWithOptionsGivesWhatAPlainReadGives` pins this, so a dotNetRDF upgrade that
+keeps such values shows up there and not as a read that throws.
+
 The cost is one more write and parse. Measured in memory, in Release, best of five:
 
 | Document | Without options | With options |

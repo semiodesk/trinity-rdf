@@ -281,6 +281,13 @@ namespace Semiodesk.Trinity.Tests
         /// With options, a document gives the same graph as a plain read: typed and tagged literals, a blank node, a
         /// list, and the triples of a named graph, which go into the model as they do without options.
         /// </summary>
+        /// <remarks>
+        /// With options the triples reach the store as N-Triples, which cannot hold a malformed language tag, and
+        /// <c>RdfTextWriter</c> refuses one; an IRI with a space it writes with an escape. The document has both:
+        /// dotNetRDF drops each such value before either path sees it, so the two agree. Should a dotNetRDF upgrade
+        /// keep them, a read with options could throw or store another term where a plain read does not, and this test
+        /// says so (ADR-0060).
+        /// </remarks>
         [Test]
         public void AReadWithOptionsGivesWhatAPlainReadGives([Values] bool update)
         {
@@ -292,7 +299,10 @@ namespace Semiodesk.Trinity.Tests
                       ""ex:t"": { ""@value"": ""Hallo"", ""@language"": ""de-DE"" },
                       ""ex:b"": { ""ex:c"": ""inner"" },
                       ""ex:l"": { ""@list"": [ 1, ""x"", { ""@id"": ""ex:item"" } ] },
-                      ""ex:q"": ""a \""quoted\"" line\nand another"" },
+                      ""ex:q"": ""a \""quoted\"" line\nand another"",
+                      ""ex:tag"": { ""@value"": ""malformed tag"", ""@language"": ""en_US"" },
+                      ""ex:host"": { ""@id"": ""http://EXAMPLE.org:80/jsonld/spelled"" } },
+                    { ""@id"": ""http://example.org/jsonld/a space"", ""ex:p"": ""an IRI with a space"" },
                     { ""@id"": ""ex:g"", ""@graph"": [ { ""@id"": ""ex:s"", ""ex:p"": ""in a named graph"" } ] }
                 ]
             }";
