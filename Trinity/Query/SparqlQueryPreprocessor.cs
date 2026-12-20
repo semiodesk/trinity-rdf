@@ -363,27 +363,27 @@ namespace Semiodesk.Trinity
                 return "";
             }
 
+            int start = Tokens.FindIndex(i, t => t.TokenType == Token.ORDERBY);
+
+            if (start < 0)
+            {
+                return "";
+            }
+
+            // Every condition up to the next solution modifier, written back as the rest of the query is. Only
+            // ORDER BY and bare variables were kept, so ORDER BY DESC(?s) became a bare ORDER BY (#73).
             StringBuilder resultBuilder = new StringBuilder();
 
-            bool orderby = false;
-
-            while (i < Tokens.Count)
+            for (int j = start; j < Tokens.Count; j++)
             {
-                IToken token = Tokens[i];
+                int type = Tokens[j].TokenType;
 
-                orderby = token.TokenType == Token.ORDERBY || orderby && token.TokenType == Token.VARIABLE;
-
-                if (orderby)
-                {
-                    resultBuilder.Append(token.Value);
-                    resultBuilder.Append(' ');
-                }
-                else if (resultBuilder.Length > 0)
+                if (type == Token.LIMIT || type == Token.OFFSET || type == Token.VALUES || type == Token.EOF)
                 {
                     break;
                 }
 
-                i++;
+                AppendToken(resultBuilder, j);
             }
 
             return resultBuilder.ToString();
@@ -393,6 +393,13 @@ namespace Semiodesk.Trinity
         /// The <c>PREFIX</c> and <c>BASE</c> declarations before the query form, including the prefixes declared
         /// for registered vocabularies.
         /// </summary>
+        /// <remarks>
+        /// A query rebuilt from this one, such as its count, a page of it or a keyset page, must start with these.
+        /// Parsing the rebuilt text declares only registered prefixes, so a prefix the caller declared with another
+        /// namespace was read in the registered one, and any other declaration was lost. The IRIs are written
+        /// through <see cref="SparqlPreprocessor.AppendToken"/>, and so checked like the rest of the query
+        /// (ADR-0052).
+        /// </remarks>
         /// <returns>The declarations as query text, or an empty string.</returns>
         internal string GetPrologue()
         {

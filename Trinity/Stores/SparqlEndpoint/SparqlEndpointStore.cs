@@ -131,7 +131,8 @@ namespace Semiodesk.Trinity.Store
             // This approach might seem a bit redundant, but we want to make sure to get the model from the right store.
             foreach (var x in models)
             {
-                this.GetModel(x.Uri);
+                // It was fetched and dropped, so the group came out empty (#68).
+                modelList.Add(GetModel(x.Uri));
             }
 
             return new ModelGroup(this, modelList);

@@ -174,6 +174,21 @@ namespace Semiodesk.Trinity.Tests
 
         #region Methods
 
+        /// <summary>
+        /// A group made from models holds them (#68).
+        /// </summary>
+        [Test]
+        public void AGroupHoldsTheModelsItWasMadeFrom()
+        {
+            IStore store = StoreFactory.CreateSparqlEndpointStore(new Uri(_baseUri, "sparql"));
+
+            IModel a = store.GetModel(new Uri("http://example.org/a"));
+            IModel b = store.GetModel(new Uri("http://example.org/b"));
+
+            CollectionAssert.AreEquivalent(new[] { a.Uri, b.Uri }, store.CreateModelGroup(a, b).Select(m => m.Uri).ToList(), "models");
+            CollectionAssert.AreEquivalent(new[] { a.Uri, b.Uri }, store.CreateModelGroup(a.Uri, b.Uri).Select(m => m.Uri).ToList(), "URIs");
+        }
+
         [Test]
         public void SelectQueryReturnsBindings()
         {

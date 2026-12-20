@@ -620,7 +620,7 @@ namespace Semiodesk.Trinity
             return BulkResourceReader.Read(
                 subjects,
                 type,
-                binding => new SparqlQuery(SparqlSerializer.GenerateResourceQuery(binding)),
+                binding => new SparqlQuery(SparqlSerializer.GenerateResourceQuery(binding, distinct: false)),
                 query => ExecuteQuery(query, transaction: transaction),
                 resource =>
                 {
@@ -670,21 +670,7 @@ namespace Semiodesk.Trinity
         /// <returns>An enumeration of resources that match the given query.</returns>
         public IEnumerable<T> GetResources<T>(bool inferenceEnabled = false, ITransaction transaction = null) where T : Resource
         {
-            StringBuilder queryBuilder = new StringBuilder();
-            queryBuilder.Append("SELECT ?s ?p ?o WHERE { ?s ?p ?o . ");
-
-            T instance = (T)Activator.CreateInstance(typeof(T), new UriRef("urn:"));
-
-            foreach(Class type in instance.GetTypes())
-            {
-                // SerializeUri, not the raw Uri: interpolating one calls Uri.ToString(), which returns
-                // the display form and unescapes percent-encoding. See ADR-0046.
-                queryBuilder.Append($"?s a {SparqlSerializer.SerializeUri(type.Uri)} . ");
-            }
-
-            queryBuilder.Append("}");
-
-            SparqlQuery query = new SparqlQuery(queryBuilder.ToString());
+            SparqlQuery query = new SparqlQuery(SparqlSerializer.GenerateTypedResourcesQuery(typeof(T), distinct: false));
 
             return GetResources<T>(query, inferenceEnabled, transaction);
         }

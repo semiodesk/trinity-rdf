@@ -590,7 +590,7 @@ namespace Semiodesk.Trinity
             return BulkResourceReader.Read(
                 subjects,
                 type,
-                binding => new SparqlQuery(SparqlSerializer.GenerateResourceQuery(binding)),
+                binding => new SparqlQuery(SparqlSerializer.GenerateResourceQuery(binding, distinct: true)),
                 query => ExecuteQuery(query, transaction: transaction),
                 resource =>
                 {
@@ -641,7 +641,9 @@ namespace Semiodesk.Trinity
         /// <returns>An enumeration of resources that match the given query.</returns>
         public IEnumerable<T> GetResources<T>(bool inferenceEnabled = false, ITransaction transaction = null) where T : Resource
         {
-            throw new NotImplementedException();
+            SparqlQuery query = new SparqlQuery(SparqlSerializer.GenerateTypedResourcesQuery(typeof(T), distinct: true));
+
+            return GetResources<T>(query, inferenceEnabled, transaction);
         }
 
         /// <summary>
