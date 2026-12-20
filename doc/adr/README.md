@@ -94,6 +94,8 @@ mapped/dynamic duality, models & groups, discovery, stores, and querying.
 | [0054](0054-vulnerable-dependency-gate.md) | Vulnerable dependencies fail CI, judged from where a consumer stands | Accepted |
 | [0056](0056-a-literal-keeps-its-term.md) | A literal Trinity cannot hold keeps its term: `TypedLiteral`, commits delete the stored term, results can be read as exact terms (amends [0053](0053-literal-datatypes-that-round-trip.md)) | Accepted |
 | [0057](0057-per-resource-rdf-serialization.md) | A single resource is written as RDF; the JSON converter is removed (supersedes the converter in [0034](0034-rdf-serialization-formats.md)) | Accepted |
+| [0058](0058-json-ld-compacted-against-a-given-context.md) | JSON-LD is compacted against a context the caller supplies; nothing is fetched, the same graph gives the same bytes | Accepted |
+| [0059](0059-views-page-by-key.md) | Views page by key, not by offset: a focus SELECT and a CONSTRUCT, an unsigned cursor, the query shape Virtuoso answers correctly | Accepted |
 
 ### Proposed (revival)
 | # | Title | Status |
