@@ -67,7 +67,7 @@ The **quality gates** and the pre-commit hook need more (ADR-0049):
 
 ```bash
 dotnet build Semiodesk.Trinity.sln -c Release          # whole solution, SDK-only
-dotnet test Trinity.Tests/Trinity.Tests.csproj         # 2100 passed, 3 skipped (quarantined), 0 failed
+dotnet test Trinity.Tests/Trinity.Tests.csproj         # 2120 passed, 3 skipped (quarantined), 0 failed
 dotnet test tests/Trinity.Generator.Tests/Trinity.Generator.Tests.csproj   # 42 passed
 dotnet test tests/Trinity.Vocabulary.Tests/Trinity.Vocabulary.Tests.csproj # 29 passed
 dotnet pack Trinity/Trinity.csproj -c Release          # -> Semiodesk.Trinity.2.0.0.nupkg
@@ -85,8 +85,8 @@ TRINITY_BENCH_BACKENDS=InMemory dotnet run -c Release --project benchmarks/Trini
   with a Docker daemon running. **They run in CI** as the `stores` matrix job (ADR-0044); the ADR-0036
   exclusion no longer applies, because GitHub-hosted runners ship Docker and this repo is public, so
   standard runners are free. The fast `build` job still runs only the in-memory suites, so a Docker
-  hiccup cannot redden it. Current: **all four green** — Oxigraph 811/812, Fuseki 812/813,
-  GraphDB 814/815, Virtuoso 827/828 (0 failed each; the 1 skipped is the shared blank-node-removal
+  hiccup cannot redden it. Current: **all four green** — Oxigraph 819/820, Fuseki 820/821,
+  GraphDB 822/823, Virtuoso 841/842 (0 failed each; the 1 skipped is the shared blank-node-removal
   quarantine; the `Assert.Inconclusive` overrides are not counted). CI runs them, and the `build` job,
   with `TZ=Europe/Berlin`: on a UTC runner Virtuoso's `xsd:date` shift read correctly (ADR-0053).
 
@@ -359,7 +359,10 @@ Invariants that surprise newcomers:
 - **Attributes are only sugar** (0018): the real mapping is the `PropertyMapping<T>` field +
   `GetValue`/`SetValue` + `GetTypes()`, now emitted by the source generator (ADR-0013). A
   `[RdfProperty]` on a non-`partial` member is not generated (and no longer woven) — it does nothing.
-- **Models are named graphs; a `ModelGroup` is itself an `IModel`** spanning several (0019).
+- **Models are named graphs; a `ModelGroup` is itself an `IModel`** spanning several (0019). **A group's reads
+  ask for `SELECT DISTINCT`**: Oxigraph, GraphDB and Virtuoso return a triple once for every `FROM` graph that
+  holds it, and a mapped list adds every row, so a resource in two models read each value twice, or four times by
+  type. `SparqlSerializer.SelectStatements` decides; a single model keeps the plain form, so its cost is unchanged.
 - **A `ModelGroup` can only union; subtraction is a separate abstraction** (0041): `ILayeredModel`
   (`store.CreateLayeredModel(baseline, additions, removals)`) reads `(baseline − removals) ∪ additions`
   with git-working-tree semantics — additions win on overlap, the baseline stays untouched. It is read-only,
@@ -478,7 +481,9 @@ Invariants that surprise newcomers:
   label is a match-everything variable. It fails safe only because the label is also in the `DELETE`
   template, where Virtuoso refuses it (SP031) and #50 swallows the refusal. Never rewrite it into a
   `DELETE WHERE` or any shape where the label appears only as a pattern.
-- **SPARQL reuses registered ontology prefixes** (0024): `foaf:name` needs no `PREFIX` line.
+- **SPARQL reuses registered ontology prefixes** (0024): `foaf:name` needs no `PREFIX` line. So **a query rebuilt
+  from a caller's** (`Count()`, Virtuoso's pages) **starts with its `GetPrologue()`**: parsed again, it declares only
+  registered prefixes, and a caller's `dc:` in another namespace was read in the registered one, silently.
 - **URI identity is fragment-aware** (0025): use `UriRef`, not raw `Uri` — .NET's `Uri.Equals`
   ignores the fragment, which is wrong for RDF. Blank nodes/URNs have their own identity.
   This is a **rule, not a preference**, and overriding `Equals` was never enough to enforce it.

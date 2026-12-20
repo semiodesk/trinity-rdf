@@ -493,24 +493,6 @@ namespace Semiodesk.Trinity.Store
         }
 
         /// <summary>
-        /// Creates a model group which allows for queries to be made on multiple models at once.
-        /// </summary>
-        /// <param name="models"></param>
-        /// <returns></returns>
-        public new IModelGroup CreateModelGroup(params IModel[] models)
-        {
-            List<IModel> modelList = new List<IModel>();
-
-            // This approach might seem a bit redundant, but we want to make sure to get the model from the right store.
-            foreach (var x in models)
-            {
-                this.GetModel(x.Uri);
-            }
-
-            return new ModelGroup(this, modelList);
-        }
-
-        /// <summary>
         /// Closes the store. It is not usable after this call.
         /// </summary>
         public override void Dispose()

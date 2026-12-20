@@ -776,7 +776,72 @@ World''' .
             
             Assert.AreEqual(expected[1].ToString(), b1.ToString());
         }
-        
+
+        /// <summary>
+        /// Queries whose prologue declares what no registered prefix gives: <c>dc</c> in another namespace than
+        /// the registered one, a prefix that is not registered, the default prefix, and a base. Each matches the
+        /// two resources <see cref="AddTitles"/> gives a <c>dcterms:title</c>.
+        /// </summary>
+        protected static readonly string[] PrologueQueries =
+        {
+            "PREFIX dc: <http://purl.org/dc/terms/> SELECT ?s ?p ?o WHERE { ?s ?p ?o . ?s dc:title ?t . } ORDER BY ?s",
+            "PREFIX zz: <http://purl.org/dc/terms/> SELECT ?s ?p ?o WHERE { ?s ?p ?o . ?s zz:title ?t . } ORDER BY ?s",
+            "PREFIX : <http://purl.org/dc/terms/> SELECT ?s ?p ?o WHERE { ?s ?p ?o . ?s :title ?t . } ORDER BY ?s",
+            "BASE <http://purl.org/dc/terms/> SELECT ?s ?p ?o WHERE { ?s ?p ?o . ?s <title> ?t . } ORDER BY ?s",
+        };
+
+        /// <summary>
+        /// Gives two resources in <c>Model1</c> a <c>dcterms:title</c>, and a third the Dublin Core element of the
+        /// same name, which the registered <c>dc</c> prefix names.
+        /// </summary>
+        /// <returns>The two resources with a <c>dcterms:title</c>, in order.</returns>
+        protected UriRef[] AddTitles()
+        {
+            var title = new Property(new Uri("http://purl.org/dc/terms/title"));
+            var titled = new[] { BaseUri.GetUriRef("titled-0"), BaseUri.GetUriRef("titled-1") };
+
+            foreach (UriRef uri in titled)
+            {
+                IResource resource = Model1.CreateResource(uri);
+                resource.AddProperty(title, "A title");
+                resource.Commit();
+            }
+
+            IResource element = Model1.CreateResource(BaseUri.GetUriRef("element"));
+            element.AddProperty(dc.title, "A title");
+            element.Commit();
+
+            return titled;
+        }
+
+        /// <summary>
+        /// The count is a query rebuilt from the caller's, and it lost the caller's prologue. Parsed again, each
+        /// prefix was looked up among the registered ones: the redeclared <c>dc</c> counted the Dublin Core
+        /// element, and the other three declarations made the count fail.
+        /// </summary>
+        [TestCaseSource(nameof(PrologueQueries))]
+        public void TheCountKeepsTheQuerysPrologue(string text)
+        {
+            AddTitles();
+
+            ISparqlQueryResult result = Model1.ExecuteQuery(new SparqlQuery(text));
+
+            Assert.AreEqual(2, result.GetBindings().Select(b => b["s"]).Distinct().Count(), "the query itself");
+            Assert.AreEqual(2, result.Count());
+        }
+
+        /// <summary>
+        /// The in-memory engine leaves the count unbound when nothing matches, and reading it threw
+        /// <c>NullReferenceException</c>. The other stores answer 0.
+        /// </summary>
+        [Test]
+        public void TheCountOfAQueryMatchingNothingIsZero()
+        {
+            var query = new SparqlQuery("SELECT ?s ?p ?o WHERE { ?s ?p ?o . ?s <http://example.org/nothing> ?x . }");
+
+            Assert.AreEqual(0, Model1.ExecuteQuery(query).Count());
+        }
+
         #endregion
     }
 }

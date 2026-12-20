@@ -283,7 +283,7 @@ namespace Semiodesk.Trinity.Store.GraphDB
             // To enable inference in GraphDB we need to add a FROM <http://www.ontotext.com/implicit> clause.
             var query = new SparqlQuery(queryString);
 
-            var group = CreateModelGroup();
+            var group = CreateModelGroup(Array.Empty<IModel>());
             group.Add(_inplicitModel);
 
             foreach (var model in query.GetDefaultModels())
@@ -584,19 +584,6 @@ namespace Semiodesk.Trinity.Store.GraphDB
         public override IModelGroup CreateModelGroup(params Uri[] models)
         {
             var modelList = models.Select(m => GetModel(m)).ToList();
-
-            return new ModelGroup(this, modelList);
-        }
-
-        /// <summary>
-        /// Creates a model group which allows for queries to be made on multiple models at once.
-        /// </summary>
-        /// <param name="models"></param>
-        /// <returns></returns>
-        public new IModelGroup CreateModelGroup(params IModel[] models)
-        {
-            // This approach might seem a bit redundant, but we want to make sure to get the model from the right store.
-            var modelList = models.Select(m => GetModel(m.Uri)).ToList();
 
             return new ModelGroup(this, modelList);
         }
