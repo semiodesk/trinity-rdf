@@ -37,7 +37,7 @@ namespace Semiodesk.Trinity.Tests.Oxigraph
     {
         /// <summary>
         /// The translator compares a value-type member through <c>COALESCE</c>, and the preprocessor writes it
-        /// as <c>COALESCE (</c>, which Oxigraph 0.5.5 cannot parse (#78).
+        /// as <c>COALESCE (</c>, which Oxigraph cannot parse, 0.5.5 and 0.5.14 alike (#78).
         /// </summary>
         [Test]
         public override void IntegersFindTheirResourceInLinq()

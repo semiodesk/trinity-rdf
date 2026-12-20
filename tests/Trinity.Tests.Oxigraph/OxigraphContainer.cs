@@ -64,7 +64,7 @@ namespace Semiodesk.Trinity.Tests.Oxigraph
         {
             // Pinned, never :latest -- an upstream push should not be able to redden a branch
             // that changed nothing.
-            _container = new ContainerBuilder("ghcr.io/oxigraph/oxigraph:0.5.5")
+            _container = new ContainerBuilder("ghcr.io/oxigraph/oxigraph:0.5.14")
                 // --bind 0.0.0.0 is not optional. Oxigraph defaults to binding localhost, which
                 // inside a container means the container's own loopback: the port maps, the
                 // container reports healthy, and every connection from the host is refused.
