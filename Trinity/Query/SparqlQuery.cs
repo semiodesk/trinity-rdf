@@ -138,6 +138,11 @@ namespace Semiodesk.Trinity
         /// </remarks>
         internal bool IsOverlayApplied { get; set; }
 
+        /// <summary>
+        /// The preprocessor holding the query's tokens, for Trinity's own rewriting of a copy of the query.
+        /// </summary>
+        internal SparqlQueryPreprocessor Preprocessor => _preprocessor;
+
         #endregion
 
         #region Constructors

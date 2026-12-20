@@ -4,7 +4,9 @@ Date: 2026-12-16
 
 ## Status
 Accepted. Supersedes the JSON converter in [0034](0034-rdf-serialization-formats.md). Written as 0055, which
-is reserved for the RDF 1.2 proposal ([0056](0056-a-literal-keeps-its-term.md)).
+is reserved for the RDF 1.2 proposal ([0056](0056-a-literal-keeps-its-term.md)). Extended by
+[0058](0058-json-ld-compacted-against-a-given-context.md): `resource.Write(stream, format, JsonLdWriteOptions)`
+writes the resource as compacted JSON-LD, with the same refusals.
 
 ## Context
 RDF could be written for a whole graph (`IModel.Write`, `IStore.Write`) but not for one resource. The only

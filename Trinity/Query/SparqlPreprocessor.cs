@@ -405,22 +405,7 @@ namespace Semiodesk.Trinity
 
             declared.Add(u);
 
-            // Try to append the dataset clause before the outermost WHERE. Outermost, not first: in
-            // ASK { { SELECT ... WHERE { ... } } } the first WHERE is a sub-select's, where a dataset clause
-            // is illegal, and the outer form has none of its own.
-            int i = OutermostIndex(Token.WHERE);
-
-            if (i == -1)
-            {
-                // If there is none, try to put it before the outermost left curly bracket.
-                i = OutermostIndex(Token.LEFTCURLYBRACKET);
-
-                if (i == -1)
-                {
-                    // If there is none, add it at the end of the query.
-                    i = Tokens.Count - 1;
-                }
-            }
+            int i = GetDatasetClauseIndex();
 
             // SerializeIriRef rather than the raw OriginalString: a '>' in it ended the IRI and the rest
             // was read as part of the query (ADR-0052). Every model read passes through here.
@@ -429,9 +414,33 @@ namespace Semiodesk.Trinity
         }
 
         /// <summary>
+        /// The index of the token a dataset clause is inserted in front of.
+        /// </summary>
+        protected virtual int GetDatasetClauseIndex()
+        {
+            // The outermost WHERE. Outermost, not first: in ASK { { SELECT ... WHERE { ... } } } the first WHERE
+            // is a sub-select's, where a dataset clause is illegal, and the outer form has none of its own.
+            int i = OutermostIndex(Token.WHERE);
+
+            if (i == -1)
+            {
+                // If there is none, the outermost left curly bracket.
+                i = OutermostIndex(Token.LEFTCURLYBRACKET);
+
+                if (i == -1)
+                {
+                    // If there is none, the end of the query.
+                    i = Tokens.Count - 1;
+                }
+            }
+
+            return i;
+        }
+
+        /// <summary>
         /// The index of the first token of the given type outside every brace, or -1.
         /// </summary>
-        private int OutermostIndex(int tokenType)
+        internal int OutermostIndex(int tokenType)
         {
             int depth = 0;
 
@@ -453,51 +462,6 @@ namespace Semiodesk.Trinity
             }
 
             return -1;
-        }
-
-        /// <summary>
-        /// Gets the prologue: the <c>BASE</c> and <c>PREFIX</c> declarations in front of the query, including
-        /// those this preprocessor added for registered prefixes.
-        /// </summary>
-        /// <remarks>
-        /// A query rebuilt from this one, such as its count or a page of it, must start with the prologue.
-        /// Parsing the rebuilt text declares only registered prefixes, so a prefix the caller declared with
-        /// another namespace was read in the registered one, and any other declaration was lost. The IRIs are
-        /// written through <see cref="AppendToken"/>, and so checked like the rest of the query (ADR-0052).
-        /// It replaces <c>GetPrefixDeclarations()</c>, which nothing called and which left out each IRI.
-        /// </remarks>
-        /// <returns>The declarations, each followed by a space, or an empty string.</returns>
-        public string GetPrologue()
-        {
-            StringBuilder resultBuilder = new StringBuilder();
-
-            for (int i = 0; i < Tokens.Count; i++)
-            {
-                switch (Tokens[i].TokenType)
-                {
-                    case Token.BASEDIRECTIVE:
-                    case Token.PREFIXDIRECTIVE:
-                    case Token.PREFIX:
-                    case Token.URI:
-                        {
-                            AppendToken(resultBuilder, i);
-
-                            break;
-                        }
-                    case Token.BOF:
-                    case Token.COMMENT:
-                        {
-                            break;
-                        }
-                    default:
-                        {
-                            // The prologue ends where the query does not consist of declarations any more.
-                            return resultBuilder.ToString();
-                        }
-                }
-            }
-
-            return resultBuilder.ToString();
         }
 
         /// <summary>
@@ -628,15 +592,16 @@ namespace Semiodesk.Trinity
         /// Return the query with all bound variables.
         /// </summary>
         /// <param name="outputLevel">Level of the sub graph to be returned (0 := entire query).</param>
+        /// <param name="end">The index of the first token not to write; all tokens by default.</param>
         /// <returns></returns>
-        protected string Serialize(int outputLevel = 0)
+        protected string Serialize(int outputLevel = 0, int end = int.MaxValue)
         {
             var outputBuilder = new StringBuilder();
 
             // The current iteration depth.
             var level = 0;
 
-            for (var i = 0; i < Tokens.Count; i++)
+            for (var i = 0; i < Tokens.Count && i < end; i++)
             {
                 var token = Tokens[i];
 
@@ -791,6 +756,18 @@ namespace Semiodesk.Trinity
         public const int PARAMETER = 1001;
         public const int GRAPHPARAMETER = 1002;
         public const int PLAINLITERALPARAMETER = 1003;
+        public const int VERBATIM = 1004;
+    }
+
+    /// <summary>
+    /// Query text Trinity wrote itself, through <see cref="SparqlSerializer"/>, and which is written back as it is.
+    /// </summary>
+    internal class VerbatimToken : BaseToken
+    {
+        public VerbatimToken(string text)
+            : base(CustomToken.VERBATIM, text, -1, -1, -1, -1)
+        {
+        }
     }
 
     /// <summary>

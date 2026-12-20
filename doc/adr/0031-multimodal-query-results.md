@@ -22,6 +22,13 @@ and raw variable bindings, with paging for large results.
 [0056](0056-a-literal-keeps-its-term.md) adds three ways to read a result without converting its values:
 `GetBindings(exactTerms: true)`, `GetStatements()` and `Write(stream, format)`.
 
+[0058](0058-json-ld-compacted-against-a-given-context.md) adds `Write(stream, format, JsonLdWriteOptions)`,
+which writes JSON-LD compacted against a context the caller supplies.
+
+> **Note (2026-12-19):** offset paging on a result works on Virtuoso only; the other stores'
+> `GetResources(offset, limit)` throw `NotImplementedException`. [0059](0059-views-page-by-key.md) pages a view
+> by key instead, on every store: `model.GetPage(view, size, after)`, outside `ISparqlQueryResult`.
+
 ## Consequences
 - One result type covers both object-mapped reads and low-level tabular access — valuable when
   a query does not map cleanly onto resources ([0016](0016-resource-centric-not-triple-centric.md)).
@@ -32,4 +39,4 @@ and raw variable bindings, with paging for large results.
 
 ## Related
 - [0032](0032-data-virtualization-paged-collections.md), [0016](0016-resource-centric-not-triple-centric.md),
-  [0024](0024-sparql-reuses-registered-prefixes.md)
+  [0024](0024-sparql-reuses-registered-prefixes.md), [0059](0059-views-page-by-key.md)

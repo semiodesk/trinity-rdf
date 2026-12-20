@@ -67,7 +67,7 @@ The **quality gates** and the pre-commit hook need more (ADR-0049):
 
 ```bash
 dotnet build Semiodesk.Trinity.sln -c Release          # whole solution, SDK-only
-dotnet test Trinity.Tests/Trinity.Tests.csproj         # 2032 passed, 3 skipped (quarantined), 0 failed
+dotnet test Trinity.Tests/Trinity.Tests.csproj         # 2070 passed, 3 skipped (quarantined), 0 failed
 dotnet test tests/Trinity.Generator.Tests/Trinity.Generator.Tests.csproj   # 42 passed
 dotnet test tests/Trinity.Vocabulary.Tests/Trinity.Vocabulary.Tests.csproj # 29 passed
 dotnet pack Trinity/Trinity.csproj -c Release          # -> Semiodesk.Trinity.2.0.0.nupkg
@@ -85,8 +85,8 @@ TRINITY_BENCH_BACKENDS=InMemory dotnet run -c Release --project benchmarks/Trini
   with a Docker daemon running. **They run in CI** as the `stores` matrix job (ADR-0044); the ADR-0036
   exclusion no longer applies, because GitHub-hosted runners ship Docker and this repo is public, so
   standard runners are free. The fast `build` job still runs only the in-memory suites, so a Docker
-  hiccup cannot redden it. Current: **all four green** — Oxigraph 790/791, Fuseki 791/792,
-  GraphDB 793/794, Virtuoso 812/813 (0 failed each; the 1 skipped is the shared blank-node-removal
+  hiccup cannot redden it. Current: **all four green** — Oxigraph 806/807, Fuseki 807/808,
+  GraphDB 809/810, Virtuoso 828/829 (0 failed each; the 1 skipped is the shared blank-node-removal
   quarantine; the `Assert.Inconclusive` overrides are not counted). CI runs them, and the `build` job,
   with `TZ=Europe/Berlin`: on a UTC runner Virtuoso's `xsd:date` shift read correctly (ADR-0053).
 
@@ -495,8 +495,11 @@ Invariants that surprise newcomers:
   `Uri.operator ==`. Hence `TRIN007` plus the `PropertyMapping<T>` throw. Internal identity collections
   are typed `UriRef` (`ResourceCache`, the LINQ translator's type constraints, `RdfClass/RdfPropertyAttribute.MappedUri`);
   everything keyed on `Uri.OriginalString` was left alone — it is fragment-safe already.
-  **Run the suite on .NET 8, 9 and 10** (`DOTNET_ROLL_FORWARD=LatestPatch|Major|LatestMajor`) — passing
-  on one runtime is exactly what let this hide for a release.
+  **Run the suite on .NET 8, 9 and 10** — passing on one runtime is exactly what let this hide for a release.
+  `DOTNET_ROLL_FORWARD=LatestMajor` gives the newest runtime installed. `Major` does **not** give .NET 9 where .NET 8
+  is installed: it rolls forward only when the requested major version is missing. For .NET 9, set the framework
+  version in `Build/Debug/test/Semiodesk.Trinity.Tests.runtimeconfig.json` to `9.0.0`, run with `--no-build`, and
+  rebuild; `--diag` shows which `Microsoft.NETCore.App` the test host loaded.
 - **`Commit()` writes a per-value delta, not the whole resource** (0039): it diffs against a snapshot
   taken whenever `IsSynchronized` became true, so concurrent writers touching different values no longer
   erase each other. **It names the term the store holds, not the one Trinity would write** (0056): an `int?`
@@ -722,6 +725,36 @@ Invariants that surprise newcomers:
   `VirtuosoManager` load graphs through one each. Fuseki's is inside dotNetRDF's connector and cannot be
   configured: a replace there percent-encodes non-ASCII IRIs (`doc/known-test-failures.md`). **Test a writer with
   one triple as well as several**, and a load both with `update` and without: they take different code paths.
+- **Compacted JSON-LD** (ADR-0058): `Write(stream, format, JsonLdWriteOptions)` on a result, a model, a resource
+  and a keyset page, all in `JsonLdDocument`. **Nothing is fetched**: dotNetRDF's processor fetches every URL a
+  context names by default, so the document loader serves only `Contexts` and refuses the rest by name. Reading
+  still fetches (#95). Native types stay off, or `"007"^^xsd:integer` becomes the number 7. **Same graph, same
+  bytes**: blank nodes are relabeled by RDFC-1.0, and where dotNetRDF's canonicalizer gives up (a plain
+  `Exception` after 1000 recursions — a list of 100 equal items, six mutually linked blank nodes) they are
+  numbered `_:b0`… instead; the expanded form is sorted before compaction. **dotNetRDF's JSON-LD reader is wrong**
+  for a bare string under a full-IRI key: it applies the coercion of the term naming that IRI. The writer follows
+  the spec (checked against jsonld.js 8.3.3); a store test whose context coerces will fail the round trip through
+  `Read`, which is why `ExactTermsTest`'s context does not.
+- **Keyset paging** (ADR-0059): `model.GetPage(new KeysetView(focusSelect, viewConstruct, descending), size,
+  after)`. The page query is the focus pattern grouped by node, `HAVING` after the cursor, `ORDER BY` key, key
+  text, key datatype, IRI, `LIMIT size+1`; the view query is the caller's CONSTRUCT with `VALUES` inserted by
+  `SparqlQueryPreprocessor.InsertIntoWhereClause`. **The shape is what the five stores answer alike, so do not
+  "simplify" it**:
+  - one level, nothing but aggregates after `GROUP BY` (`MIN(STR(?e))`, not `STR(?e)`), the cursor's IRI as
+    `STR(<iri>)` and a string key as `STR(MAX(?k))` — Virtuoso 7.2 gave wrong pages for a sub-select, a bare
+    `STR(?e)`, a string literal for the IRI and a string `MAX` against a literal (table in the ADR). `STR` only for
+    a string key, or 10 sorts before 7;
+  - the key's text and datatype between key and IRI, in `ORDER BY` and `HAVING` alike, because Jena orders keys
+    equal in value but different as terms (`"7"^^xsd:int`, `"7"^^xsd:integer`) by text then datatype before any
+    later condition — Fuseki lost nodes without them. They are `ORDER BY` *expressions*: projected beside the key,
+    dotNetRDF leaves `STR(DATATYPE(MAX(?k)))` unbound and misorders the ties;
+  - only numbers, strings, `xsd:date` and `xsd:dateTime` keys: every other datatype measured lost nodes on at
+    least one store (Virtuoso repeated one forever), so each page refuses them from the rows it read. The datatype
+    is not enough: NaN and text the datatype does not allow (`"abc"^^xsd:int`) compare with nothing and are refused
+    too, checked as text for `xsd:decimal` and the unbounded integer types, which a .NET number can overflow.
+  The focus node is read as `STR` of its IRI because dotNetRDF's result parsers percent-encode non-ASCII IRIs,
+  which made paging endless on Oxigraph. The cursor is unsigned on purpose: its values reach the query only through
+  `SparqlSerializer`, and it reveals the last node's key.
 - **LINQ-to-SPARQL** (ADR-0037, supersedes 0007): an **owned provider** under `Trinity/Query/Sparql`
   (own SPARQL AST → serializer → `Model.ExecuteQuery`/`GetResources`); re-linq / Remotion.Linq retired.
   `IModel.AsQueryable<T>()` routes to it, and it emits SPARQL strings — so it's decoupled from

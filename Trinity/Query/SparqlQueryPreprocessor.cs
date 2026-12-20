@@ -25,6 +25,7 @@
 //
 // Copyright (c) Semiodesk GmbH 2015-2019
 
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -386,6 +387,178 @@ namespace Semiodesk.Trinity
             }
 
             return resultBuilder.ToString();
+        }
+
+        /// <summary>
+        /// The <c>PREFIX</c> and <c>BASE</c> declarations before the query form, including the prefixes declared
+        /// for registered vocabularies.
+        /// </summary>
+        /// <remarks>
+        /// A query rebuilt from this one, such as its count, a page of it or a keyset page, must start with these.
+        /// Parsing the rebuilt text declares only registered prefixes, so a prefix the caller declared with another
+        /// namespace was read in the registered one, and any other declaration was lost. The IRIs are written
+        /// through <see cref="SparqlPreprocessor.AppendToken"/>, and so checked like the rest of the query
+        /// (ADR-0052).
+        /// </remarks>
+        /// <returns>The declarations as query text, or an empty string.</returns>
+        internal string GetPrologue()
+        {
+            int form = GetQueryFormIndex();
+
+            return form < 0 ? "" : Serialize(0, form);
+        }
+
+        /// <summary>
+        /// The names of all variables in the query, at any depth, without their <c>?</c> or <c>$</c>.
+        /// </summary>
+        internal ISet<string> GetVariableNames()
+        {
+            return new HashSet<string>(
+                Tokens.Where(t => t.TokenType == Token.VARIABLE).Select(t => t.Value.Substring(1)),
+                StringComparer.Ordinal);
+        }
+
+        /// <summary>
+        /// The index of the <c>{</c> that opens the query's <c>WHERE</c> clause.
+        /// </summary>
+        /// <remarks>
+        /// The <c>WHERE</c> keyword is optional, so the clause is found by position: the first group at the outer
+        /// level, or for a <c>CONSTRUCT</c> the one after its template. The short form <c>CONSTRUCT WHERE { … }</c>
+        /// has no separate template, so its clause is the template too, and -1 is returned for it.
+        /// </remarks>
+        /// <returns>An index into the tokens, or -1.</returns>
+        internal int GetWhereClauseIndex()
+        {
+            int form = GetQueryFormIndex();
+
+            if (form < 0 || form + 1 >= Tokens.Count)
+            {
+                return -1;
+            }
+
+            bool template = QueryType == SparqlQueryType.Construct;
+
+            if (template && Tokens[form + 1].TokenType != Token.LEFTCURLYBRACKET)
+            {
+                return -1;
+            }
+
+            int level = 0;
+
+            for (int i = form + 1; i < Tokens.Count; i++)
+            {
+                switch (Tokens[i].TokenType)
+                {
+                    case Token.LEFTCURLYBRACKET:
+                        if (level == 0)
+                        {
+                            if (!template)
+                            {
+                                return i;
+                            }
+
+                            template = false;
+                        }
+
+                        level++;
+                        break;
+
+                    case Token.RIGHTCURLYBRACKET:
+                        level--;
+                        break;
+                }
+            }
+
+            return -1;
+        }
+
+        /// <summary>
+        /// The index of the token a dataset clause is inserted in front of: the <c>WHERE</c> clause.
+        /// </summary>
+        /// <remarks>
+        /// In a <c>CONSTRUCT</c> written without the optional <c>WHERE</c> keyword, the first outer group is the
+        /// template, and a dataset clause in front of it is a syntax error.
+        /// </remarks>
+        protected override int GetDatasetClauseIndex()
+        {
+            if (QueryType == SparqlQueryType.Construct && OutermostIndex(Token.WHERE) == -1)
+            {
+                int where = GetWhereClauseIndex();
+
+                if (where >= 0)
+                {
+                    return where;
+                }
+            }
+
+            return base.GetDatasetClauseIndex();
+        }
+
+        /// <summary>
+        /// Indicates if a variable appears in the query's <c>WHERE</c> clause.
+        /// </summary>
+        /// <param name="name">The variable's name, without <c>?</c> or <c>$</c>.</param>
+        internal bool IsUsedInWhereClause(string name)
+        {
+            int start = GetWhereClauseIndex();
+
+            if (start < 0)
+            {
+                return false;
+            }
+
+            int level = 0;
+
+            for (int i = start; i < Tokens.Count; i++)
+            {
+                IToken token = Tokens[i];
+
+                if (token.TokenType == Token.LEFTCURLYBRACKET)
+                {
+                    level++;
+                }
+                else if (token.TokenType == Token.RIGHTCURLYBRACKET && --level == 0)
+                {
+                    break;
+                }
+                else if (token.TokenType == Token.VARIABLE && token.Value.Substring(1) == name)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Inserts query text at the start of the <c>WHERE</c> clause.
+        /// </summary>
+        /// <param name="text">Query text written by <see cref="SparqlSerializer"/>, which is not checked again
+        /// here.</param>
+        /// <exception cref="InvalidOperationException">The query has no separate <c>WHERE</c> clause.</exception>
+        internal void InsertIntoWhereClause(string text)
+        {
+            int start = GetWhereClauseIndex();
+
+            if (start < 0)
+            {
+                throw new InvalidOperationException("The query has no WHERE clause apart from its template.");
+            }
+
+            Tokens.Insert(start + 1, new VerbatimToken(text));
+        }
+
+        /// <summary>
+        /// The index of the outermost query form keyword: <c>SELECT</c>, <c>CONSTRUCT</c>, <c>ASK</c> or
+        /// <c>DESCRIBE</c>. Only the prologue comes before it, so the first is the outermost.
+        /// </summary>
+        private int GetQueryFormIndex()
+        {
+            return Tokens.FindIndex(t =>
+                t.TokenType == Token.SELECT ||
+                t.TokenType == Token.CONSTRUCT ||
+                t.TokenType == Token.ASK ||
+                t.TokenType == Token.DESCRIBE);
         }
 
         #endregion
