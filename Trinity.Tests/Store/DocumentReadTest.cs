@@ -28,6 +28,7 @@ using NUnit.Framework;
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Net;
 using System.Net.Sockets;
@@ -235,15 +236,15 @@ namespace Semiodesk.Trinity.Tests.Store
         }
 
         /// <summary>
-        /// A JSON-LD document naming a remote context is refused, naming the URL, whether it is read from a string
-        /// or a stream. Nothing is fetched and the graph stays as it was (#95, ADR-0060).
+        /// A JSON-LD document naming a remote context is refused, naming the URL, whether it is read from a string,
+        /// a stream or a file. Nothing is fetched and the graph stays as it was (#95, ADR-0060).
         /// </summary>
         /// <remarks>
         /// Before, the context was fetched from the machine doing the reading, and the document read with whatever
-        /// came back.
+        /// came back. A file took another route to the same parser, dotNetRDF's file loader.
         /// </remarks>
         [Test]
-        public void ARemoteJsonLdContextIsNotFetched([Values("string", "stream")] string source, [Values] bool update)
+        public void ARemoteJsonLdContextIsNotFetched([Values("string", "stream", "file")] string source, [Values] bool update)
         {
             var old = Model1.CreateResource(BaseUri.GetUriRef("old"));
             old.AddProperty(P, "old");
@@ -254,7 +255,16 @@ namespace Semiodesk.Trinity.Tests.Store
                 string document = "{ \"@context\": \"" + server.Url.OriginalString + "\", \"@id\": \"http://example.org/new\", \"name\": \"new\" }";
 
                 var e = Assert.Throws<NotSupportedException>(() =>
-                    Read(document, Model1.Uri, RdfSerializationFormat.JsonLd, update, source == "stream"));
+                {
+                    if (source == "file")
+                    {
+                        ReadFile("document.jsonld", document, RdfSerializationFormat.JsonLd, update);
+                    }
+                    else
+                    {
+                        Read(document, Model1.Uri, RdfSerializationFormat.JsonLd, update, source == "stream");
+                    }
+                });
 
                 StringAssert.Contains(server.Url.OriginalString, e.Message);
                 Assert.AreEqual(0, server.Requests);
@@ -305,6 +315,93 @@ namespace Semiodesk.Trinity.Tests.Store
 
             Assert.AreEqual(3, Statements(Model1).Length);
             CollectionAssert.AreEqual(Statements(Model1), Statements(Model2));
+        }
+
+        /// <summary>
+        /// A file is read in the format given, whatever its extension says. Virtuoso read it so; the other stores
+        /// went by the extension, through dotNetRDF's file loader.
+        /// </summary>
+        [Test]
+        public void AFileIsReadInTheFormatGiven()
+        {
+            ReadFile("document.ttl",
+                "<rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\" xmlns:ex=\"http://example.org/terms#\">" +
+                "<rdf:Description rdf:about=\"http://example.org/a\"><ex:p>x</ex:p></rdf:Description></rdf:RDF>",
+                RdfSerializationFormat.RdfXml, false);
+
+            Assert.IsTrue(Model1.ContainsResource(new Uri("http://example.org/a")));
+        }
+
+        /// <summary>
+        /// A relative IRI in a file is resolved against the file's URI, as dotNetRDF's file loader resolved it.
+        /// Virtuoso read a file without a base IRI and refused it.
+        /// </summary>
+        [Test]
+        public void ARelativeIriInAFileIsResolvedAgainstTheFile()
+        {
+            Uri file = ReadFile("relative.ttl", "<a> <http://example.org/terms#p> \"x\" .", RdfSerializationFormat.Turtle, false);
+
+            Assert.IsTrue(Model1.ContainsResource(new Uri(file, "a")));
+        }
+
+        /// <summary>
+        /// A zipped file is decompressed, as dotNetRDF's file loader decompressed one by its extension. Virtuoso read
+        /// it as plain text in the format inside.
+        /// </summary>
+        [Test]
+        public void AZippedFileIsDecompressed()
+        {
+            using (var zipped = new MemoryStream())
+            {
+                using (var zip = new GZipStream(zipped, CompressionMode.Compress, leaveOpen: true))
+                {
+                    byte[] text = Encoding.UTF8.GetBytes("<http://example.org/a> <http://example.org/terms#p> \"x\" .");
+
+                    zip.Write(text, 0, text.Length);
+                }
+
+                ReadFile("document.ttl.gz", zipped.ToArray(), RdfSerializationFormat.GZippedTurtle, false);
+            }
+
+            Assert.IsTrue(Model1.ContainsResource(new Uri("http://example.org/a")));
+        }
+
+        /// <summary>
+        /// Writes text to a file as UTF-8 without a byte order mark, and reads it as below.
+        /// </summary>
+        /// <returns>The file's IRI.</returns>
+        private Uri ReadFile(string name, string content, RdfSerializationFormat format, bool update)
+        {
+            return ReadFile(name, new UTF8Encoding(false).GetBytes(content), format, update);
+        }
+
+        /// <summary>
+        /// Writes a file to a directory of its own, reads it into the first model and deletes it.
+        /// </summary>
+        /// <returns>The file's IRI.</returns>
+        private Uri ReadFile(string name, byte[] content, RdfSerializationFormat format, bool update)
+        {
+            string directory = Path.Combine(Path.GetTempPath(), "trinity-read-" + Guid.NewGuid().ToString("N"));
+            string path = Path.Combine(directory, name);
+
+            Directory.CreateDirectory(directory);
+
+            try
+            {
+                File.WriteAllBytes(path, content);
+
+                // The file's IRI as RDF spells it. On Linux new Uri(path) is spelled as the path, which a store
+                // takes for no IRI, or for another one.
+                var file = new Uri(new Uri(path).AbsoluteUri);
+
+                Assert.AreEqual(Model1.Uri, Store.Read(Model1.Uri, file, format, update));
+
+                return file;
+            }
+            finally
+            {
+                Directory.Delete(directory, true);
+            }
         }
 
         /// <summary>

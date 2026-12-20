@@ -975,6 +975,45 @@ namespace Semiodesk.Trinity
             RemoteLoader.LoadGraph(graph, url);
         }
 
+        /// <summary>
+        /// Reads a file in the given format into <paramref name="graph"/>.
+        /// </summary>
+        /// <remarks>
+        /// The format decides, not the file's extension. Four stores read files through dotNetRDF's
+        /// <c>LoadFromFile</c>, which ignored the format they were given and chose a parser by extension, or guessed
+        /// one from the text. It read JSON-LD with dotNetRDF's own parser, which fetches every remote context a
+        /// document names, so a JSON-LD upload saved to disk was read with requests the document chose (#95). Read
+        /// through <see cref="TryParse"/>, a file is parsed as a string or a stream is (ADR-0060).
+        ///
+        /// Two things <c>LoadFromFile</c> did are kept. A relative IRI resolves against the file, because the graph
+        /// gets the file's URI as its base IRI when it has none. And a zipped format is decompressed. Where the two
+        /// differ, a TriG file cannot hold a relative IRI here, because dotNetRDF's TriG parser does not take the
+        /// base IRI when it reads into a single graph. The stores read TriG files through their own branch, which
+        /// keeps the graph names.
+        /// </remarks>
+        /// <param name="graph">The graph to read into.</param>
+        /// <param name="path">The full path of the file.</param>
+        /// <param name="format">The format of the file.</param>
+        protected static void LoadGraphFromFile(IGraph graph, string path, RdfSerializationFormat format)
+        {
+            path = Path.GetFullPath(path);
+
+            if (graph.BaseUri == null)
+            {
+                // As a file: IRI. A path alone is a Uri spelled as the path, which is no IRI.
+                graph.BaseUri = new Uri(new Uri(path).AbsoluteUri);
+            }
+
+            RdfSerializationFormat plain = GetUnzippedFormat(format);
+
+            using (Stream file = File.OpenRead(path))
+            using (Stream content = plain == format ? file : new GZipStream(file, CompressionMode.Decompress))
+            using (var reader = new StreamReader(content, Encoding.UTF8, true))
+            {
+                TryParse(reader, graph, plain);
+            }
+        }
+
         #endregion
     }
 }

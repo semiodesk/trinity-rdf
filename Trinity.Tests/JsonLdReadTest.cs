@@ -242,6 +242,42 @@ namespace Semiodesk.Trinity.Tests
         }
 
         /// <summary>
+        /// Each overload names the argument it refuses, and a context that is not one JSON object is refused naming
+        /// its URL, before anything is read.
+        /// </summary>
+        [Test]
+        public void TheArgumentsAreChecked()
+        {
+            var options = new JsonLdReadOptions();
+            string document = Document("{}");
+            const RdfSerializationFormat jsonLd = RdfSerializationFormat.JsonLd;
+
+            using (var stream = new MemoryStream(Encoding.UTF8.GetBytes(document)))
+            {
+                Assert.AreEqual("model", Assert.Throws<ArgumentNullException>(() => ((IModel)null).Read(stream, jsonLd, false, options)).ParamName);
+                Assert.AreEqual("model", Assert.Throws<ArgumentNullException>(() => ((IModel)null).Read(document, jsonLd, false, options)).ParamName);
+                Assert.AreEqual("store", Assert.Throws<ArgumentNullException>(() => ((IStore)null).Read(stream, _model.Uri, jsonLd, false, options)).ParamName);
+                Assert.AreEqual("store", Assert.Throws<ArgumentNullException>(() => ((IStore)null).Read(document, _model.Uri, jsonLd, false, options)).ParamName);
+            }
+
+            Assert.AreEqual("stream", Assert.Throws<ArgumentNullException>(() => _model.Read((Stream)null, jsonLd, false, options)).ParamName);
+            Assert.AreEqual("content", Assert.Throws<ArgumentNullException>(() => _store.Read((string)null, _model.Uri, jsonLd, false, options)).ParamName);
+
+            var missing = new Uri("http://example.org/contexts/missing.jsonld");
+            options.Contexts[missing] = null;
+
+            StringAssert.Contains(missing.OriginalString, Assert.Throws<ArgumentException>(() => _model.Read(document, jsonLd, false, options)).Message);
+
+            var two = new Uri("http://example.org/contexts/two.jsonld");
+            options.Contexts.Clear();
+            options.Contexts[two] = "{ \"@context\": {} } {}";
+
+            StringAssert.Contains(two.OriginalString, Assert.Throws<ArgumentException>(() => _model.Read(document, jsonLd, false, options)).Message);
+
+            Assert.IsTrue(_model.IsEmpty);
+        }
+
+        /// <summary>
         /// With options, a document gives the same graph as a plain read: typed and tagged literals, a blank node, a
         /// list, and the triples of a named graph, which go into the model as they do without options.
         /// </summary>

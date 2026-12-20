@@ -115,7 +115,7 @@ namespace Semiodesk.Trinity.Store
         {
             IGraph graph = new Graph();
 
-            graph.LoadFromFile(schema);
+            LoadGraphFromFile(graph, schema, StoreExtensions.GetSerializationFormat(schema));
 
             string queryString = "SELECT ?s WHERE { ?s a <http://www.w3.org/2002/07/owl#Ontology>. }";
 
@@ -383,7 +383,7 @@ namespace Semiodesk.Trinity.Store
                     else
                     {
                         graph = new Graph(graphUri);
-                        graph.LoadFromFile(path);
+                        LoadGraphFromFile(graph, path, format);
                     }
                 }
             }

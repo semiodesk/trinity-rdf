@@ -229,15 +229,50 @@ namespace Semiodesk.Trinity
         /// <summary>
         /// Infers the <see cref="RdfSerializationFormat"/> from a file extension.
         /// </summary>
-        private static RdfSerializationFormat GetSerializationFormat(string path)
+        /// <remarks>
+        /// The stores read a file in the format they are given (ADR-0060). Four of them used to choose by extension
+        /// themselves, with dotNetRDF's table, so this one has every extension of that table a format exists for, or
+        /// a seed file that loaded before would now be read as RDF/XML. A <c>.json</c> file is RDF/JSON, as dotNetRDF
+        /// chose; a <c>.xml</c> file is RDF/XML, where dotNetRDF chose TriX, which no format here reads.
+        /// </remarks>
+        internal static RdfSerializationFormat GetSerializationFormat(string path)
         {
-            switch (Path.GetExtension(path).ToLowerInvariant())
+            string extension = Path.GetExtension(path).ToLowerInvariant();
+
+            if (extension == ".gz")
+            {
+                return GetZippedFormat(GetSerializationFormat(path.Substring(0, path.Length - extension.Length)), path);
+            }
+
+            switch (extension)
             {
                 case ".n3": return RdfSerializationFormat.N3;
                 case ".trig": return RdfSerializationFormat.Trig;
                 case ".ttl": return RdfSerializationFormat.Turtle;
                 case ".nt": return RdfSerializationFormat.NTriples;
+                case ".nq": return RdfSerializationFormat.NQuads;
+                case ".rj": return RdfSerializationFormat.Json;
+                case ".json": return RdfSerializationFormat.Json;
+                case ".jsonld": return RdfSerializationFormat.JsonLd;
                 default: return RdfSerializationFormat.RdfXml;
+            }
+        }
+
+        /// <summary>
+        /// The zipped form of a format. N-Triples and RDF/JSON have none, and a zipped file of either is refused rather
+        /// than taken for zipped RDF/XML, as an extension nobody knows is taken for RDF/XML.
+        /// </summary>
+        private static RdfSerializationFormat GetZippedFormat(RdfSerializationFormat format, string path)
+        {
+            switch (format)
+            {
+                case RdfSerializationFormat.RdfXml: return RdfSerializationFormat.GZippedRdfXml;
+                case RdfSerializationFormat.N3: return RdfSerializationFormat.GZippedN3;
+                case RdfSerializationFormat.NQuads: return RdfSerializationFormat.GZippedNQuads;
+                case RdfSerializationFormat.Trig: return RdfSerializationFormat.GZippedTrig;
+                case RdfSerializationFormat.Turtle: return RdfSerializationFormat.GZippedTurtle;
+                case RdfSerializationFormat.JsonLd: return RdfSerializationFormat.GZippedJsonLd;
+                default: throw new NotSupportedException($"The file {path} is zipped {format}, which no format reads. Unzip it first.");
             }
         }
     }
