@@ -14,11 +14,13 @@ replaces the value the store holds, whatever way it is written there. Query resu
 RDF terms, bindings follow one contract on every store, and a single resource can be written in any RDF
 format. JSON-LD can be compacted against a context you supply, and a view can be paged by key rather than by
 offset. It also fixes a loss of data: adding a link to a collection could delete the links already in it.
+Reading JSON-LD no longer makes Trinity fetch the remote contexts a document names.
 ([ADR-0053](doc/adr/0053-literal-datatypes-that-round-trip.md),
 [ADR-0056](doc/adr/0056-a-literal-keeps-its-term.md),
 [ADR-0057](doc/adr/0057-per-resource-rdf-serialization.md),
 [ADR-0058](doc/adr/0058-json-ld-compacted-against-a-given-context.md),
-[ADR-0059](doc/adr/0059-views-page-by-key.md))
+[ADR-0059](doc/adr/0059-views-page-by-key.md),
+[ADR-0060](doc/adr/0060-reading-json-ld-never-fetches-a-context.md))
 
 The authoring model is unchanged. Some values read back as different types now:
 
@@ -88,6 +90,25 @@ When upgrading from rc.6:
   Values written with `Commit()` are not affected.
 - **Virtuoso: a blank node with a mapped type is now refused as a query subject**, for example by
   `GetResource` and `Rollback()`, as every other blank node already was.
+- **A JSON-LD document that names a remote context, such as `https://schema.org/`, is refused** when it is read
+  from a string, a stream or a file. The `NotSupportedException` names the URL. If you trust that context, put its
+  text in `JsonLdReadOptions.Contexts` under that URL, and read with the overload that takes the options. A
+  document you wrote against `JsonLdWriteOptions.ContextUrl` reads back the same way. Reading from a URL still
+  fetches contexts.
+- **In-memory, Fuseki, GraphDB and Oxigraph: a file is read in the format you pass.** These stores used to choose
+  a parser by the file's extension, or guess one from the text, as Virtuoso never did. A file whose content does
+  not match the format now fails to read. `LoadGraphs` chooses the format by extension, as before, and now knows
+  `.nq`, `.rj`, `.json`, `.jsonld` and a `.gz` suffix. It reads a `.xml` file as RDF/XML, where these stores read
+  it as TriX.
+
+### Security
+
+- **Reading JSON-LD fetched every remote `@context` the document named**, over HTTP, from the machine doing the
+  reading ([#95](https://github.com/semiodesk/trinity-rdf/issues/95)). A document from an untrusted source, for
+  example an upload to an import endpoint, chose which addresses your server sent requests to, internal ones
+  included, and how the document was read. This affected strings and streams on every store, and files on the
+  in-memory, Fuseki, GraphDB and Oxigraph stores. Such a document is now refused, and nothing is sent.
+  ([ADR-0060](doc/adr/0060-reading-json-ld-never-fetches-a-context.md))
 
 ### Added
 
@@ -102,6 +123,10 @@ When upgrading from rc.6:
   Nothing is fetched: a context that imports a URL you did not supply in `Contexts` is refused. A literal keeps
   its datatype and language, and the same graph gives the same bytes.
   ([ADR-0058](doc/adr/0058-json-ld-compacted-against-a-given-context.md))
+- **`JsonLdReadOptions` supplies the contexts a JSON-LD document may name** (#95), for `Read` on a model or a
+  store, from a stream or a string. Each context is given as JSON text under its URL, and nothing is fetched. A
+  context that imports a URL you did not supply is refused, naming that URL.
+  ([ADR-0060](doc/adr/0060-reading-json-ld-never-fetches-a-context.md))
 - **A view can be paged by key** (#90). A `KeysetView` is two queries: a SELECT of the focus node and its key,
   and a CONSTRUCT of each node's subgraph. `model.GetPage(view, size, after)` returns the page's nodes, their
   subgraph and a cursor for the next page, which a client holds as a token (`KeysetCursor.ToString()` and
@@ -162,6 +187,9 @@ When upgrading from rc.6:
   ([#76](https://github.com/semiodesk/trinity-rdf/issues/76)).
 - **Oxigraph: loading a document with about one triple per subject failed with HTTP 400 if it held an emoji.**
   A list that continues into itself ended the process with a stack overflow.
+- **Virtuoso: a file with a relative IRI could not be read, and a zipped file was read as plain text.** A
+  relative IRI now resolves against the file, as on the other stores. `LoadGraphs` read `.jsonld`, `.nq`,
+  `.json` and `.rj` files as RDF/XML there.
 - **In-memory: a TriG file lost its triples without a graph name to the default graph**, kept only one of two
   graphs with the same target, and `Read` returned `null`. The triples now go into the graph you pass.
 

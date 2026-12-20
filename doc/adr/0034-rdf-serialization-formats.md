@@ -5,7 +5,9 @@ Date: 2026-07-13 (grounding decision, original to the design)
 ## Status
 Accepted. The JSON converter described here was removed in 2.0 and replaced by writing a single resource as
 RDF ([0057](0057-per-resource-rdf-serialization.md)). JSON-LD can be written compacted against a context the
-caller supplies ([0058](0058-json-ld-compacted-against-a-given-context.md)).
+caller supplies ([0058](0058-json-ld-compacted-against-a-given-context.md)). Reading JSON-LD never fetches a
+context, and every store reads a file in the format it is given
+([0060](0060-reading-json-ld-never-fetches-a-context.md)).
 
 ## Context
 Resources and graphs must move in and out of the store and across the wire in standard RDF
