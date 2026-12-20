@@ -256,7 +256,8 @@ namespace Semiodesk.Trinity.Tests.Store
         /// The context sets a default language, so the German literal is written as a bare string that a reader must
         /// give the tag back, and the untagged one as a value object. It coerces nothing: the property holds every
         /// kind of value, so a coerced term would leave most of them under the full IRI, where dotNetRDF's reader
-        /// applies the coercion anyway (ADR-0058). <c>JsonLdCompactionTest</c> covers coercion without a store.
+        /// applies the coercion anyway (ADR-0058). <c>JsonLdCompactionTest</c> covers coercion without a store. The
+        /// document is read back with the published context supplied, as an application reads it (ADR-0060).
         /// </remarks>
         [Test]
         public virtual void AConstructedGraphIsWrittenAsCompactedJsonLd()
@@ -277,17 +278,22 @@ namespace Semiodesk.Trinity.Tests.Store
 
                 stream.Position = 0;
 
-                var store = new TripleStore();
+                var reading = new JsonLdReadOptions();
+                reading.Contexts[published] = options.Context;
 
-                RemoteDocument Load(Uri url, JsonLdLoaderOptions loaderOptions) =>
-                    new RemoteDocument { Document = Newtonsoft.Json.Linq.JToken.Parse(options.Context), DocumentUrl = url };
-
-                using (var reader = new StreamReader(stream))
+                // Read back in memory, which keeps every term as parsed, so this checks the document and not what a
+                // store does to a term on reading.
+                using (IStore memory = StoreFactory.CreateStore("provider=dotnetrdf"))
                 {
-                    new JsonLdParser(new JsonLdProcessorOptions { DocumentLoader = Load }).Load(store, reader);
-                }
+                    IModel copy = memory.CreateModel(new Uri("http://example.org/copy"));
 
-                AssertWrittenTerms(store.Graphs.Single(g => g.Triples.Count > 0), terms);
+                    copy.Read(stream, RdfSerializationFormat.JsonLd, false, reading);
+
+                    using (VDS.RDF.Graph graph = StoreBase.ToGraph(copy.ExecuteQuery(new SparqlQuery("CONSTRUCT { ?s ?p ?o } WHERE { ?s ?p ?o }")).GetStatements()))
+                    {
+                        AssertWrittenTerms(graph, terms);
+                    }
+                }
             }
         }
 

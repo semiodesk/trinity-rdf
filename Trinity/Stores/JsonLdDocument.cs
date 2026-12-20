@@ -50,8 +50,8 @@ namespace Semiodesk.Trinity
     /// <list type="bullet">
     ///   <item>Native types are off, so <c>"07"^^xsd:integer</c> stays the text <c>07</c> with its datatype. On, it
     ///   would become the JSON number 7.</item>
-    ///   <item>The processor's document loader serves only the documents in the options. Its default fetches every
-    ///   URL a context names, over HTTP (#95).</item>
+    ///   <item>The processor's document loader, <see cref="JsonLdContextLoader"/>, serves only the documents in the
+    ///   options. Its default fetches every URL a context names, over HTTP (#95).</item>
     /// </list>
     /// <para>
     /// The writer orders neither the values of a property nor the keys of a node, so the expanded document is
@@ -148,39 +148,25 @@ namespace Semiodesk.Trinity
 
             // Each document is parsed before compaction starts. dotNetRDF wraps whatever a loader throws in a
             // message of its own, which would hide which document was not JSON.
-            JObject published = ToContextDocument(options.Context, $"{nameof(JsonLdWriteOptions.Context)}");
+            JObject published = JsonLdContextLoader.ToContextDocument(options.Context, $"{nameof(JsonLdWriteOptions.Context)}");
 
-            var documents = new Dictionary<string, JObject>(StringComparer.Ordinal);
+            var loader = new JsonLdContextLoader();
 
             foreach (KeyValuePair<Uri, string> entry in options.Contexts)
             {
-                documents[entry.Key.OriginalString] = ToContextDocument(entry.Value, $"The context for <{entry.Key.OriginalString}>");
+                loader.Add(entry.Key, JsonLdContextLoader.ToContextDocument(entry.Value, $"The context for <{entry.Key.OriginalString}>"));
             }
 
             if (options.ContextUrl != null)
             {
-                documents[options.ContextUrl.OriginalString] = published;
-            }
-
-            string refused = null;
-
-            RemoteDocument Load(Uri url, JsonLdLoaderOptions loaderOptions)
-            {
-                if (url != null && documents.TryGetValue(url.OriginalString, out JObject document))
-                {
-                    return new RemoteDocument { Document = document.DeepClone(), DocumentUrl = url };
-                }
-
-                refused = url?.OriginalString;
-
-                throw new NotSupportedException($"<{refused}> was not supplied.");
+                loader.Add(options.ContextUrl, published);
             }
 
             var processorOptions = new JsonLdProcessorOptions
             {
                 Ordered = true,
                 CompactToRelative = false,
-                DocumentLoader = Load
+                DocumentLoader = loader.Load
             };
 
             // Given as its URL, the context is named in the output by that URL, and loaded from the documents above.
@@ -194,10 +180,10 @@ namespace Semiodesk.Trinity
             {
                 compacted = JsonLdProcessor.Compact(Expand(graph), context, processorOptions);
             }
-            catch (JsonLdProcessorException e) when (refused != null)
+            catch (JsonLdProcessorException e) when (loader.Refused != null)
             {
                 throw new ArgumentException(
-                    $"The JSON-LD context refers to <{refused}>, which is not among {nameof(JsonLdWriteOptions)}." +
+                    $"The JSON-LD context refers to <{loader.Refused}>, which is not among {nameof(JsonLdWriteOptions)}." +
                     $"{nameof(JsonLdWriteOptions.Contexts)}. Nothing is fetched over the network: add the document " +
                     "published at that URL.", nameof(options), e);
             }
@@ -351,58 +337,6 @@ namespace Semiodesk.Trinity
             }
 
             return result;
-        }
-
-        /// <summary>
-        /// Parses a context, or a document holding one, into a document holding it under <c>@context</c>.
-        /// </summary>
-        /// <param name="text">JSON text.</param>
-        /// <param name="what">Names the text in an error.</param>
-        private static JObject ToContextDocument(string text, string what)
-        {
-            if (text == null)
-            {
-                throw new ArgumentException($"{what} is null.");
-            }
-
-            JToken token;
-
-            // Neither dates nor numbers are converted: a context is copied into the output as it is.
-            using (var reader = new JsonTextReader(new StringReader(text))
-            {
-                DateParseHandling = DateParseHandling.None,
-                FloatParseHandling = FloatParseHandling.Decimal
-            })
-            {
-                try
-                {
-                    token = JToken.ReadFrom(reader);
-
-                    if (reader.Read())
-                    {
-                        throw new ArgumentException($"{what} holds more than one JSON value.");
-                    }
-                }
-                catch (JsonReaderException e)
-                {
-                    throw new ArgumentException($"{what} is not JSON: {e.Message}", e);
-                }
-            }
-
-            switch (token)
-            {
-                case JObject document when document.ContainsKey("@context"):
-                    return document;
-
-                case JObject _:
-                case JArray _:
-                    return new JObject { ["@context"] = token };
-
-                default:
-                    throw new ArgumentException(
-                        $"{what} must be a JSON object or a list, not {token.Type}. A context named by its URL goes " +
-                        $"in {nameof(JsonLdWriteOptions.Contexts)}.");
-            }
         }
 
         /// <summary>

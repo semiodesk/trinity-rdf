@@ -456,7 +456,7 @@ namespace Semiodesk.Trinity.Store.Fuseki
                     else
                     {
                         graph = new Graph(graphUri);
-                        graph.LoadFromFile(path);
+                        LoadGraphFromFile(graph, path, format);
 
                         // Restore the target graph: a parsed @base directive overwrites BaseUri,
                         // and dotNetRDF connectors still derive the graph they write to from it.

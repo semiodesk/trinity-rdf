@@ -178,7 +178,8 @@ namespace Semiodesk.Trinity
         /// <summary>
         /// Reads one or more RDF files into named graphs of the store, inferring the serialization
         /// format from each file's extension (<c>.n3</c>, <c>.trig</c>, <c>.ttl</c>, <c>.nt</c>,
-        /// otherwise RDF/XML).
+        /// <c>.nq</c>, <c>.rj</c> and <c>.json</c> for RDF/JSON, <c>.jsonld</c>, otherwise RDF/XML),
+        /// and decompressing a file whose name ends in <c>.gz</c>.
         /// <para>
         /// This is the recommended way to seed a store with schema / background graphs (ontologies).
         /// It replaces the retired declarative <c>ontologies.config</c> auto-loading: call it once at
@@ -229,15 +230,52 @@ namespace Semiodesk.Trinity
         /// <summary>
         /// Infers the <see cref="RdfSerializationFormat"/> from a file extension.
         /// </summary>
-        private static RdfSerializationFormat GetSerializationFormat(string path)
+        /// <remarks>
+        /// The stores read a file in the format they are given (ADR-0060). Four of them used to choose by extension
+        /// themselves, with dotNetRDF's table, so this one has every extension of that table a format exists for, or
+        /// a seed file that loaded before would now be read as RDF/XML. A <c>.json</c> file is RDF/JSON, as dotNetRDF
+        /// chose; a <c>.xml</c> file is RDF/XML, where dotNetRDF chose TriX, which no format here reads.
+        /// </remarks>
+        internal static RdfSerializationFormat GetSerializationFormat(string path)
         {
-            switch (Path.GetExtension(path).ToLowerInvariant())
+            string extension = Path.GetExtension(path).ToLowerInvariant();
+
+            if (extension == ".gz")
+            {
+                return GetZippedFormat(GetSerializationFormat(path.Substring(0, path.Length - extension.Length)));
+            }
+
+            switch (extension)
             {
                 case ".n3": return RdfSerializationFormat.N3;
                 case ".trig": return RdfSerializationFormat.Trig;
                 case ".ttl": return RdfSerializationFormat.Turtle;
                 case ".nt": return RdfSerializationFormat.NTriples;
+                case ".nq": return RdfSerializationFormat.NQuads;
+                case ".rj": return RdfSerializationFormat.Json;
+                case ".json": return RdfSerializationFormat.Json;
+                case ".jsonld": return RdfSerializationFormat.JsonLd;
                 default: return RdfSerializationFormat.RdfXml;
+            }
+        }
+
+        /// <summary>
+        /// The zipped form of a format. N-Triples and RDF/JSON have none, so a zipped file of either gets the plain
+        /// format, and the store decompresses it by its name, as dotNetRDF's file loader did. A zipped TriG file must
+        /// keep its zipped format: given plain TriG, a store reads the file through its own TriG branch, which does
+        /// not decompress.
+        /// </summary>
+        private static RdfSerializationFormat GetZippedFormat(RdfSerializationFormat format)
+        {
+            switch (format)
+            {
+                case RdfSerializationFormat.RdfXml: return RdfSerializationFormat.GZippedRdfXml;
+                case RdfSerializationFormat.N3: return RdfSerializationFormat.GZippedN3;
+                case RdfSerializationFormat.NQuads: return RdfSerializationFormat.GZippedNQuads;
+                case RdfSerializationFormat.Trig: return RdfSerializationFormat.GZippedTrig;
+                case RdfSerializationFormat.Turtle: return RdfSerializationFormat.GZippedTurtle;
+                case RdfSerializationFormat.JsonLd: return RdfSerializationFormat.GZippedJsonLd;
+                default: return format;
             }
         }
     }

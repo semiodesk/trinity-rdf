@@ -459,13 +459,23 @@ namespace Semiodesk.Trinity.Store.Virtuoso
             // Note: Accessing the file scheme here throws an exception in case the URL is relative..
             if (url.IsFile)
             {
-                using (TextReader reader = File.OpenText(GetLocalPathFromUrl(url)))
+                string path = GetLocalPathFromUrl(url);
+
+                if (format != RdfSerializationFormat.Trig)
                 {
-                    if (format != RdfSerializationFormat.Trig)
+                    // Through the shared helper, so a relative IRI resolves against the file as on the other stores.
+                    using (var parsed = new Graph(graph))
                     {
-                        return ReadInto(reader, graph, format, update);
+                        LoadGraphFromFile(parsed, path, format);
+
+                        Save(parsed, update);
                     }
 
+                    return graph;
+                }
+
+                using (TextReader reader = File.OpenText(path))
+                {
                     // Reading from a file is the one case that keeps the names of the graphs in it.
                     using (var parsed = new TripleStore())
                     {

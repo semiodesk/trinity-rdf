@@ -33,7 +33,8 @@ before a query is sent. `Write` without options writes exactly what it wrote bef
 **Nothing is fetched.** dotNetRDF's processor fetches every URL a context names, over HTTP, by default. The
 writer gives it a document loader that serves the supplied documents and refuses the rest, naming the URL and
 `JsonLdWriteOptions.Contexts`. The document is built before anything is written, so a refused context leaves
-the stream untouched. Reading has the same problem and is tracked separately (#95).
+the stream untouched. Reading had the same problem (#95). It now refuses remote contexts too, through the same
+loader, and takes trusted ones in `JsonLdReadOptions` ([0060](0060-reading-json-ld-never-fetches-a-context.md)).
 
 **A literal keeps its term.** The expanded document is written with native types off, so `"007"^^xsd:integer`
 stays the text `007` with its datatype; on, it becomes the JSON number 7. Compaction keeps `@type` and

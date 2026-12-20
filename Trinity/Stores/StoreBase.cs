@@ -899,6 +899,9 @@ namespace Semiodesk.Trinity
         /// hardest version of this bug to notice, and a fourth copy would have been a fourth chance to
         /// reintroduce it. A new backend gets the behaviour rather than a fourth copy.
         ///
+        /// A JSON-LD document is read without fetching anything: a remote context it names is refused, naming the
+        /// URL, with a <see cref="NotSupportedException"/> (ADR-0060).
+        ///
         /// The quad formats (NQuads, TriG, JSON-LD) can name graphs of their own. They are loaded
         /// through a <see cref="GraphHandler"/>, which funnels every quad into <paramref name="graph"/>
         /// regardless of the name it carried. Callers that must preserve those names read through
@@ -932,8 +935,10 @@ namespace Semiodesk.Trinity
                 case RdfSerializationFormat.Json:
                     new RdfJsonParser().Load(graph, reader); break;
 
+                // Never with dotNetRDF's default loader, which fetches every remote context the document names
+                // (#95). A context the caller trusts is supplied through JsonLdReadOptions (ADR-0060).
                 case RdfSerializationFormat.JsonLd:
-                    new JsonLdParser().Load(new GraphHandler(graph), reader); break;
+                    new JsonLdContextLoader().Parse(reader, new GraphHandler(graph)); break;
 
                 case RdfSerializationFormat.RdfXml:
                 default:
@@ -968,6 +973,49 @@ namespace Semiodesk.Trinity
         protected static void LoadGraphFromUrl(IGraph graph, Uri url)
         {
             RemoteLoader.LoadGraph(graph, url);
+        }
+
+        /// <summary>
+        /// Reads a file in the given format into <paramref name="graph"/>.
+        /// </summary>
+        /// <remarks>
+        /// The format decides, not the file's extension. Four stores read files through dotNetRDF's
+        /// <c>LoadFromFile</c>, which ignored the format they were given and chose a parser by extension, or guessed
+        /// one from the text. It read JSON-LD with dotNetRDF's own parser, which fetches every remote context a
+        /// document names, so a JSON-LD upload saved to disk was read with requests the document chose (#95). Read
+        /// through <see cref="TryParse"/>, a file is parsed as a string or a stream is (ADR-0060).
+        ///
+        /// Two things <c>LoadFromFile</c> did are kept. A relative IRI resolves against the file, because the graph
+        /// gets the file's URI as its base IRI when it has none. And a file is decompressed when the format given is
+        /// a zipped one or its name ends in <c>.gz</c>, as dotNetRDF's loader decided by the name. The format still
+        /// decides the syntax; the name decides only whether the bytes are gzipped. N-Triples and RDF/JSON have no
+        /// zipped format, so for them the name is the only sign. Where the two differ, a TriG file cannot hold a
+        /// relative IRI here, because dotNetRDF's TriG parser does not take the base IRI when it reads into a single
+        /// graph. The stores read TriG files through their own branch, which keeps the graph names.
+        /// </remarks>
+        /// <param name="graph">The graph to read into.</param>
+        /// <param name="path">The full path of the file.</param>
+        /// <param name="format">The format of the file.</param>
+        protected static void LoadGraphFromFile(IGraph graph, string path, RdfSerializationFormat format)
+        {
+            path = Path.GetFullPath(path);
+
+            if (graph.BaseUri == null)
+            {
+                // As a file: IRI. A path alone is a Uri spelled as the path, which is no IRI.
+                graph.BaseUri = new Uri(new Uri(path).AbsoluteUri);
+            }
+
+            RdfSerializationFormat plain = GetUnzippedFormat(format);
+
+            bool zipped = plain != format || path.EndsWith(".gz", StringComparison.OrdinalIgnoreCase);
+
+            using (Stream file = File.OpenRead(path))
+            using (Stream content = zipped ? new GZipStream(file, CompressionMode.Decompress) : file)
+            using (var reader = new StreamReader(content, Encoding.UTF8, true))
+            {
+                TryParse(reader, graph, plain);
+            }
         }
 
         #endregion

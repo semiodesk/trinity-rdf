@@ -67,7 +67,7 @@ The **quality gates** and the pre-commit hook need more (ADR-0049):
 
 ```bash
 dotnet build Semiodesk.Trinity.sln -c Release          # whole solution, SDK-only
-dotnet test Trinity.Tests/Trinity.Tests.csproj         # 2070 passed, 3 skipped (quarantined), 0 failed
+dotnet test Trinity.Tests/Trinity.Tests.csproj         # 2126 passed, 3 skipped (quarantined), 0 failed
 dotnet test tests/Trinity.Generator.Tests/Trinity.Generator.Tests.csproj   # 42 passed
 dotnet test tests/Trinity.Vocabulary.Tests/Trinity.Vocabulary.Tests.csproj # 29 passed
 dotnet pack Trinity/Trinity.csproj -c Release          # -> Semiodesk.Trinity.2.0.0.nupkg
@@ -85,8 +85,8 @@ TRINITY_BENCH_BACKENDS=InMemory dotnet run -c Release --project benchmarks/Trini
   with a Docker daemon running. **They run in CI** as the `stores` matrix job (ADR-0044); the ADR-0036
   exclusion no longer applies, because GitHub-hosted runners ship Docker and this repo is public, so
   standard runners are free. The fast `build` job still runs only the in-memory suites, so a Docker
-  hiccup cannot redden it. Current: **all four green** — Oxigraph 806/807, Fuseki 807/808,
-  GraphDB 809/810, Virtuoso 828/829 (0 failed each; the 1 skipped is the shared blank-node-removal
+  hiccup cannot redden it. Current: **all four green** — Oxigraph 821/822, Fuseki 822/823,
+  GraphDB 824/825, Virtuoso 843/844 (0 failed each; the 1 skipped is the shared blank-node-removal
   quarantine; the `Assert.Inconclusive` overrides are not counted). CI runs them, and the `build` job,
   with `TZ=Europe/Berlin`: on a UTC runner Virtuoso's `xsd:date` shift read correctly (ADR-0053).
 
@@ -727,14 +727,20 @@ Invariants that surprise newcomers:
   one triple as well as several**, and a load both with `update` and without: they take different code paths.
 - **Compacted JSON-LD** (ADR-0058): `Write(stream, format, JsonLdWriteOptions)` on a result, a model, a resource
   and a keyset page, all in `JsonLdDocument`. **Nothing is fetched**: dotNetRDF's processor fetches every URL a
-  context names by default, so the document loader serves only `Contexts` and refuses the rest by name. Reading
-  still fetches (#95). Native types stay off, or `"007"^^xsd:integer` becomes the number 7. **Same graph, same
+  context names by default, so the document loader serves only `Contexts` and refuses the rest by name. Native types stay off, or `"007"^^xsd:integer` becomes the number 7. **Same graph, same
   bytes**: blank nodes are relabeled by RDFC-1.0, and where dotNetRDF's canonicalizer gives up (a plain
   `Exception` after 1000 recursions — a list of 100 equal items, six mutually linked blank nodes) they are
   numbered `_:b0`… instead; the expanded form is sorted before compaction. **dotNetRDF's JSON-LD reader is wrong**
   for a bare string under a full-IRI key: it applies the coercion of the term naming that IRI. The writer follows
   the spec (checked against jsonld.js 8.3.3); a store test whose context coerces will fail the round trip through
   `Read`, which is why `ExactTermsTest`'s context does not.
+- **Reading JSON-LD never fetches a context** (ADR-0060), from a string, a stream or a file: a remote context is
+  refused with a `NotSupportedException` naming the URL, before anything is written. Trusted ones go in
+  `JsonLdReadOptions.Contexts`, taken by `Read` extension overloads on `IModel` and `IStore`, which parse in the core
+  and hand the store N-Triples (one more parse, about 1.5× in memory). The reader and the writer share
+  `JsonLdContextLoader`; **never construct a `JsonLdParser` without it**. A URL read still fetches, deliberately: the
+  server it names can redirect the reader anywhere anyway. An inline `@import` fails inside dotNetRDF with an
+  `ArgumentNullException` (no base IRI) before any loader is asked — refused, but not with Trinity's message.
 - **Keyset paging** (ADR-0059): `model.GetPage(new KeysetView(focusSelect, viewConstruct, descending), size,
   after)`. The page query is the focus pattern grouped by node, `HAVING` after the cursor, `ORDER BY` key, key
   text, key datatype, IRI, `LIMIT size+1`; the view query is the caller's CONSTRUCT with `VALUES` inserted by
@@ -778,7 +784,13 @@ Invariants that surprise newcomers:
   `StoreBase.TryParse` is shared for the same reason `GroupByTargetGraph` is — GraphDB's copy had no
   TriG case, so TriG read from a string or stream was handed to the RDF/XML parser. Virtuoso kept two switches
   of its own until #55, with the same kind of gaps. The rule they share: a string or a stream goes into the graph
-  the caller names, whatever graphs the document names; only a TriG **file** keeps its graph names.
+  the caller names, whatever graphs the document names; only a TriG **file** keeps its graph names. A **file** is
+  read in the format given, through `StoreBase.LoadGraphFromFile` (ADR-0060), never dotNetRDF's `LoadFromFile`, which
+  picked its own parser by extension and so read JSON-LD with the fetching one. The helper gives the graph the
+  file's `file:` IRI as base — spelled as an IRI, since on Linux `new Uri(path)` is spelled as the path and no store
+  accepts that — and decompresses a file given a zipped format or named `.gz` (N-Triples and RDF/JSON have no
+  zipped format, so the name is their only sign). `LoadGraphs` maps extensions with
+  `StoreExtensions.GetSerializationFormat`, which must keep every extension dotNetRDF's table had a format for.
   `DocumentReadTest` (every format, string and stream, `update` or not) and `MultiGraphTrigTest` run on all five.
   **A Graph Store `SaveGraph` is a `PUT`, i.e. a replace**: `Read(update: true)` must add through
   `UpdateGraph` (or Oxigraph's `AppendGraph`), and until the PR #46 review Fuseki and GraphDB lost data
