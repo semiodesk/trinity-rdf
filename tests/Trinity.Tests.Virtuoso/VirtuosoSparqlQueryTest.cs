@@ -75,6 +75,35 @@ namespace Semiodesk.Trinity.Tests.Virtuoso
         }
 
         /// <summary>
+        /// A page of a query without inference holds the subjects the query's order puts there (#102).
+        /// </summary>
+        /// <remarks>
+        /// The page's sub-select dropped the caller's <c>ORDER BY</c>, so it held arbitrary subjects. Their order
+        /// within the page is not guaranteed: SPARQL does not require the join that reads their triples to keep it.
+        /// </remarks>
+        [Test]
+        public void APageWithoutInferenceHoldsTheSubjectsInTheQuerysOrder()
+        {
+            var contacts = new List<UriRef>();
+
+            for (int i = 0; i < 5; i++)
+            {
+                IResource contact = Model1.CreateResource(BaseUri.GetUriRef("ordered-contact-" + i));
+                contact.AddProperty(rdf.type, nco.PersonContact);
+                contact.Commit();
+
+                contacts.Add(contact.Uri);
+            }
+
+            var query = new SparqlQuery("SELECT ?s ?p ?o WHERE { ?s ?p ?o . ?s a @type . } ORDER BY DESC(?s)")
+                .Bind("@type", nco.PersonContact);
+
+            List<UriRef> page = Model1.ExecuteQuery(query).GetResources<Resource>(1, 3).Select(r => r.Uri).ToList();
+
+            CollectionAssert.AreEquivalent(new[] { contacts[3], contacts[2], contacts[1] }, page);
+        }
+
+        /// <summary>
         /// A page is a query rebuilt from the caller's, with or without inference, and it lost the caller's
         /// prologue. The redeclared <c>dc</c> paged the Dublin Core element without an error, and the other three
         /// declarations made the page fail.
