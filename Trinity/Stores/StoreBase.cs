@@ -986,10 +986,12 @@ namespace Semiodesk.Trinity
         /// through <see cref="TryParse"/>, a file is parsed as a string or a stream is (ADR-0060).
         ///
         /// Two things <c>LoadFromFile</c> did are kept. A relative IRI resolves against the file, because the graph
-        /// gets the file's URI as its base IRI when it has none. And a zipped format is decompressed. Where the two
-        /// differ, a TriG file cannot hold a relative IRI here, because dotNetRDF's TriG parser does not take the
-        /// base IRI when it reads into a single graph. The stores read TriG files through their own branch, which
-        /// keeps the graph names.
+        /// gets the file's URI as its base IRI when it has none. And a file is decompressed when the format given is
+        /// a zipped one or its name ends in <c>.gz</c>, as dotNetRDF's loader decided by the name. The format still
+        /// decides the syntax; the name decides only whether the bytes are gzipped. N-Triples and RDF/JSON have no
+        /// zipped format, so for them the name is the only sign. Where the two differ, a TriG file cannot hold a
+        /// relative IRI here, because dotNetRDF's TriG parser does not take the base IRI when it reads into a single
+        /// graph. The stores read TriG files through their own branch, which keeps the graph names.
         /// </remarks>
         /// <param name="graph">The graph to read into.</param>
         /// <param name="path">The full path of the file.</param>
@@ -1006,8 +1008,10 @@ namespace Semiodesk.Trinity
 
             RdfSerializationFormat plain = GetUnzippedFormat(format);
 
+            bool zipped = plain != format || path.EndsWith(".gz", StringComparison.OrdinalIgnoreCase);
+
             using (Stream file = File.OpenRead(path))
-            using (Stream content = plain == format ? file : new GZipStream(file, CompressionMode.Decompress))
+            using (Stream content = zipped ? new GZipStream(file, CompressionMode.Decompress) : file)
             using (var reader = new StreamReader(content, Encoding.UTF8, true))
             {
                 TryParse(reader, graph, plain);

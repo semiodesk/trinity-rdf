@@ -178,7 +178,8 @@ namespace Semiodesk.Trinity
         /// <summary>
         /// Reads one or more RDF files into named graphs of the store, inferring the serialization
         /// format from each file's extension (<c>.n3</c>, <c>.trig</c>, <c>.ttl</c>, <c>.nt</c>,
-        /// otherwise RDF/XML).
+        /// <c>.nq</c>, <c>.rj</c> and <c>.json</c> for RDF/JSON, <c>.jsonld</c>, otherwise RDF/XML),
+        /// and decompressing a file whose name ends in <c>.gz</c>.
         /// <para>
         /// This is the recommended way to seed a store with schema / background graphs (ontologies).
         /// It replaces the retired declarative <c>ontologies.config</c> auto-loading: call it once at
@@ -241,7 +242,7 @@ namespace Semiodesk.Trinity
 
             if (extension == ".gz")
             {
-                return GetZippedFormat(GetSerializationFormat(path.Substring(0, path.Length - extension.Length)), path);
+                return GetZippedFormat(GetSerializationFormat(path.Substring(0, path.Length - extension.Length)));
             }
 
             switch (extension)
@@ -259,10 +260,12 @@ namespace Semiodesk.Trinity
         }
 
         /// <summary>
-        /// The zipped form of a format. N-Triples and RDF/JSON have none, and a zipped file of either is refused rather
-        /// than taken for zipped RDF/XML, as an extension nobody knows is taken for RDF/XML.
+        /// The zipped form of a format. N-Triples and RDF/JSON have none, so a zipped file of either gets the plain
+        /// format, and the store decompresses it by its name, as dotNetRDF's file loader did. A zipped TriG file must
+        /// keep its zipped format: given plain TriG, a store reads the file through its own TriG branch, which does
+        /// not decompress.
         /// </summary>
-        private static RdfSerializationFormat GetZippedFormat(RdfSerializationFormat format, string path)
+        private static RdfSerializationFormat GetZippedFormat(RdfSerializationFormat format)
         {
             switch (format)
             {
@@ -272,7 +275,7 @@ namespace Semiodesk.Trinity
                 case RdfSerializationFormat.Trig: return RdfSerializationFormat.GZippedTrig;
                 case RdfSerializationFormat.Turtle: return RdfSerializationFormat.GZippedTurtle;
                 case RdfSerializationFormat.JsonLd: return RdfSerializationFormat.GZippedJsonLd;
-                default: throw new NotSupportedException($"The file {path} is zipped {format}, which no format reads. Unzip it first.");
+                default: return format;
             }
         }
     }

@@ -26,6 +26,7 @@
 
 using System;
 using System.IO;
+using System.IO.Compression;
 using System.Text;
 using NUnit.Framework;
 
@@ -62,23 +63,70 @@ namespace Semiodesk.Trinity.Tests
         [TestCase("a.trig.gz", RdfSerializationFormat.GZippedTrig)]
         [TestCase("a.ttl.GZ", RdfSerializationFormat.GZippedTurtle)]
         [TestCase("a.jsonld.gz", RdfSerializationFormat.GZippedJsonLd)]
+        [TestCase("a.nt.gz", RdfSerializationFormat.NTriples)]
+        [TestCase("a.rj.gz", RdfSerializationFormat.Json)]
+        [TestCase("a.json.gz", RdfSerializationFormat.Json)]
         public void TheExtensionNamesTheFormat(string name, RdfSerializationFormat format)
         {
             Assert.AreEqual(format, StoreExtensions.GetSerializationFormat(Path.Combine("dir.ttl", name)));
         }
 
         /// <summary>
-        /// N-Triples and RDF/JSON have no zipped format, and a zipped file of either is refused by name rather than
-        /// read as zipped RDF/XML.
+        /// N-Triples and RDF/JSON have no zipped format, so a zipped seed file of either is read in the plain format
+        /// and decompressed by its name, as dotNetRDF's file loader read it.
         /// </summary>
-        [TestCase("a.nt.gz")]
-        [TestCase("a.rj.gz")]
-        [TestCase("a.json.gz")]
-        public void AZippedFileOfAFormatWithNoZippedFormIsRefused(string name)
+        [TestCase("a.nt.gz", "<http://example.org/a> <http://example.org/terms#p> \"x\" .")]
+        [TestCase("a.rj.gz", "{ \"http://example.org/a\": { \"http://example.org/terms#p\": [ { \"type\": \"literal\", \"value\": \"x\" } ] } }")]
+        [TestCase("a.json.gz", "{ \"http://example.org/a\": { \"http://example.org/terms#p\": [ { \"type\": \"literal\", \"value\": \"x\" } ] } }")]
+        public void AZippedSeedFileOfAFormatWithNoZippedFormIsRead(string name, string content)
         {
-            var e = Assert.Throws<NotSupportedException>(() => StoreExtensions.GetSerializationFormat(name));
+            string directory = CreateDirectory();
 
-            StringAssert.Contains(name, e.Message);
+            try
+            {
+                WriteZipped(Path.Combine(directory, name), content);
+
+                using (IStore store = StoreFactory.CreateStore("provider=dotnetrdf"))
+                {
+                    var graph = new Uri("http://example.org/seed/zipped");
+
+                    store.LoadGraphs(new[] { (graph, name) }, baseDirectory: directory);
+
+                    Assert.IsTrue(store.GetModel(graph).ContainsResource(new Uri("http://example.org/a")));
+                }
+            }
+            finally
+            {
+                Directory.Delete(directory, true);
+            }
+        }
+
+        /// <summary>
+        /// The in-memory store's reasoner schemas choose their format by extension too, so a zipped N-Triples schema
+        /// is read like a zipped seed file.
+        /// </summary>
+        [Test]
+        public void AZippedReasonerSchemaIsRead()
+        {
+            string directory = CreateDirectory();
+
+            try
+            {
+                string path = Path.Combine(directory, "schema.nt.gz");
+
+                WriteZipped(path,
+                    "<http://example.org/schema> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Ontology> .\n" +
+                    "<http://example.org/schema#C> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2000/01/rdf-schema#Class> .\n");
+
+                using (IStore store = StoreFactory.CreateStore("provider=dotnetrdf;schema=" + path))
+                {
+                    Assert.IsTrue(store.GetModel(new Uri("http://example.org/schema")).ContainsResource(new Uri("http://example.org/schema#C")));
+                }
+            }
+            finally
+            {
+                Directory.Delete(directory, true);
+            }
         }
 
         /// <summary>
@@ -87,9 +135,7 @@ namespace Semiodesk.Trinity.Tests
         [Test]
         public void AJsonLdSeedFileIsReadAsJsonLd()
         {
-            string directory = Path.Combine(Path.GetTempPath(), "trinity-seed-" + Guid.NewGuid().ToString("N"));
-
-            Directory.CreateDirectory(directory);
+            string directory = CreateDirectory();
 
             try
             {
@@ -118,6 +164,32 @@ namespace Semiodesk.Trinity.Tests
             finally
             {
                 Directory.Delete(directory, true);
+            }
+        }
+
+        /// <summary>
+        /// Creates an empty directory of its own under the temporary directory.
+        /// </summary>
+        private static string CreateDirectory()
+        {
+            string directory = Path.Combine(Path.GetTempPath(), "trinity-seed-" + Guid.NewGuid().ToString("N"));
+
+            Directory.CreateDirectory(directory);
+
+            return directory;
+        }
+
+        /// <summary>
+        /// Writes text to a file as gzipped UTF-8 without a byte order mark.
+        /// </summary>
+        private static void WriteZipped(string path, string content)
+        {
+            using (Stream file = File.Create(path))
+            using (var zip = new GZipStream(file, CompressionMode.Compress))
+            {
+                byte[] text = new UTF8Encoding(false).GetBytes(content);
+
+                zip.Write(text, 0, text.Length);
             }
         }
     }

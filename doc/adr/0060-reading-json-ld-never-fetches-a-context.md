@@ -92,7 +92,10 @@ The helper keeps two things `LoadFromFile` did:
   - JSON-LD still drops a relative `@id`.
   - RDF/JSON still refuses one.
   - Virtuoso used to read files without a base IRI, so a relative IRI failed to parse there. It now resolves.
-- **A zipped format is decompressed.** Virtuoso used to read a zipped file as plain text.
+- **A zipped file is decompressed** when the format given is a zipped one or its name ends in `.gz`, as
+  dotNetRDF's loader decided by the name. The format still decides the syntax; the name decides only whether the
+  bytes are gzipped. N-Triples and RDF/JSON have no zipped format, so for them the name is the only sign. Virtuoso
+  used to read a zipped file as plain text.
 
 The base IRI is spelled as a `file:` IRI, not as the path. On Linux, `new Uri(path)` is spelled as the path
 itself, and Trinity writes an IRI by its spelling. GraphDB refused such an IRI ("Not a valid (absolute) IRI"),
@@ -112,8 +115,14 @@ that dotNetRDF's table had a format for:
 - a `.gz` suffix, for the six zipped formats.
 
 Without these, a seed file that loaded before would now be read as RDF/XML. A `.xml` file is read as RDF/XML;
-dotNetRDF read it as TriX, which no format here reads. A zipped N-Triples or RDF/JSON file has no format and is
-refused by name.
+dotNetRDF read it as TriX, which no format here reads. A zipped N-Triples or RDF/JSON file gets the plain format
+and is decompressed by its name. The first version refused one by name, and so broke seed files and reasoner
+schemas that dotNetRDF's loader read; review found it. A zipped TriG file keeps its zipped format, because plain
+TriG sends a file down the stores' own TriG branch.
+
+Two zipped TriG cases are as they were. That branch reads a file as text, so a `.trig.gz` file read with the plain
+TriG format fails. And a file read with the zipped TriG format goes through the helper, into one graph, so it loses
+its graph names.
 
 **A URL read still fetches contexts.** `Read(graphUri, url, …)` fetches because the caller chose that server.
 The server can already send the reader to any address by redirecting it, so refusing the contexts it names

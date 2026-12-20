@@ -97,9 +97,9 @@ When upgrading from rc.6:
   fetches contexts.
 - **In-memory, Fuseki, GraphDB and Oxigraph: a file is read in the format you pass.** These stores used to choose
   a parser by the file's extension, or guess one from the text, as Virtuoso never did. A file whose content does
-  not match the format now fails to read. `LoadGraphs` chooses the format by extension, as before, and now knows
-  `.nq`, `.rj`, `.json`, `.jsonld` and a `.gz` suffix. It reads a `.xml` file as RDF/XML, where these stores read
-  it as TriX.
+  not match the format now fails to read. A file whose name ends in `.gz` is still decompressed, whatever format
+  you pass. `LoadGraphs` chooses the format by extension, as before, and now knows `.nq`, `.rj`, `.json`,
+  `.jsonld` and a `.gz` suffix. It reads a `.xml` file as RDF/XML, where these stores read it as TriX.
 
 ### Security
 

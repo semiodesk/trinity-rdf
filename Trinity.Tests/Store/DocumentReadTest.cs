@@ -345,11 +345,17 @@ namespace Semiodesk.Trinity.Tests.Store
         }
 
         /// <summary>
-        /// A zipped file is decompressed, as dotNetRDF's file loader decompressed one by its extension. Virtuoso read
-        /// it as plain text in the format inside.
+        /// A zipped file is decompressed when the format given is a zipped one or its name ends in <c>.gz</c>, as
+        /// dotNetRDF's file loader decompressed one by its extension. Virtuoso read it as plain text in the format
+        /// inside.
         /// </summary>
-        [Test]
-        public void AZippedFileIsDecompressed()
+        /// <remarks>
+        /// N-Triples has no zipped format, so its name is the only sign. The line is valid Turtle as well.
+        /// </remarks>
+        [TestCase("document.ttl.gz", RdfSerializationFormat.GZippedTurtle)]
+        [TestCase("document.ttl.gz", RdfSerializationFormat.Turtle)]
+        [TestCase("document.nt.gz", RdfSerializationFormat.NTriples)]
+        public void AZippedFileIsDecompressed(string name, RdfSerializationFormat format)
         {
             using (var zipped = new MemoryStream())
             {
@@ -360,7 +366,7 @@ namespace Semiodesk.Trinity.Tests.Store
                     zip.Write(text, 0, text.Length);
                 }
 
-                ReadFile("document.ttl.gz", zipped.ToArray(), RdfSerializationFormat.GZippedTurtle, false);
+                ReadFile(name, zipped.ToArray(), format, false);
             }
 
             Assert.IsTrue(Model1.ContainsResource(new Uri("http://example.org/a")));
