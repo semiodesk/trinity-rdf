@@ -54,6 +54,10 @@ namespace Semiodesk.Trinity.Benchmarks
     /// baseline to it is the store's own multi-graph dataset cost.</item>
     /// </list>
     ///
+    /// The point reads, <c>GetResource</c> and <c>ContainsResource</c>, are in
+    /// <see cref="ModelGroupPointReadBenchmarks"/>, which also varies how much data the group holds. A point read
+    /// should not grow with it, and at the 1000 resources here a scan is too small to show (#66).
+    ///
     /// Groups are read-only -- <c>UpdateResource</c> and <c>DeleteResource</c> throw
     /// <see cref="NotSupportedException"/> -- so there is no write category. Resources read through one
     /// come back <c>IsReadOnly</c>. The parameterless <c>GetResources&lt;T&gt;()</c> throws
@@ -76,7 +80,7 @@ namespace Semiodesk.Trinity.Benchmarks
         private const int Links = 3;
 
         /// <summary>
-        /// Point lookups per invocation, and resources traversed per invocation.
+        /// Resources traversed per invocation.
         /// </summary>
         private const int Lookups = 50;
 
@@ -91,8 +95,6 @@ namespace Semiodesk.Trinity.Benchmarks
         private UriRef[] _members;
 
         private string _from;
-
-        private int _next;
 
         private BenchmarkPerson[] _sample;
 
@@ -114,21 +116,7 @@ namespace Semiodesk.Trinity.Benchmarks
 
                 member.Clear();
 
-                // Only this member's share of the ring: person i lives in member i % Graphs, links and all.
-                var share = Enumerable.Range(0, People).Where(i => i % Graphs == g).ToArray();
-
-                BenchmarkData.Seed(Store, member.Uri, share.Length, (buffer, j) =>
-                {
-                    var i = share[j];
-                    var written = BenchmarkData.AppendPerson(buffer, PersonUri(i), $"Person {i}");
-
-                    for (var k = 1; k <= Links; k++)
-                    {
-                        written += BenchmarkData.AppendKnows(buffer, PersonUri(i), PersonUri((i + k) % People));
-                    }
-
-                    return written;
-                });
+                BenchmarkData.SeedRingShare(Store, member.Uri, People, Links, Graphs, g, PersonUri);
             }
 
             _group = Store.CreateModelGroup(_members.Cast<Uri>().ToArray());
@@ -153,13 +141,6 @@ namespace Semiodesk.Trinity.Benchmarks
             }
 
             base.GlobalCleanup();
-        }
-
-        private int NextIndex()
-        {
-            _next = (_next + 7919) % People;
-
-            return _next;
         }
 
         // --- GetResources: materializing the whole set --------------------------------------------
@@ -195,97 +176,6 @@ namespace Semiodesk.Trinity.Benchmarks
             // preprocessor sees exactly ?s ?p ?o in scope, and it does not follow the ';' shorthand.
             return new SparqlQuery(
                 $"SELECT ?s ?p ?o WHERE {{ ?s ?p ?o . ?s a <{Vocabulary.PersonClass}> . }}", declarePrefixes: false);
-        }
-
-        // --- GetResource: one resource, fixed cost ------------------------------------------------
-
-        [Benchmark(Description = "GetResource<T>(uri) (group)", OperationsPerInvoke = Lookups)]
-        [BenchmarkCategory("GetResource")]
-        public int GetResourceGroup()
-        {
-            var found = 0;
-
-            for (var i = 0; i < Lookups; i++)
-            {
-                found += _group.GetResource<BenchmarkPerson>(PersonUri(NextIndex())) != null ? 1 : 0;
-            }
-
-            return Expect(found, Lookups, "GetResource<T> through the group");
-        }
-
-        [Benchmark(Description = "GetResource<T>(uri) (union model)", Baseline = true, OperationsPerInvoke = Lookups)]
-        [BenchmarkCategory("GetResource")]
-        public int GetResourceUnion()
-        {
-            var found = 0;
-
-            for (var i = 0; i < Lookups; i++)
-            {
-                found += Model.GetResource<BenchmarkPerson>(PersonUri(NextIndex())) != null ? 1 : 0;
-            }
-
-            return Expect(found, Lookups, "GetResource<T>");
-        }
-
-        [Benchmark(Description = "SELECT bound subject, FROM per member (raw)", OperationsPerInvoke = Lookups)]
-        [BenchmarkCategory("GetResource")]
-        public int GetResourceRaw()
-        {
-            var found = 0;
-
-            for (var i = 0; i < Lookups; i++)
-            {
-                found += Raw($"SELECT ?p ?o {_from} WHERE {{ <{PersonUri(NextIndex())}> ?p ?o }}");
-            }
-
-            return Expect(found, Lookups * (2 + Links), "subject-bound SELECT");
-        }
-
-        // --- ContainsResource -------------------------------------------------------------------
-
-        [Benchmark(Description = "ContainsResource(uri) (group)", OperationsPerInvoke = Lookups)]
-        [BenchmarkCategory("ContainsResource")]
-        public int ContainsGroup()
-        {
-            var found = 0;
-
-            for (var i = 0; i < Lookups; i++)
-            {
-                found += _group.ContainsResource(PersonUri(NextIndex())) ? 1 : 0;
-            }
-
-            return Expect(found, Lookups, "ContainsResource through the group");
-        }
-
-        [Benchmark(Description = "ContainsResource(uri) (union model)", Baseline = true, OperationsPerInvoke = Lookups)]
-        [BenchmarkCategory("ContainsResource")]
-        public int ContainsUnion()
-        {
-            var found = 0;
-
-            for (var i = 0; i < Lookups; i++)
-            {
-                found += Model.ContainsResource(PersonUri(NextIndex())) ? 1 : 0;
-            }
-
-            return Expect(found, Lookups, "ContainsResource");
-        }
-
-        [Benchmark(Description = "ASK bound subject, FROM per member (raw)", OperationsPerInvoke = Lookups)]
-        [BenchmarkCategory("ContainsResource")]
-        public int ContainsRaw()
-        {
-            var found = 0;
-
-            for (var i = 0; i < Lookups; i++)
-            {
-                var query = new SparqlQuery(
-                    $"ASK {_from} {{ <{PersonUri(NextIndex())}> ?p ?o }}", declarePrefixes: false);
-
-                found += Store.ExecuteQuery(query).GetAnwser() ? 1 : 0;
-            }
-
-            return Expect(found, Lookups, "ASK");
         }
 
         // --- LINQ ---------------------------------------------------------------------------------
