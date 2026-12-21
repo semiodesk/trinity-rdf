@@ -24,6 +24,7 @@
 //
 // Copyright (c) Semiodesk GmbH 2026
 
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using BenchmarkDotNet.Attributes;
@@ -92,7 +93,7 @@ namespace Semiodesk.Trinity.Benchmarks
         /// </summary>
         [GlobalSetup(Targets = new[]
         {
-            nameof(GetResourceMaterialized), nameof(ContainsMaterialized),
+            nameof(GetResourceMaterialized), nameof(GetResourcesMaterialized), nameof(ContainsMaterialized),
             nameof(SelectiveMaterialized), nameof(ScanMaterialized)
         })]
         public void GlobalSetupMaterialized()
@@ -156,6 +157,34 @@ namespace Semiodesk.Trinity.Benchmarks
             }
 
             return Expect(found, Lookups, "GetResource<T>");
+        }
+
+        // --- GetResources: one batch ------------------------------------------------------------
+        //
+        // The same subjects as one call, which is also how the lazy load under a mapped link reads a
+        // resource's linked resources through the view. One query for the whole batch (#105).
+
+        [Benchmark(Description = "GetResources(uris, type) (view)")]
+        [BenchmarkCategory("GetResources")]
+        public int GetResourcesView() => FoundAll(View);
+
+        [Benchmark(Description = "GetResources(uris, type) (materialized view)")]
+        [BenchmarkCategory("GetResources")]
+        public int GetResourcesMaterialized() => FoundAll(View);
+
+        [Benchmark(Description = "GetResources(uris, type) (baseline model)", Baseline = true)]
+        [BenchmarkCategory("GetResources")]
+        public int GetResourcesBaseline() => FoundAll(Baseline);
+
+        [Benchmark(Description = "GetResources(uris, type) (group: baseline + additions)")]
+        [BenchmarkCategory("GetResources")]
+        public int GetResourcesGroup() => FoundAll(_group);
+
+        private int FoundAll(IModel model)
+        {
+            var uris = NextIndices().Select(i => (Uri)PersonUri(i)).ToList();
+
+            return Expect(model.GetResources(uris, typeof(BenchmarkPerson)).Count(), Lookups, "GetResources(uris, type)");
         }
 
         // --- ContainsResource -------------------------------------------------------------------
