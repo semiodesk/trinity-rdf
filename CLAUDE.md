@@ -85,7 +85,7 @@ TRINITY_BENCH_BACKENDS=InMemory dotnet run -c Release --project benchmarks/Trini
   with a Docker daemon running. **They run in CI** as the `stores` matrix job (ADR-0044); the ADR-0036
   exclusion no longer applies, because GitHub-hosted runners ship Docker and this repo is public, so
   standard runners are free. The fast `build` job still runs only the in-memory suites, so a Docker
-  hiccup cannot redden it. Current: **all four green** — Oxigraph 821/822, Fuseki 822/823,
+  hiccup cannot redden it. Current: **all four green** — Oxigraph 825/826, Fuseki 822/823,
   GraphDB 824/825, Virtuoso 843/844 (0 failed each; the 1 skipped is the shared blank-node-removal
   quarantine; the `Assert.Inconclusive` overrides are not counted). CI runs them, and the `build` job,
   with `TZ=Europe/Berlin`: on a UTC runner Virtuoso's `xsd:date` shift read correctly (ADR-0053).
