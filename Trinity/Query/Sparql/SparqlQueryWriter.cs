@@ -221,8 +221,8 @@ namespace Semiodesk.Trinity.Query.Sparql
                     }
                     else
                     {
-                        _builder.Append(LayeredModelSparql.Overlay(
-                            _layered, Term(triple.Subject), Term(triple.Predicate), Term(triple.Object)));
+                        _builder.Append(LayeredModelSparql.OverlayOfPage(
+                            _layered, Term(triple.Subject), Term(triple.Predicate), Term(triple.Object), triple.PageLimit));
                     }
                     break;
                 case OptionalPattern optional:

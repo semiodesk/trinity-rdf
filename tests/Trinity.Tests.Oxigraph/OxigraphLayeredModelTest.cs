@@ -25,7 +25,11 @@
 // Copyright (c) Semiodesk GmbH 2026
 
 using NUnit.Framework;
+using Semiodesk.Trinity.Query;
+using Semiodesk.Trinity.Tests.Linq;
 using Semiodesk.Trinity.Tests.Store;
+using System.Linq;
+using System.Text.RegularExpressions;
 
 namespace Semiodesk.Trinity.Tests.Oxigraph
 {
@@ -33,5 +37,36 @@ namespace Semiodesk.Trinity.Tests.Oxigraph
     /// Runs the store-independent layered-model suite against Oxigraph.
     /// </summary>
     [TestFixture]
-    public class OxigraphLayeredModelTest : LayeredModelTest<OxigraphTestSetup> { }
+    public class OxigraphLayeredModelTest : LayeredModelTest<OxigraphTestSetup>
+    {
+        /// <summary>
+        /// Oxigraph is asked to look a page's removals up instead of subtracting them, up to 1,000 resources: it
+        /// reads the whole baseline for a page whose overlay holds a <c>MINUS</c>.
+        /// </summary>
+        [TestCase(1000, true)]
+        [TestCase(1001, false)]
+        public void ASmallPageLooksItsRemovalsUp(int limit, bool lookedUp)
+        {
+            string sent = null;
+
+            ((StoreBase)Store).Log = query => sent = query;
+
+            try
+            {
+                View.AsQueryable<Agent>().Take(limit).ToList();
+            }
+            finally
+            {
+                ((StoreBase)Store).Log = null;
+            }
+
+            Assert.IsNotNull(sent, "the page's query is logged");
+
+            string removals = @"\{\s*GRAPH\s+" + Regex.Escape(SparqlSerializer.SerializeIriRef(Removals.Uri)) + @"\s*\{\s*\?s0?\s+\?p\s+\?o\s*\}";
+
+            // The additions branch always looks the removals up, so that one does not count.
+            Assert.AreEqual(lookedUp ? 0 : 1, Regex.Matches(sent, @"MINUS\s*" + removals).Count, sent);
+            Assert.AreEqual(lookedUp ? 2 : 1, Regex.Matches(sent, @"NOT\s+EXISTS\s*" + removals).Count, sent);
+        }
+    }
 }
