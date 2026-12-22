@@ -25,6 +25,7 @@
 //
 // Copyright (c) Semiodesk GmbH 2026
 
+using System.Linq;
 using NUnit.Framework;
 using Semiodesk.Trinity.Tests.Store;
 
@@ -34,5 +35,41 @@ namespace Semiodesk.Trinity.Tests.Virtuoso
     /// Runs the store-independent layered-model suite against Virtuoso.
     /// </summary>
     [TestFixture]
-    public class VirtuosoLayeredModelTest : LayeredModelTest<VirtuosoTestSetup> { }
+    public class VirtuosoLayeredModelTest : LayeredModelTest<VirtuosoTestSetup>
+    {
+        /// <summary>
+        /// A page of a caller's query reads the view: the subjects the caller's ordering puts there, a value staged
+        /// for removal absent and a staged addition present (#102).
+        /// </summary>
+        /// <remarks>
+        /// Here, not in the shared suite: only Virtuoso pages a query result (#103). ADR-0041 lists the paged read
+        /// among those a view honours, and nothing ran it.
+        /// </remarks>
+        [Test]
+        public void APageOfACallersQueryReadsTheView()
+        {
+            UriRef r3 = BaseUri.GetUriRef("lr3");
+
+            GivenBaselineResource(R1, "kept");
+            GivenBaselineResource(R2, "removed");
+            StageRemoval(R2, to.uniqueStringTest);
+
+            var added = Additions.CreateResource<MappingTestClass>(r3);
+            added.uniqueStringTest = "added";
+            added.Commit();
+
+            ISparqlQuery Query() => new SparqlQuery("SELECT ?s ?p ?o WHERE { ?s ?p ?o . ?s a @type . } ORDER BY ?s")
+                .Bind("@type", to.TestClass);
+
+            var page = View.ExecuteQuery(Query()).GetResources<MappingTestClass>(0, 10).ToDictionary(r => r.Uri);
+
+            CollectionAssert.AreEquivalent(new[] { R1, R2, r3 }, page.Keys);
+            Assert.AreEqual("kept", page[R1].uniqueStringTest);
+            Assert.IsNull(page[R2].uniqueStringTest, "the value staged for removal");
+            Assert.AreEqual("added", page[r3].uniqueStringTest);
+
+            CollectionAssert.AreEqual(new[] { R2 }, View.ExecuteQuery(Query()).GetResources<MappingTestClass>(1, 1).Select(r => r.Uri),
+                "the second subject in the caller's order");
+        }
+    }
 }

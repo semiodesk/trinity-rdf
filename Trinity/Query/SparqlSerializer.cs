@@ -997,6 +997,19 @@ namespace Semiodesk.Trinity
         /// <summary>
         /// Add an offset or limit solution modifier to a given SPARQL query.
         /// </summary>
+        /// <remarks>
+        /// <para>
+        /// The page is a sub-select of the subjects, and it comes <b>first</b>, ahead of the <c>?s ?p ?o</c> that
+        /// reads their triples. Written the other way round, an engine that evaluates in written order reads every
+        /// triple of the dataset before it joins the page: 219 ms against 2.7 ms on Fuseki at 400k triples (#102).
+        /// The LINQ provider's paging has the same order for the same reason (ADR-0041).
+        /// </para>
+        /// <para>
+        /// The sub-select carries the caller's <c>ORDER BY</c>, as <see cref="SerializeFetchUris"/> does, or the
+        /// page would hold arbitrary members. That fixes which resources are on a page, not their order within it:
+        /// SPARQL does not require the outer join to keep a sub-select's order.
+        /// </para>
+        /// </remarks>
         /// <param name="model">The model to be queried.</param>
         /// <param name="query">The SPARQL query to be executed.</param>
         /// <param name="offset">Offset solution modifier.</param>
@@ -1007,6 +1020,7 @@ namespace Semiodesk.Trinity
             string variable = "?" + query.GetGlobalScopeVariableNames()[0];
             string from = GenerateDatasetClause(model);
             string where = query.GetRootGraphPattern();
+            string orderBy = query.GetRootOrderByClause();
 
             // The inner pattern already carries the overlay - it came from the query root graph
             // pattern - but the outer triple pattern this method adds does not, and unguarded it
@@ -1016,15 +1030,21 @@ namespace Semiodesk.Trinity
             // which the dataset clause above selects.
             string outer = model is ILayeredModel layeredModel && !layeredModel.IsMaterialized
                 ? LayeredModelSparql.Overlay(layeredModel, variable, "?p", "?o")
-                : string.Format("{0} ?p ?o", variable);
+                : string.Format("{0} ?p ?o .", variable);
 
             // A model group's graphs may hold the same triple, and three of the five stores return it once for each.
             string select = model is IModelGroup ? "SELECT DISTINCT" : "SELECT";
 
             StringBuilder resultBuilder = new StringBuilder();
             resultBuilder.Append(query.GetPrologue());
-            resultBuilder.AppendFormat("{0} {1} ?p ?o {2} WHERE {{ {3} {{", select, variable, from, outer);
-            resultBuilder.AppendFormat("SELECT DISTINCT {0} WHERE {{ {1} }}", variable, where);
+            resultBuilder.AppendFormat("{0} {1} ?p ?o {2} WHERE {{ ", select, variable, from);
+            resultBuilder.AppendFormat("{{ SELECT DISTINCT {0} WHERE {{ {1} }}", variable, where);
+
+            if (!string.IsNullOrEmpty(orderBy))
+            {
+                resultBuilder.Append(' ');
+                resultBuilder.Append(orderBy);
+            }
 
             if (offset != -1)
             {
@@ -1038,7 +1058,9 @@ namespace Semiodesk.Trinity
                 resultBuilder.Append(limit);
             }
 
-            resultBuilder.Append(" } }");
+            resultBuilder.Append(" } ");
+            resultBuilder.Append(outer);
+            resultBuilder.Append(" }");
 
             return resultBuilder.ToString();
         }
