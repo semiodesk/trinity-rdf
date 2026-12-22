@@ -67,7 +67,7 @@ The **quality gates** and the pre-commit hook need more (ADR-0049):
 
 ```bash
 dotnet build Semiodesk.Trinity.sln -c Release          # whole solution, SDK-only
-dotnet test Trinity.Tests/Trinity.Tests.csproj         # 2132 passed, 3 skipped (quarantined), 0 failed
+dotnet test Trinity.Tests/Trinity.Tests.csproj         # 2140 passed, 3 skipped (quarantined), 0 failed
 dotnet test tests/Trinity.Generator.Tests/Trinity.Generator.Tests.csproj   # 42 passed
 dotnet test tests/Trinity.Vocabulary.Tests/Trinity.Vocabulary.Tests.csproj # 29 passed
 dotnet pack Trinity/Trinity.csproj -c Release          # -> Semiodesk.Trinity.2.0.0.nupkg
@@ -378,8 +378,11 @@ Invariants that surprise newcomers:
   pattern across three BGPs and SPARQL forbids a label spanning them.
   Caller queries are parsed on **every** execution — see ADR-0041 for the placeholder-IRI caching optimisation
   if that ever shows up in a profile. The SPARQL is
-  built only by `LayeredModelSparql`, whose emission rules (MINUS vs FILTER NOT EXISTS, `VALUES` before the
-  overlay, selective patterns before the wildcard) are correctness/perf requirements — see the ADR before touching them.
+  built only by `LayeredModelSparql`, whose emission rules (MINUS vs FILTER NOT EXISTS, a `VALUES` block
+  repeated at the start of each overlay branch and inside its `MINUS`, selective patterns before the wildcard)
+  are correctness/perf requirements — see the ADR before touching them. A block written once, ahead of the
+  overlay, made Oxigraph and Fuseki read the whole baseline for every resource read through a view (#65, #105):
+  Oxigraph never passes a join's bindings into a side holding a `MINUS`.
   **All three graphs must be in the same store** — the overlay is one query over one dataset, so a cross-store view
   is refused at construction (it used to fail silently in both directions); create views only via
   `store.CreateLayeredModel`, never by constructing `LayeredModel` directly.

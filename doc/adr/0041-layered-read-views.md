@@ -108,6 +108,8 @@ regression rather than a wrong answer:
 1. **Bind a known subject with `VALUES ?s { <u> }` before the overlay**, never as a trailing
    `FILTER (?s = <u>)`. Neither the in-memory engine nor GraphDB pushes a filter into a `UNION`
    containing an anti-join — 15x and 38x respectively, against ~1.0x for the `VALUES` form.
+   *Amended below:* Oxigraph and Fuseki do not push a `VALUES` block ahead of the overlay into it
+   either, so the block now opens each branch of the overlay and its `MINUS`.
 2. **Emit selective patterns before the wildcard `?s ?p ?o`.** An engine that cannot reorder joins
    across the overlay's `UNION` evaluates patterns as written, so a leading wildcard materialises the
    whole effective graph before applying any constraint: **61,000x** on the in-memory engine.
@@ -380,6 +382,96 @@ none of the other backends could: the overlay's dataset clause was emitted **twi
 preprocessor never recorded a `FROM NAMED` graph and so could not suppress the second copy. Virtuoso
 and GraphDB tolerate the repetition, which is why the suites above passed; Jena rejects it outright.
 105 of Fuseki's 106 initial failures were that one bug.
+
+## Amendment (2026-12-21): the `VALUES` block opens each branch and the `MINUS`
+
+The first emission rule was measured on the in-memory engine and GraphDB. Oxigraph and Fuseki, covered
+later, read the whole baseline when the `VALUES` block precedes the overlay. So a layered `GetResource` (#65)
+and a batch `GetResources(uris, type)` (#105) grew with the baseline, and the batch read is also the lazy load
+under every mapped link.
+
+The cause on Oxigraph 0.5.14 is in its planner, `sparopt`, read at the `v0.5.14` tag and confirmed with
+its query plans. A join hands its left side's bindings to its
+right side only as a for-loop join, and `is_fit_for_for_loop_join` rejects every `MINUS`. A `UNION` qualifies
+only if all its branches do. The overlay's baseline branch is a `MINUS`, so the subjects were hash-joined
+against the whole overlay, and the overlay was evaluated with no bindings. That is a full read of the
+baseline plus one anti-join probe per baseline triple. Fuseki was not traced to its source. It grows the same
+way, and the same text fixes it.
+
+**The first emission rule now reads: the `VALUES` block opens each branch of the overlay and its `MINUS`**,
+rather than preceding the overlay once:
+
+```sparql
+{ { VALUES ?s { <a> <b> } GRAPH <B> { ?s ?p ?o }
+    MINUS { VALUES ?s { <a> <b> } GRAPH <R> { ?s ?p ?o } } }
+  UNION
+  { VALUES ?s { <a> <b> } GRAPH <A> { ?s ?p ?o }
+    FILTER NOT EXISTS { GRAPH <B> { ?s ?p ?o } FILTER NOT EXISTS { GRAPH <R> { ?s ?p ?o } } } } }
+```
+
+- **It changes no answer.** Each branch, and the `MINUS`, binds the block's variable in the same triple. So
+  the block removes only rows that could not have joined it, and restricting the `MINUS` drops only rows that
+  no kept row matches. The `FILTER NOT EXISTS` is evaluated with each row's bindings already and needs no copy.
+  `LayeredModelSparql.Overlay` refuses a block that binds no variable of the triple, which would join it as a
+  cross product.
+- **One shape serves one subject and a thousand**, so the single reads, the batch read and the lazy load all
+  take it from `LayeredModel.CreateResourceQuery`.
+- **The patterns keep `?s ?p ?o`**, so the structural constraint below rule 2 holds unchanged:
+  `ProvidesStatements()` sees them as before.
+- **A materialized view keeps the block ahead of its pattern.** It reads one ordinary graph, where that form is
+  an index probe already.
+- **The subject list appears three times.** At the batch size of 1000 that is about 128 KB of query text
+  instead of 43 KB, measured at about 1.5 ms in process at 1M baseline triples.
+
+Rejected:
+
+- **Writing a known subject into every pattern** (`GRAPH <B> { <u> ?p ?o }`), the first draft for #65. It
+  is flat too, but it serves one subject only. A batch would repeat the overlay once per subject, which cost
+  about 4 ms per subject at 1000 subjects on Oxigraph. And the patterns lose `?s ?p ?o`, so
+  `ProvidesStatements()` needed an internal marker on the queries Trinity builds.
+- **`FILTER NOT EXISTS` in place of the `MINUS`.** As fast while the block is present, but it is evaluated per
+  baseline triple when it is not, which is the finding behind the guard rule above.
+- **The block inside each `GRAPH` block.** Equally fast, and a rarer construct for no gain.
+- **Waiting for Oxigraph.** A planner that accepts a `MINUS` in a for-loop join, when its two sides share a
+  variable both always bind, runs the old text flat. That is Oxigraph's change to make, and the other engines
+  would still need this one.
+
+A page of a caller's query (#102) binds its subjects with a sub-select, not with constants, so this rule does
+not reach it. On Oxigraph a layered page is likely to read the baseline the same way. That is not measured, and
+the page runs only on Virtuoso today (#103).
+
+Measured as raw SPARQL against each server, with generated data of the benchmark's shape, reading 20 subjects
+(median in ms, before → after, by baseline size):
+
+| Store | 10k | 100k | 1M |
+|---|---|---|---|
+| Oxigraph 0.5.14 | 5.4 → 2.5 | 32.9 → 2.4 | 321.8 → 2.9 |
+| Fuseki 5.1.0 | 19.1 → 8.0 | 58.2 → 12.4 | not run |
+| Virtuoso 7.2.14 | 4.6 → 4.2 | 4.1 → 4.3 | not run |
+
+Measured through Trinity with `LayeredReadBenchmarks`, per call, median in ms, before → after.
+`GetResource<T>` reads one resource, `GetResources(uris, type)` twenty. The baseline model's columns are the same
+read without a view:
+
+| Backend | Baseline triples | `GetResource<T>`, view | Same, baseline model | `GetResources(uris, type)`, 20 resources, view | Same, baseline model |
+|---|---|---|---|---|---|
+| Oxigraph 0.5.14 | 10,000 | 2.87 → 0.58 | 0.47 | 4.67 → 3.88 | 3.58 |
+| Oxigraph 0.5.14 | 100,000 | 18.7 → 0.62 | 0.47 | 21.6 → 3.37 | 3.20 |
+| Fuseki 5.1.0 | 10,000 | 6.81 → 4.03 | 3.41 | 35.2 → 6.18 | 5.37 |
+| Fuseki 5.1.0 | 100,000 | 41.5 → 3.90 | 3.17 | 47.6 → 6.37 | 6.03 |
+| Virtuoso 7.2.14 | 10,000 | 1.30 → 1.26 | 0.79 | 2.75 → 3.24 | 2.48 |
+| Virtuoso 7.2.14 | 100,000 | 1.25 → 1.27 | 0.90 | 3.26 → 3.60 | 2.32 |
+| In memory | 10,000 | 0.38 → 0.42 | 0.06 | 3.37 → 2.09 | 1.03 |
+| In memory | 100,000 | 0.41 → 0.43 | 0.07 | 1.99 → 1.53 | 1.12 |
+
+Oxigraph and Fuseki no longer grow with the baseline. Virtuoso never did; its batch read came out 0.3 to 0.5 ms
+slower in these runs and unchanged in a matched pair on Virtuoso alone (2.82 → 2.97 ms and 3.29 → 3.07 ms). As
+raw SPARQL, 1,000 subjects took Virtuoso 109 ms before and 119 ms after, over seven runs on a shared machine;
+the longer text is the likely cause. A read allocates 5 to 15 KB more for one resource and 70 to 200 KB more
+for twenty, for the same reason.
+
+`LayeredReadQueryShapeTest` pins the shape. It finds the single reads by reflection, adds the batch read and the
+materialized form, and checks each answer against the view.
 
 ## Related
 - [0019](0019-models-are-named-graphs-modelgroups.md) — models are named graphs; model groups union them
