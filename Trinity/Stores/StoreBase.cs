@@ -58,6 +58,17 @@ namespace Semiodesk.Trinity
         public Action<string> Log { get; set; }
 
         /// <summary>
+        /// Indicates whether the store treats a plain literal and the same text typed as <c>xsd:string</c> as one
+        /// term, as RDF 1.1 does.
+        /// </summary>
+        /// <remarks>
+        /// A LINQ equality on a mapped string then looks up one spelling instead of both (ADR-0051). Return
+        /// <c>true</c> only if a pattern with <c>"x"</c> finds a value however it was written: otherwise the query
+        /// silently misses resources. The default, <c>false</c>, is right for every store.
+        /// </remarks>
+        protected internal virtual bool PlainLiteralsAreXsdStrings => false;
+
+        /// <summary>
         /// Removes model from the store.
         /// </summary>
         /// <param name="uri">Uri of the model which is to be removed.</param>

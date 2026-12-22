@@ -58,6 +58,9 @@ namespace Semiodesk.Trinity.Store.Oxigraph
         /// Indicates if the store is connected and awaiting queries.
         /// </summary>
         public override bool IsReady => Connector != null && Connector.IsReady;
+
+        /// <inheritdoc/>
+        protected override bool PlainLiteralsAreXsdStrings => true;
         
         #endregion
 

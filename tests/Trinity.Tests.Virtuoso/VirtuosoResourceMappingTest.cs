@@ -31,5 +31,11 @@ using Semiodesk.Trinity.Tests.Store;
 namespace Semiodesk.Trinity.Tests.Virtuoso
 {
     [TestFixture]
-    public class VirtuosoResourceMappingTest : ResourceMappingTest<VirtuosoTestSetup> {}
+    public class VirtuosoResourceMappingTest : ResourceMappingTest<VirtuosoTestSetup>
+    {
+        /// <summary>
+        /// Virtuoso stores an untagged string in one of two forms, depending on how it was written (ADR-0051).
+        /// </summary>
+        protected override bool HoldsOneTermPerString => false;
+    }
 }

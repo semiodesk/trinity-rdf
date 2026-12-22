@@ -89,7 +89,7 @@ position does not change the answer, and the lookup is added only when there are
   resource, is the common one, and so is `FirstOrDefault(p => p.Name == x)` as a point lookup.
   Skipping the lookup for `Any` or the limit-1 terminals would give up exactly those. And the new cost
   is bounded by the size of the answer rather than the model.
-- **Oxigraph is not fixed, and loses on common values.** It pushes a binding into neither a sub-select
+- **Oxigraph is not fixed, and loses on common values.** *Amended below:* it is, on models and groups. It pushes a binding into neither a sub-select
   nor a `UNION`, so a unique-value lookup does not improve (214 → 153 ms in the table, 134 → 133 ms in
   the review). Every query over a common value gets 1.5–250× slower. Every shape Oxigraph does answer
   from an index was wrong or slow on another backend. A fix there needs store-specific SPARQL, which the
@@ -107,12 +107,13 @@ position does not change the answer, and the lookup is added only when there are
   `SELECT`, and it put the model's `FROM` before the sub-select's `WHERE`. Both are fixed for every
   caller, not only LINQ.
 
-## Amendment (proposed, 2026-12-22): a store that holds one term per string gets one pattern
+## Amendment (2026-12-22): a store that holds one term per string gets one pattern
 
-**This section is a proposal for review. No code implements it yet (#64).**
+**Decided and implemented: the store fact and the lookup with one pattern.** The cases under "The cases left to
+the filter" are proposals for review; no code implements them yet (#64).
 
 ### Why
-Oxigraph is still not fixed: a point lookup takes 60 ms at 100k there, and grows with the model.
+Oxigraph was not fixed: a point lookup took 60 ms at 100k there, and grew with the model.
 
 The sub-select looks for both spellings of a string because Virtuoso stores an untagged string in two forms (see
 Context). Every other store in the suite follows RDF 1.1, where `"x"` is shorthand for `"x"^^xsd:string`: one term, so
@@ -132,7 +133,7 @@ patterns does take them.
 ### What was measured
 Three throwaway probes sent each form as raw SPARQL, the text the translator emits today with only the lookup swapped.
 They used 1,000 and 100,000 people with six or seven triples each, on Oxigraph 0.5.14, Fuseki 5.1.0 (the harness's
-version), Virtuoso 7.2.14 and in memory. GraphDB was not measured. The tables from here to the chained member come from
+version), Virtuoso 7.2.14 and in memory. GraphDB was measured only through LINQ, below. The tables from here to the chained member come from
 the third probe, which ran every form in turn, up to ten times after a warmup. Virtuoso is listed for comparison only:
 its test data holds one spelling, and one pattern would miss the other.
 
@@ -178,7 +179,7 @@ A `VALUES` block naming both spellings would need no fact about the store, and t
 the sub-select it is as slow as the `UNION` on Oxigraph (56.4 ms), for the same reason. Inline it is slower than today
 for a common value: `Any` in memory 629 → 861 ms, `Count` on Oxigraph 193 → 271 ms and on Fuseki 300 → 454 ms.
 
-### Proposed decision
+### Decision
 1. **The store declares one fact**: whether a plain literal and its `xsd:string` twin are one term. `StoreBase`
    gets `protected internal virtual bool PlainLiteralsAreXsdStrings => false`. The in-memory store, Oxigraph,
    Fuseki and GraphDB override it with `true`; GraphDB follows RDF 1.1 like the others, and its store suite checks
@@ -189,14 +190,36 @@ for a common value: `Any` in memory 629 → 861 ms, `Count` on Oxigraph 193 → 
    emits `{ SELECT DISTINCT ?s WHERE { ?s <p> "x" . } }`. Nothing else changes: the member's binding and both
    filters stay, and the lookup still leads the group.
 3. **For models, groups and layered views alike.** The shape stays a sub-select, so what holds for the two branches
-   holds for one. A layered view rewrites each pattern into its overlay, so it would send one overlay less; that has
-   not been measured, and has to be before the code merges.
+   holds for one. A layered view rewrites each pattern into its overlay, so it sends one overlay less.
 4. **No per-model switch for this step**, because no measured cell gets slower.
 
 **Considered: the literal in the pattern on a plain model.** An earlier draft proposed it. It is as fast as one
 pattern in a sub-select everywhere, and in memory it takes `Any` over a common value from 538 to 0.81 ms, which would
 undo the regression the Consequences above accepted. But it is wrong for a group, so the translator would need two
 shapes and a rule for choosing between them. Not proposed; it can be added later if that `Any` matters to someone.
+
+### Measured through LINQ
+The implemented lookup against the old one, in turn on the same data, with every answer compared. Median ms, both
+branches → as the store declares, with 100,000 people (in memory 20,000):
+
+| Query | Oxigraph | Fuseki | GraphDB | In memory |
+|---|---|---|---|---|
+| Model, one match | 73.9 → 2.25 | 11.2 → 12.0 | 5.41 → 6.56 | 0.77 → 0.77 |
+| Group of two, one match | 127 → 3.54 | 12.0 → 12.8 | 8.16 → 7.65 | 2,794 → 2,422 |
+| View, one match | 190 → 159 | 452 → 401 | 9.03 → 8.34 | 1.50 → 1.34 |
+| Model, `Any`, common value | 54.1 → 0.80 | 5.10 → 4.75 | 3.28 → 2.72 | 144 → 136 |
+| Model, `First`, common value | 58.8 → 1.19 | 5.11 → 5.23 | 3.02 → 2.72 | 203 → 136 |
+| Model, `Count`, common value | 178 → 147 | 290 → 275 | 269 → 245 | 174 → 131 |
+| View, `Any`, common value | 122 → 91.1 | 135 → 100 | 4.71 → 4.71 | 205 → 253 |
+
+Virtuoso gets the same text as before, and its times did not move. The differences of about 1 ms on Fuseki and
+GraphDB are smaller than the spread within a cell (GraphDB's first: 4.6 to 9.4 ms before, 4.6 to 8.3 ms after). The
+last cell in memory was 211 → 179 ms in an earlier run.
+
+**A layered view is not fixed.** On Oxigraph and Fuseki a lookup through one still reads the whole baseline. The
+lookup itself is fast now: on Oxigraph, a value no resource holds takes 1.05 ms, from 57.9 ms. But the overlays joined to it
+each hold a `MINUS`, into which neither store passes the resource found
+([0041](0041-layered-read-views.md)).
 
 ### Why this does not reopen ADR-0022
 The store-capabilities decision (ADR-0022) says Trinity has no capability model: it does not list, expose or
@@ -207,8 +230,7 @@ about how the store compares terms, declared by the adapter that already owns th
 Oxigraph's `Accept` header chosen by query form (ADR-0047) or Virtuoso's `DATA` block for times (ADR-0056). That is
 the shape ADR-0022 chose: differences pushed down into each implementation.
 
-The fact describes the data model, not the engine, and that is where it stops. A fact about how an engine plans its
-queries would be a capability model. The chained member below needs none: the same fact serves it.
+The fact describes the data model, not the engine. The chained member below needs no other: the same fact serves it.
 
 ### Prior art
 Object mappers with one shared query translator commonly ask the backend for declared facts:
@@ -223,7 +245,7 @@ In all three the caller sees one API, and the backend contributes facts or piece
 is the smallest form of that: one boolean, read in one place.
 
 ### Consequences
-- **Oxigraph is fixed** for the covered case, on models and groups. As raw SPARQL at 100k, a point lookup goes from
+- **Oxigraph is fixed** for the covered case, on models and groups but not on layered views. As raw SPARQL at 100k, a point lookup goes from
   60.4 to 1.10 ms, `Any` and `First` over a common value from about 56 ms to 1.1 and 1.3 ms, and `Count` from 193 to
   154 ms.
 - **In memory a common value costs 16 to 20% less** (`Any` 674 → 538 ms), but the regression accepted above stays.
@@ -315,7 +337,7 @@ emitted query fails. It would also drop the `COALESCE (` that Oxigraph cannot pa
 0.5.14.
 
 Proposed order, one pull request each, every one measured before and after on all backends:
-1. the store fact and the lookup with one pattern;
+1. the store fact and the lookup with one pattern (done);
 2. the lookup on a chained member, with the per-model switch;
 3. `||` on one member, once its common-value cost is measured;
 4. the required binding for a value type, and `||` across two members, if their numbers justify them.

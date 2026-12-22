@@ -270,6 +270,12 @@ When upgrading from rc.6:
 - **`ListModels` on Oxigraph read every quad in every named graph.** It now reads the server's list of graphs and
   leaves out the empty ones, so it returns the same models. With 1.2 million quads in two graphs it takes 0.7 ms,
   from 1,830 ms.
+- **On Oxigraph, a LINQ `member == "constant"` on a mapped string read every resource of the type**
+  ([#64](https://github.com/semiodesk/trinity-rdf/issues/64)). At 100,000 resources a lookup now takes 2.3 ms,
+  from 74 ms, and `Any` over a common value 0.8 ms, from 54 ms. Trinity looked for two spellings of the string,
+  which only Virtuoso needs, and now asks the in-memory store, Oxigraph, Fuseki and GraphDB for one. A lookup
+  through a layered view on Oxigraph or Fuseki still grows with the baseline.
+  ([ADR-0051](doc/adr/0051-linq-equality-lookup.md))
 
 ### Changed
 

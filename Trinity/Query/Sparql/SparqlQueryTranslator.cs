@@ -148,6 +148,9 @@ namespace Semiodesk.Trinity.Query.Sparql
         // constant (#64). See RecordEqualityLookups and LookupPattern.
         private readonly List<TriplePattern> _equalityLookups = new List<TriplePattern>();
 
+        // Whether naming a string plainly finds it however it was written, so that LookupPattern needs one spelling.
+        private readonly bool _plainLiteralsAreXsdStrings;
+
         private static readonly Uri XsdString = new Uri("http://www.w3.org/2001/XMLSchema#string");
 
         private readonly List<OrderCondition> _orderings = new List<OrderCondition>();
@@ -200,13 +203,18 @@ namespace Semiodesk.Trinity.Query.Sparql
 
         private Type _groupKeyType;
 
-        public SparqlQueryTranslator() : this(string.Empty)
+        /// <param name="plainLiteralsAreXsdStrings">
+        /// Whether the queried store treats <c>"x"</c> and <c>"x"^^xsd:string</c> as one term, see
+        /// <see cref="StoreBase.PlainLiteralsAreXsdStrings"/>.
+        /// </param>
+        public SparqlQueryTranslator(bool plainLiteralsAreXsdStrings = false) : this(string.Empty, plainLiteralsAreXsdStrings)
         {
         }
 
-        private SparqlQueryTranslator(string variablePrefix)
+        private SparqlQueryTranslator(string variablePrefix, bool plainLiteralsAreXsdStrings)
         {
             _variablePrefix = variablePrefix;
+            _plainLiteralsAreXsdStrings = plainLiteralsAreXsdStrings;
             _rootScope = new QueryScope(null, Subject, _subjectPatterns, null);
         }
 
@@ -1276,7 +1284,7 @@ namespace Semiodesk.Trinity.Query.Sparql
         /// <summary>Translates the second queryable of a set operation into its subject selection.</summary>
         private GroupGraphPattern TranslateSetOperand(Expression expression)
         {
-            var sub = new SparqlQueryTranslator(_variablePrefix + "r" + _setOperandCounter++ + "_");
+            var sub = new SparqlQueryTranslator(_variablePrefix + "r" + _setOperandCounter++ + "_", _plainLiteralsAreXsdStrings);
 
             sub.VisitChain(expression);
 
@@ -3019,40 +3027,45 @@ namespace Semiodesk.Trinity.Query.Sparql
 
         /// <summary>
         /// The resources whose member equals the constant of <paramref name="lookup"/>, as
-        /// <c>{ SELECT DISTINCT ?s WHERE { { ?s &lt;p&gt; "…" } UNION { ?s &lt;p&gt; "…"^^xsd:string } } }</c>.
+        /// <c>{ SELECT DISTINCT ?s WHERE { ?s &lt;p&gt; "…" } }</c> on a store that holds one term per string, and
+        /// <c>{ SELECT DISTINCT ?s WHERE { { ?s &lt;p&gt; "…" } UNION { ?s &lt;p&gt; "…"^^xsd:string } } }</c> on
+        /// any other.
         /// </summary>
         /// <remarks>
         /// <para>
-        /// Both spellings, because Virtuoso stores an untagged string either way depending on how it was
-        /// written: <c>Commit()</c>, <c>INSERT DATA</c> and an updating <c>Read</c> store a term only the
+        /// Both spellings by default, because Virtuoso stores an untagged string either way depending on how it
+        /// was written: <c>Commit()</c>, <c>INSERT DATA</c> and an updating <c>Read</c> store a term only the
         /// plain constant matches, a replacing <c>Read</c> one only the <c>xsd:string</c> constant matches,
-        /// even for Turtle that wrote it plain. The four RDF 1.1 stores treat the two as one term, so both
-        /// branches match the same triple there, and <c>DISTINCT ?s</c> is what keeps that from returning
-        /// every match twice. Projecting only <c>?s</c> leaves the member's variable alone, so the lookup
-        /// holds however that variable ends up bound, an <c>OPTIONAL</c> included: the conjunct is required
-        /// of every row, so one of these triples is too.
+        /// even for Turtle that wrote it plain. A store that follows RDF 1.1 finds either with the plain
+        /// constant and says so (<see cref="StoreBase.PlainLiteralsAreXsdStrings"/>). There the second branch
+        /// adds no match, and on Oxigraph it is what makes the lookup slow: its planner expects 2,000 rows of
+        /// the <c>UNION</c> and 1,001 of the type constraint, so it starts from every resource of the type.
         /// </para>
         /// <para>
-        /// Of the shapes ADR-0051 measured on all five backends, this is the only one that was right on
-        /// every backend and fast on all but Oxigraph, which pushes a binding into neither a sub-select
-        /// nor a <c>UNION</c>. The shapes Oxigraph does answer from an index were each wrong or slow
-        /// elsewhere: a single constant missed half of Virtuoso's spellings, a <c>VALUES</c> naming both
-        /// returned duplicates on the RDF 1.1 stores, and guarding that against duplicates made Virtuoso
-        /// slower than the filter alone.
+        /// <c>DISTINCT ?s</c> is needed either way. Both spellings can match one triple, and in a model group a
+        /// triple held by two of its models matches twice. Projecting only <c>?s</c> leaves the member's variable
+        /// alone, so the lookup holds however that variable ends up bound, an <c>OPTIONAL</c> included: the
+        /// conjunct is required of every row, so one of these triples is too. ADR-0051 has the other shapes that
+        /// were measured, and why each was wrong or slow on some store.
         /// </para>
         /// </remarks>
         private GraphPattern LookupPattern(TriplePattern lookup)
         {
-            var literal = (LiteralTerm)lookup.Object;
-
             var plain = new GroupGraphPattern();
             plain.Add(lookup);
 
-            var typed = new GroupGraphPattern();
-            typed.Add(new TriplePattern(lookup.Subject, lookup.Predicate, new LiteralTerm(literal.Value, XsdString)));
+            GroupGraphPattern where = plain;
 
-            var where = new GroupGraphPattern();
-            where.Add(new UnionPattern(plain, typed));
+            if (!_plainLiteralsAreXsdStrings)
+            {
+                var literal = (LiteralTerm)lookup.Object;
+
+                var typed = new GroupGraphPattern();
+                typed.Add(new TriplePattern(lookup.Subject, lookup.Predicate, new LiteralTerm(literal.Value, XsdString)));
+
+                where = new GroupGraphPattern();
+                where.Add(new UnionPattern(plain, typed));
+            }
 
             var select = new SelectQuery { IsDistinct = true, Where = where };
             select.Projections.Add(new Projection((VariableTerm)lookup.Subject));

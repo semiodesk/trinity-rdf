@@ -53,6 +53,11 @@ namespace Semiodesk.Trinity
 
         private readonly IStore _store;
 
+        /// <summary>
+        /// The store holding the view's graphs.
+        /// </summary>
+        internal IStore Store => _store;
+
         private readonly MethodInfo _getResourceMethod;
 
         /// <summary>
