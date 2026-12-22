@@ -67,7 +67,7 @@ The **quality gates** and the pre-commit hook need more (ADR-0049):
 
 ```bash
 dotnet build Semiodesk.Trinity.sln -c Release          # whole solution, SDK-only
-dotnet test Trinity.Tests/Trinity.Tests.csproj         # 2132 passed, 3 skipped (quarantined), 0 failed
+dotnet test Trinity.Tests/Trinity.Tests.csproj         # 2138 passed, 3 skipped (quarantined), 0 failed
 dotnet test tests/Trinity.Generator.Tests/Trinity.Generator.Tests.csproj   # 42 passed
 dotnet test tests/Trinity.Vocabulary.Tests/Trinity.Vocabulary.Tests.csproj # 29 passed
 dotnet pack Trinity/Trinity.csproj -c Release          # -> Semiodesk.Trinity.2.0.0.nupkg
@@ -86,7 +86,7 @@ TRINITY_BENCH_BACKENDS=InMemory dotnet run -c Release --project benchmarks/Trini
   exclusion no longer applies, because GitHub-hosted runners ship Docker and this repo is public, so
   standard runners are free. The fast `build` job still runs only the in-memory suites, so a Docker
   hiccup cannot redden it. Current: **all four green** — Oxigraph 821/822, Fuseki 822/823,
-  GraphDB 824/825, Virtuoso 843/844 (0 failed each; the 1 skipped is the shared blank-node-removal
+  GraphDB 824/825, Virtuoso 845/846 (0 failed each; the 1 skipped is the shared blank-node-removal
   quarantine; the `Assert.Inconclusive` overrides are not counted). CI runs them, and the `build` job,
   with `TZ=Europe/Berlin`: on a UTC runner Virtuoso's `xsd:date` shift read correctly (ADR-0053).
 
@@ -519,7 +519,11 @@ Invariants that surprise newcomers:
 - **Transactions are ADO-style but unevenly supported** (0028): the non-transactional stores return a
   `NoOpTransaction` rather than `null` (0039) — never null, but never isolating either.
 - **Query results are multi-modal** (0031): `GetResources`/`GetBindings`/`GetAnwser`(sic)/`Count` —
-  pick the accessor matching the query form (with offset/limit paging). `GetBindings(exactTerms: true)`,
+  pick the accessor matching the query form (with offset/limit paging, Virtuoso only: #103). A page's query
+  (`SerializeOffsetLimit`) selects its subjects **first**, in the caller's `ORDER BY`, then reads their triples
+  (#102); `PagingQueryShapeTest` pins both. The order is kept although it costs the store's sort, and Virtuoso
+  refuses past 10,000 sorted rows (`SR353`): without it an ordered page held the wrong resources, silently. For
+  deep ordered pages use `GetPage` (0059). `GetBindings(exactTerms: true)`,
   `GetStatements()` and `Write(stream, format)` return the stored terms unconverted (0056). On Virtuoso they
   fetch **text**, because the driver's cells do not tell `10:15:00Z` from `10:15:00`: a SELECT as JSON
   (`VirtuosoJson`), a CONSTRUCT as N-Triples (`VirtuosoNTriples`). Not RDF/JSON, which rounds a 17-digit
