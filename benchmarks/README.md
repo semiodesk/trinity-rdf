@@ -52,7 +52,8 @@ category with its own baseline, so every `Ratio` is against the right thing.
 | `DeleteBenchmarks` | `DeleteResource`, subject and object side, at 1k and 10k | two bound `DELETE WHERE`s | ADR-0030, ADR-0042's two-bound-patterns rule |
 | `LazyLoadBenchmarks` | the N+1 cost of always-on lazy loading | one `SELECT` for the whole shape | ADR-0023 |
 | `FanOutBenchmarks` | one resource with 10/158/1000/2000 links | the same VALUES queries by hand | ADR-0046's table (13 → 170 ms on Virtuoso) |
-| `ModelGroupBenchmarks` | reads through a group of 1/4/16 member graphs | the same read on one model holding the union | ADR-0019 |
+| `ModelGroupBenchmarks` | whole-set reads through a group of 1/4/16 member graphs: `GetResources`, LINQ, a caller's query, traversal | the same read on one model holding the union | ADR-0019 |
+| `ModelGroupPointReadBenchmarks` | `GetResource` (typed and untyped) and `ContainsResource` through a group of 1 or 16 graphs, at 1k and 100k resources | the same read on one model holding the union | a flat row is an index, a growing one is a scan (#66) |
 | `LayeredReadBenchmarks` | reads through a layered view, rewriting and materialized | the same read on the plain baseline | ADR-0041's read table (1.31x / 3.45x / 2.24x / 4.23x) |
 | `LayeredStagingBenchmarks` | staging a change, a delete, `Accept()`, `Discard()` | the minimal writes into the layers | ADR-0042: 0.7 ms stage, 3 ms delete |
 | `LayeredMaterializeBenchmarks` | a full `Refresh()` | copying the baseline graph | ADR-0042: 31.5 s at 1M — 5.1 min in memory, where it is 11× a plain copy; on the servers ≈ a copy (ADR-0050) |
@@ -60,6 +61,7 @@ category with its own baseline, so every `Ratio` is against the right thing.
 | `LinqShapeBenchmarks` | paging, `Count()`, `Any()`, `Contains` | the SPARQL each should become | ADR-0037 |
 | `LinqSelectivityBenchmarks` | `Any`, `First`, `Count` over a value half the resources hold, at 1k and 100k | the hand-written query, which can stop early | ADR-0051's trade-off: the equality lookup is evaluated in full first |
 | `KeysetPagingBenchmarks` | a page of a view read by key, the first and one in the middle, at 10k and 100k events | the page's two queries by hand; the middle page also by `OFFSET` | ADR-0059: no store indexes the sort key, so a page sorts the whole view |
+| `ResultPagingBenchmarks` | a page of a caller's query read into objects, `ExecuteQuery(q).GetResources<T>(offset, limit)`, through a model, a group and a layered view, at 1k and 100k resources: the first page, one at offset 500, and an ordered one. Only Virtuoso has the paged overload; elsewhere the rows read its query text into objects (#103) | the page written with its sub-select first | #102: the triple pattern ahead of the page's sub-select read the whole dataset (Fuseki 219 ms against 2.7 ms at 400k triples) |
 | `SerializationBenchmarks` | `IStore.Read`/`Write` in Turtle, N-Triples, JSON-LD | `INSERT DATA` / a bindings fetch | ADR-0034 |
 
 The `Layered*` classes each have a `…LargeBenchmarks` subclass in the `Large` category at 1M.

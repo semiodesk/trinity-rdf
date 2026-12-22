@@ -75,6 +75,35 @@ namespace Semiodesk.Trinity
         /// <returns>A group graph pattern, braces included.</returns>
         internal static string Overlay(ILayeredModel model, string subject, string predicate, string @object)
         {
+            return Overlay(model, subject, predicate, @object, null);
+        }
+
+        /// <summary>
+        /// The overlay of one triple pattern, restricted by a <c>VALUES</c> block that is repeated inside it.
+        /// </summary>
+        /// <remarks>
+        /// The block opens each branch and the <c>MINUS</c>, rather than preceding the overlay once. Ahead of the
+        /// overlay it is the left side of a join, and Oxigraph passes a join's bindings into its right side only
+        /// when that side holds no <c>MINUS</c>; a <c>UNION</c> qualifies only if every branch does. So it
+        /// hash-joined the subjects against the whole overlay and read the entire baseline on every read: 32.9 ms
+        /// for 20 subjects at 100k baseline triples and 322 ms at 1M, against 2.4 ms and 2.9 ms with the block
+        /// inside (#65, #105). Fuseki read the baseline too.
+        /// <para>
+        /// Repeating it changes no answer. Each branch, and the <c>MINUS</c>, binds the block's variables in
+        /// the same triple, so a row the block excludes could not have joined it anyway, and restricting the
+        /// <c>MINUS</c> drops only rows that no kept row matches. The additions branch's
+        /// <c>FILTER NOT EXISTS</c> is evaluated with each row's bindings already, so it needs no copy.
+        /// </para>
+        /// </remarks>
+        /// <param name="model">The layered model supplying the three graph URIs.</param>
+        /// <param name="subject">Serialized subject term — a variable (<c>?s</c>) or an RDF term.</param>
+        /// <param name="predicate">Serialized predicate term.</param>
+        /// <param name="object">Serialized object term.</param>
+        /// <param name="binding">A <c>VALUES</c> block that binds only variables of the triple, or <c>null</c>
+        /// for none.</param>
+        /// <returns>A group graph pattern, braces included.</returns>
+        internal static string Overlay(ILayeredModel model, string subject, string predicate, string @object, string binding)
+        {
             if (model == null)
             {
                 throw new ArgumentNullException(nameof(model));
@@ -82,10 +111,17 @@ namespace Semiodesk.Trinity
 
             string triple = string.Concat(subject, " ", predicate, " ", @object);
             bool hasVariable = IsVariable(subject) || IsVariable(predicate) || IsVariable(@object);
+            string values = string.IsNullOrWhiteSpace(binding) ? "" : binding.Trim() + " ";
+
+            if (values.Length > 0 && !hasVariable)
+            {
+                // A block that binds no variable of the triple joins it as a cross product.
+                throw new ArgumentException("A VALUES block needs a variable of the triple to bind.", nameof(binding));
+            }
 
             // The effective triple is in the baseline and not staged for removal...
-            string baselineBranch = string.Format("{{ GRAPH {0} {{ {1} }} {2} }}",
-                Graph(model.Baseline), triple, Guard(model, triple, hasVariable));
+            string baselineBranch = string.Format("{{ {0}GRAPH {1} {{ {2} }} {3} }}",
+                values, Graph(model.Baseline), triple, Guard(model, triple, hasVariable, values));
 
             // ...or it is staged for addition and the baseline branch did not already yield it.
             // Without that second condition the two branches overlap, and SPARQL UNION is a bag
@@ -94,8 +130,8 @@ namespace Semiodesk.Trinity
             // exactly what "additions win" invites, so the overlap is the common case, not a corner
             // one - and it would show up as inflated COUNTs and duplicated rows, silently.
             string additionsBranch = string.Format(
-                "{{ GRAPH {0} {{ {1} }} FILTER NOT EXISTS {{ GRAPH {2} {{ {1} }} {3} }} }}",
-                Graph(model.Additions), triple, Graph(model.Baseline),
+                "{{ {0}GRAPH {1} {{ {2} }} FILTER NOT EXISTS {{ GRAPH {3} {{ {2} }} {4} }} }}",
+                values, Graph(model.Additions), triple, Graph(model.Baseline),
                 GroundGuard(model, triple));
 
             return "{ " + baselineBranch + " UNION " + additionsBranch + " }";
@@ -140,11 +176,16 @@ namespace Semiodesk.Trinity
         /// dotNetRDF and GraphDB both return the removed triple; Virtuoso happens not to). A ground
         /// pattern is a single existence check, so <c>FILTER NOT EXISTS</c> costs nothing there and is
         /// the only correct choice.
+        /// <para>
+        /// A <c>VALUES</c> block opens the <c>MINUS</c> as well, so the removals are looked up rather than
+        /// read whole: the side of a <c>MINUS</c> is planned on its own, without the branch's bindings. A
+        /// <c>FILTER NOT EXISTS</c> needs no copy, because it sees each row's bindings.
+        /// </para>
         /// </remarks>
-        private static string Guard(ILayeredModel model, string triple, bool hasVariable)
+        private static string Guard(ILayeredModel model, string triple, bool hasVariable, string values)
         {
             return hasVariable
-                ? string.Format("MINUS {{ GRAPH {0} {{ {1} }} }}", Graph(model.Removals), triple)
+                ? string.Format("MINUS {{ {0}GRAPH {1} {{ {2} }} }}", values, Graph(model.Removals), triple)
                 : string.Format("FILTER NOT EXISTS {{ GRAPH {0} {{ {1} }} }}", Graph(model.Removals), triple);
         }
 

@@ -123,6 +123,18 @@ namespace Semiodesk.Trinity.Tests
         }
 
         /// <summary>
+        /// A <c>VALUES</c> block inside the overlay binds a variable of the triple. Over a ground triple it would
+        /// bind nothing and join as a cross product, so it is refused.
+        /// </summary>
+        [Test]
+        public void AValuesBlockNeedsAVariableOfTheTriple()
+        {
+            Assert.Throws<ArgumentException>(() => LayeredModelSparql.Overlay(_view,
+                "<http://example.org/s>", "<http://example.org/p>", "<http://example.org/o>",
+                "VALUES ?s { <http://example.org/s> }"));
+        }
+
+        /// <summary>
         /// Verifies the trap the previous test guards against is real on this engine, so the rule
         /// cannot be "simplified" away later: a ground pattern subtracted with MINUS comes back.
         /// </summary>
@@ -331,15 +343,17 @@ namespace Semiodesk.Trinity.Tests
             string dataset = LayeredModelSparql.NamedDatasetClause(view);
             string wildcard = LayeredModelSparql.Overlay(view, "?s", "?p", "?o");
             string typed = LayeredModelSparql.Overlay(view, "?s", "a", "<http://example.org/Thing>");
-            string values = SparqlSerializer.GenerateSubjectBindings("?s", new[] { new Uri("http://example.org/r1") }).Single();
+            string one = SparqlSerializer.GenerateSubjectBindings("?s", new[] { new Uri("http://example.org/r1") }).Single();
+            string two = SparqlSerializer.GenerateSubjectBindings("?s",
+                new[] { new Uri("http://example.org/r1"), new Uri("http://example.org/r2") }).Single();
 
+            // The resource reads repeat the VALUES block inside the overlay (#65, #105).
+            // LayeredReadQueryShapeTest asserts that the view really emits this shape.
             yield return new TestCaseData("subject-bound resource read",
-                $"SELECT DISTINCT ?s ?p ?o {dataset}WHERE {{ {values}{wildcard} }}");
+                $"SELECT DISTINCT ?s ?p ?o {dataset}WHERE {{ {LayeredModelSparql.Overlay(view, "?s", "?p", "?o", one)} }}");
 
             yield return new TestCaseData("multi-subject resource read",
-                "SELECT DISTINCT ?s ?p ?o " + dataset + "WHERE { " +
-                SparqlSerializer.GenerateSubjectBindings("?s", new[] { new Uri("http://example.org/r1"), new Uri("http://example.org/r2") }).Single() +
-                wildcard + " }");
+                $"SELECT DISTINCT ?s ?p ?o {dataset}WHERE {{ {LayeredModelSparql.Overlay(view, "?s", "?p", "?o", two)} }}");
 
             yield return new TestCaseData("type-constrained read",
                 $"SELECT DISTINCT ?s ?p ?o {dataset}WHERE {{ {typed} {wildcard} }}");

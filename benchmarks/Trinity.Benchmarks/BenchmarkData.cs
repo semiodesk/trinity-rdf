@@ -25,6 +25,7 @@
 // Copyright (c) Semiodesk GmbH 2026
 
 using System;
+using System.Linq;
 using System.Text;
 
 namespace Semiodesk.Trinity.Benchmarks
@@ -136,8 +137,28 @@ namespace Semiodesk.Trinity.Benchmarks
         /// <returns>The number of triples written: <c>people * (2 + links)</c>.</returns>
         public static int SeedRing(IStore store, Uri graph, int people, int links, Func<int, Uri> subject)
         {
-            return Seed(store, graph, people, (buffer, i) =>
+            return SeedRingShare(store, graph, people, links, 1, 0, subject);
+        }
+
+        /// <summary>
+        /// Seeds one member's share of the ring <see cref="SeedRing"/> writes: person <c>i</c> lives in member
+        /// <c>i % members</c>, with its links, so links cross members.
+        /// </summary>
+        /// <param name="store">The store to load into.</param>
+        /// <param name="graph">The member graph to append to.</param>
+        /// <param name="people">Persons in the whole ring.</param>
+        /// <param name="links">Outgoing <c>foaf:knows</c> links per person.</param>
+        /// <param name="members">Member graphs the ring is spread across.</param>
+        /// <param name="member">Which of them <paramref name="graph"/> is, from 0.</param>
+        /// <param name="subject">The URI of the <c>i</c>th person.</param>
+        /// <returns>The number of triples written.</returns>
+        public static int SeedRingShare(IStore store, Uri graph, int people, int links, int members, int member, Func<int, Uri> subject)
+        {
+            var share = Enumerable.Range(0, people).Where(i => i % members == member).ToArray();
+
+            return Seed(store, graph, share.Length, (buffer, j) =>
             {
+                var i = share[j];
                 var written = AppendPerson(buffer, subject(i), $"Person {i}");
 
                 for (var k = 1; k <= links; k++)

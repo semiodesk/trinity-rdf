@@ -83,6 +83,61 @@ namespace Semiodesk.Trinity.Tests.Oxigraph
         }
 
         /// <summary>
+        /// A graph is one model, however many triples it holds.
+        /// </summary>
+        [Test]
+        public void ListModelsReturnsAGraphWithSeveralTriplesOnce()
+        {
+            var graph = BaseUri.GetUriRef("list-models-several");
+
+            try
+            {
+                Update($"INSERT DATA {{ GRAPH <{graph}> {{ <urn:a> <urn:b> <urn:c>, <urn:d> . <urn:e> <urn:b> <urn:c> }} }}");
+
+                Assert.AreEqual(1, CountListed(graph));
+            }
+            finally
+            {
+                Update($"DROP SILENT GRAPH <{graph}>");
+            }
+        }
+
+        /// <summary>
+        /// Oxigraph keeps a named graph after its last triple is gone, and records one made with
+        /// <c>CREATE GRAPH</c>. Neither is a model that holds anything, so neither is listed.
+        /// </summary>
+        [TestCase("INSERT DATA {{ GRAPH <{0}> {{ <urn:a> <urn:b> <urn:c> }} }}", "DELETE DATA {{ GRAPH <{0}> {{ <urn:a> <urn:b> <urn:c> }} }}", TestName = "ListModelsSkipsAGraphWhoseOnlyTripleWasDeleted")]
+        [TestCase("INSERT DATA {{ GRAPH <{0}> {{ <urn:a> <urn:b> <urn:c> }} }}", "CLEAR GRAPH <{0}>", TestName = "ListModelsSkipsAClearedGraph")]
+        [TestCase(null, "CREATE GRAPH <{0}>", TestName = "ListModelsSkipsACreatedGraph")]
+        public void ListModelsSkipsAnEmptyGraph(string fill, string makeEmpty)
+        {
+            var graph = BaseUri.GetUriRef("list-models-empty");
+
+            try
+            {
+                if (fill != null)
+                {
+                    Update(string.Format(fill, graph));
+
+                    Assert.AreEqual(1, CountListed(graph), "the graph is listed while it holds a triple");
+                }
+
+                Update(string.Format(makeEmpty, graph));
+
+                Assert.AreEqual(0, CountListed(graph), "an empty graph is not a model");
+            }
+            finally
+            {
+                // DROP, not CLEAR: a cleared graph stays in Oxigraph's list of named graphs.
+                Update($"DROP SILENT GRAPH <{graph}>");
+            }
+        }
+
+        private void Update(string update) => Store.ExecuteNonQuery(new SparqlUpdate(update));
+
+        private int CountListed(Uri graph) => Store.ListModels().Count(m => m.Uri.OriginalString == graph.OriginalString);
+
+        /// <summary>
         /// <c>IsReady</c> must reflect the connection rather than being a hardcoded <c>true</c>,
         /// which is what it was on Fuseki until ADR-0043.
         /// </summary>

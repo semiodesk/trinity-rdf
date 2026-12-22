@@ -481,7 +481,14 @@ namespace Semiodesk.Trinity.Store.Oxigraph
                 // (the host comes back lower-cased), so the node no longer holds the name the graph was
                 // written under. A string literal is left alone. STR of a blank node is an error, so
                 // ?name is simply unbound for a blank-node-named graph.
-                if (!(Query("SELECT DISTINCT ?g (STR(?g) AS ?name) WHERE { GRAPH ?g { ?s ?p ?o } }", true) is SparqlResultSet results))
+                //
+                // Not the simpler GRAPH ?g { ?s ?p ?o }: Oxigraph answers that by reading every quad of
+                // every named graph. GRAPH ?g { } reads its list of named graphs instead. That list keeps
+                // a graph that CREATE GRAPH made, or that DELETE or CLEAR GRAPH emptied, so the FILTER is
+                // what keeps empty graphs out of the result.
+                const string query = "SELECT ?g (STR(?g) AS ?name) WHERE { GRAPH ?g { } FILTER EXISTS { GRAPH ?g { ?s ?p ?o } } }";
+
+                if (!(Query(query, true) is SparqlResultSet results))
                 {
                     throw new RdfStorageException(
                         "Tried to list the graphs of an Oxigraph server but did not get a SPARQL result set back.");

@@ -267,6 +267,9 @@ When upgrading from rc.6:
   the other stores do.
 - **A CONSTRUCT written without the optional `WHERE` keyword failed when run against a model.** The model's
   `FROM` clause was put in front of the first group, which in such a query is its template.
+- **`ListModels` on Oxigraph read every quad in every named graph.** It now reads the server's list of graphs and
+  leaves out the empty ones, so it returns the same models. With 1.2 million quads in two graphs it takes 0.7 ms,
+  from 1,830 ms.
 
 ### Changed
 

@@ -253,11 +253,18 @@ namespace Semiodesk.Trinity
         /// against the effective graph.
         /// </summary>
         /// <remarks>
-        /// The subjects are bound with <c>VALUES</c> ahead of the overlay so the read is an
-        /// indexed probe on every backend, and the projection stays <c>?s ?p ?o</c> in that order
-        /// so <c>ISparqlQuery.ProvidesStatements()</c> — a token-level heuristic that demands
-        /// exactly three same-ordered variables — keeps returning true. Without that, resource
-        /// materialization refuses the query outright.
+        /// The subjects are bound with <c>VALUES</c> so the read is an indexed probe, and the projection
+        /// stays <c>?s ?p ?o</c> in that order so <c>ISparqlQuery.ProvidesStatements()</c> — a token-level
+        /// heuristic that demands exactly three same-ordered variables — keeps returning true. Without that,
+        /// resource materialization refuses the query outright.
+        /// <para>
+        /// In rewriting mode the <c>VALUES</c> block is repeated inside the overlay, at the start of each
+        /// branch and of the <c>MINUS</c>, not written once ahead of it. Oxigraph does not pass a binding into
+        /// a <c>UNION</c> that holds a <c>MINUS</c>, so ahead of the overlay it read the whole baseline for
+        /// every read, of one resource or of a batch (#65, #105); see
+        /// <see cref="LayeredModelSparql.Overlay(ILayeredModel, string, string, string, string)"/>. A
+        /// materialized view reads one ordinary graph, where the block ahead of the pattern is a probe already.
+        /// </para>
         /// </remarks>
         private ISparqlQuery CreateResourceQuery(string subjectBinding)
         {
@@ -266,8 +273,17 @@ namespace Semiodesk.Trinity
             queryString.Append("SELECT DISTINCT ?s ?p ?o ");
             queryString.Append(_effectiveDatasetClause);
             queryString.Append("WHERE { ");
-            queryString.Append(subjectBinding);
-            queryString.Append(Overlay("?s", "?p", "?o"));
+
+            if (IsMaterialized)
+            {
+                queryString.Append(subjectBinding);
+                queryString.Append("?s ?p ?o .");
+            }
+            else
+            {
+                queryString.Append(LayeredModelSparql.Overlay(this, "?s", "?p", "?o", subjectBinding));
+            }
+
             queryString.Append(" }");
 
             return CreateOverlayQuery(queryString.ToString());

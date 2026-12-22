@@ -67,7 +67,7 @@ The **quality gates** and the pre-commit hook need more (ADR-0049):
 
 ```bash
 dotnet build Semiodesk.Trinity.sln -c Release          # whole solution, SDK-only
-dotnet test Trinity.Tests/Trinity.Tests.csproj         # 2126 passed, 3 skipped (quarantined), 0 failed
+dotnet test Trinity.Tests/Trinity.Tests.csproj         # 2146 passed, 3 skipped (quarantined), 0 failed
 dotnet test tests/Trinity.Generator.Tests/Trinity.Generator.Tests.csproj   # 42 passed
 dotnet test tests/Trinity.Vocabulary.Tests/Trinity.Vocabulary.Tests.csproj # 29 passed
 dotnet pack Trinity/Trinity.csproj -c Release          # -> Semiodesk.Trinity.2.0.0.nupkg
@@ -85,8 +85,8 @@ TRINITY_BENCH_BACKENDS=InMemory dotnet run -c Release --project benchmarks/Trini
   with a Docker daemon running. **They run in CI** as the `stores` matrix job (ADR-0044); the ADR-0036
   exclusion no longer applies, because GitHub-hosted runners ship Docker and this repo is public, so
   standard runners are free. The fast `build` job still runs only the in-memory suites, so a Docker
-  hiccup cannot redden it. Current: **all four green** — Oxigraph 821/822, Fuseki 822/823,
-  GraphDB 824/825, Virtuoso 843/844 (0 failed each; the 1 skipped is the shared blank-node-removal
+  hiccup cannot redden it. Current: **all four green** — Oxigraph 825/826, Fuseki 822/823,
+  GraphDB 824/825, Virtuoso 845/846 (0 failed each; the 1 skipped is the shared blank-node-removal
   quarantine; the `Assert.Inconclusive` overrides are not counted). CI runs them, and the `build` job,
   with `TZ=Europe/Berlin`: on a UTC runner Virtuoso's `xsd:date` shift read correctly (ADR-0053).
 
@@ -378,8 +378,11 @@ Invariants that surprise newcomers:
   pattern across three BGPs and SPARQL forbids a label spanning them.
   Caller queries are parsed on **every** execution — see ADR-0041 for the placeholder-IRI caching optimisation
   if that ever shows up in a profile. The SPARQL is
-  built only by `LayeredModelSparql`, whose emission rules (MINUS vs FILTER NOT EXISTS, `VALUES` before the
-  overlay, selective patterns before the wildcard) are correctness/perf requirements — see the ADR before touching them.
+  built only by `LayeredModelSparql`, whose emission rules (MINUS vs FILTER NOT EXISTS, a `VALUES` block
+  repeated at the start of each overlay branch and inside its `MINUS`, selective patterns before the wildcard)
+  are correctness/perf requirements — see the ADR before touching them. A block written once, ahead of the
+  overlay, made Oxigraph and Fuseki read the whole baseline for every resource read through a view (#65, #105):
+  Oxigraph never passes a join's bindings into a side holding a `MINUS`.
   **All three graphs must be in the same store** — the overlay is one query over one dataset, so a cross-store view
   is refused at construction (it used to fail silently in both directions); create views only via
   `store.CreateLayeredModel`, never by constructing `LayeredModel` directly.
@@ -449,6 +452,8 @@ Invariants that surprise newcomers:
   two queries of 1000, both under the 1024-term chain limit. `BulkResourceQueryShapeTest` captures the
   SPARQL each model actually emits and is the guard — verified by reverting the shape while keeping
   the batching.
+  A **single-subject** `GetResource` on a model or a group sends the same query for one subject (#66): the
+  `FILTER (?s = <u>)` it used made Oxigraph read every triple of the graph. `PointReadQueryShapeTest` is that guard.
 - **Blank nodes and query subjects** (0046). *How* an IRI is written — `OriginalString`, verbatim or
   refused, `SerializeUri` vs `SerializeIriRef` — is in [Injection prevention](#injection-prevention-adr-0052);
   `SerializesVerbatimAndNeverNormalizes` is that rule's guard. This bullet is about which identifiers
@@ -517,7 +522,11 @@ Invariants that surprise newcomers:
 - **Transactions are ADO-style but unevenly supported** (0028): the non-transactional stores return a
   `NoOpTransaction` rather than `null` (0039) — never null, but never isolating either.
 - **Query results are multi-modal** (0031): `GetResources`/`GetBindings`/`GetAnwser`(sic)/`Count` —
-  pick the accessor matching the query form (with offset/limit paging). `GetBindings(exactTerms: true)`,
+  pick the accessor matching the query form (with offset/limit paging, Virtuoso only: #103). A page's query
+  (`SerializeOffsetLimit`) selects its subjects **first**, in the caller's `ORDER BY`, then reads their triples
+  (#102); `PagingQueryShapeTest` pins both. The order is kept although it costs the store's sort, and Virtuoso
+  refuses past 10,000 sorted rows (`SR353`): without it an ordered page held the wrong resources, silently. For
+  deep ordered pages use `GetPage` (0059). `GetBindings(exactTerms: true)`,
   `GetStatements()` and `Write(stream, format)` return the stored terms unconverted (0056). On Virtuoso they
   fetch **text**, because the driver's cells do not tell `10:15:00Z` from `10:15:00`: a SELECT as JSON
   (`VirtuosoJson`), a CONSTRUCT as N-Triples (`VirtuosoNTriples`). Not RDF/JSON, which rounds a 17-digit
