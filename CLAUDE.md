@@ -67,7 +67,7 @@ The **quality gates** and the pre-commit hook need more (ADR-0049):
 
 ```bash
 dotnet build Semiodesk.Trinity.sln -c Release          # whole solution, SDK-only
-dotnet test Trinity.Tests/Trinity.Tests.csproj         # 2134 passed, 3 skipped (quarantined), 0 failed
+dotnet test Trinity.Tests/Trinity.Tests.csproj         # 2140 passed, 3 skipped (quarantined), 0 failed
 dotnet test tests/Trinity.Generator.Tests/Trinity.Generator.Tests.csproj   # 42 passed
 dotnet test tests/Trinity.Vocabulary.Tests/Trinity.Vocabulary.Tests.csproj # 29 passed
 dotnet pack Trinity/Trinity.csproj -c Release          # -> Semiodesk.Trinity.2.0.0.nupkg
@@ -452,6 +452,8 @@ Invariants that surprise newcomers:
   two queries of 1000, both under the 1024-term chain limit. `BulkResourceQueryShapeTest` captures the
   SPARQL each model actually emits and is the guard — verified by reverting the shape while keeping
   the batching.
+  A **single-subject** `GetResource` on a model or a group sends the same query for one subject (#66): the
+  `FILTER (?s = <u>)` it used made Oxigraph read every triple of the graph. `PointReadQueryShapeTest` is that guard.
 - **Blank nodes and query subjects** (0046). *How* an IRI is written — `OriginalString`, verbatim or
   refused, `SerializeUri` vs `SerializeIriRef` — is in [Injection prevention](#injection-prevention-adr-0052);
   `SerializesVerbatimAndNeverNormalizes` is that rule's guard. This bullet is about which identifiers

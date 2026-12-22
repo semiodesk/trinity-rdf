@@ -409,8 +409,9 @@ namespace Semiodesk.Trinity
         {
             QuerySubject.Require(uri);
 
-            ISparqlQuery query = new SparqlQuery("SELECT DISTINCT ?s ?p ?o " + DatasetClause + " WHERE { ?s ?p ?o. FILTER (?s = @subject) }");
-            query.Bind("@subject", uri);
+            // VALUES, not a FILTER after the pattern, which Oxigraph answers by reading every member (#66).
+            // ExecuteQuery names the members as the dataset.
+            ISparqlQuery query = new SparqlQuery(SparqlSerializer.GenerateResourceQuery(uri, distinct: true));
 
             ISparqlQueryResult result = ExecuteQuery(query, transaction: transaction);
 
@@ -453,8 +454,9 @@ namespace Semiodesk.Trinity
         {
             QuerySubject.Require(uri);
 
-            ISparqlQuery query = new SparqlQuery("SELECT DISTINCT ?s ?p ?o " + DatasetClause + " WHERE { ?s ?p ?o. FILTER (?s = @subject) }");
-            query.Bind("@subject", uri);
+            // VALUES, not a FILTER after the pattern, which Oxigraph answers by reading every member (#66).
+            // ExecuteQuery names the members as the dataset.
+            ISparqlQuery query = new SparqlQuery(SparqlSerializer.GenerateResourceQuery(uri, distinct: true));
 
             ISparqlQueryResult result = ExecuteQuery(query, transaction: transaction);
 

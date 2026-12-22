@@ -399,6 +399,47 @@ dotNetRDF has no nesting limit, so the in-memory run of any of these proves only
 is correct. **The Virtuoso suite is the guard**, which is the same lesson as ADR-0043: a defect the
 other backends hide is found by covering one more.
 
+## Amendment (2026-12-20): one subject is bound the same way
+
+The decision covered the bulk reads. `Model.GetResource(uri)` and both `ModelGroup.GetResource` overloads still
+read one resource with `?s ?p ?o . FILTER (?s = <u>)`. That answered correctly everywhere and was fast in
+memory, on Fuseki and on GraphDB. Oxigraph does not turn the equality into a bound term, though, so it read
+every triple of the graph, or of every member, to find one resource (#66). The three reads now send the bulk
+read's own query through a one-subject overload of `SparqlSerializer.GenerateResourceQuery`: `VALUES ?s { <u> }`
+before `?s ?p ?o .`, `SELECT DISTINCT` for a group, and a plain `SELECT` for a model, as the bulk read has it,
+since one graph holds each triple once.
+
+Measured per resource, median in ms, before → after, with `PointReadBenchmarks` (untyped `GetResource` on a
+model) and `ModelGroupPointReadBenchmarks` (a group of 1 and of 16 members holding the same resources):
+
+| Backend | Resources | `Model.GetResource(uri)` | Group of 1, untyped | Group of 16, untyped | Group of 16, typed |
+|---|---|---|---|---|---|
+| Oxigraph 0.5.14 | 1,000 | 18.6 → 0.36 | 1.61 → 0.68 | 1.78 → 0.69 | 1.90 → 0.68 |
+| Oxigraph 0.5.14 | 100,000 | 99.4 → 0.34 | 104.2 → 0.62 | 102.8 → 0.75 | 102.0 → 0.82 |
+| Fuseki 5.1.0 | 1,000 | 2.73 → 3.38 | 3.92 → 3.95 | 3.09 → 3.54 | 3.97 → 3.93 |
+| Fuseki 5.1.0 | 100,000 | 3.55 → 3.45 | 2.74 → 3.21 | 2.95 → 3.26 | 3.05 → 3.32 |
+| Virtuoso 7.2.14 | 1,000 | 0.65 → 0.64 | 0.83 → 0.97 | 0.95 → 1.03 | 0.95 → 1.06 |
+| Virtuoso 7.2.14 | 100,000 | 0.66 → 0.65 | 0.77 → 0.91 | 0.95 → 1.03 | 0.92 → 1.02 |
+| In memory | 1,000 | 0.15 → 0.19 | not run | not run | not run |
+| In memory | 100,000 | 0.14 → 0.14 | not run | not run | not run |
+
+The reads are flat on Oxigraph now, about as fast as the typed read of the same resource, which never used the
+filter (0.34 ms on a model, 0.59 to 0.64 ms through the union model). Fuseki and Virtuoso were
+flat before and stay within the run-to-run spread: on Virtuoso the group rows are up to 0.15 ms slower, and so is
+the typed read through the union model, whose query did not change. Each read allocates no more than before, and a
+group of 16 about 13 KB less. The in-memory group rows are not run: a group read there took 0.8 s for two members
+at 100,000 triples with the old binding (`LayeredReadBenchmarks`).
+
+Before the change, a model read on Oxigraph took 18.6 ms at 1,000 resources while a group of the same size took
+1.6 ms. The point-read class runs after the two group classes in the same store, so the old shape's cost
+probably followed what the store held rather than the size of the model. That was not investigated further,
+because the new shape is flat either way.
+
+`PointReadQueryShapeTest` is the guard. It captures the query for each of the three reads and asserts
+`VALUES ?s` ahead of the pattern and no `FILTER`, and it sweeps every `IModel.GetResource(Uri, …)` overload of
+the three models for a `FILTER`-bound subject, so an overload added later is covered without being listed.
+A model's typed `GetResource<T>` was never affected: it reads through the store's own describe query.
+
 ## Related
 - [0023](0023-lazy-loading-via-resourcecache.md) — the lazy-load path this query serves
 - [0025](0025-resource-identity-uriref-blanknodes.md) — blank-node identity, and why a label is not a reference
