@@ -52,7 +52,8 @@ category with its own baseline, so every `Ratio` is against the right thing.
 | `DeleteBenchmarks` | `DeleteResource`, subject and object side, at 1k and 10k | two bound `DELETE WHERE`s | ADR-0030, ADR-0042's two-bound-patterns rule |
 | `LazyLoadBenchmarks` | the N+1 cost of always-on lazy loading | one `SELECT` for the whole shape | ADR-0023 |
 | `FanOutBenchmarks` | one resource with 10/158/1000/2000 links | the same VALUES queries by hand | ADR-0046's table (13 → 170 ms on Virtuoso) |
-| `ModelGroupBenchmarks` | reads through a group of 1/4/16 member graphs | the same read on one model holding the union | ADR-0019 |
+| `ModelGroupBenchmarks` | whole-set reads through a group of 1/4/16 member graphs: `GetResources`, LINQ, a caller's query, traversal | the same read on one model holding the union | ADR-0019 |
+| `ModelGroupPointReadBenchmarks` | `GetResource` (typed and untyped) and `ContainsResource` through a group of 1 or 16 graphs, at 1k and 100k resources | the same read on one model holding the union | a flat row is an index, a growing one is a scan (#66) |
 | `LayeredReadBenchmarks` | reads through a layered view, rewriting and materialized | the same read on the plain baseline | ADR-0041's read table (1.31x / 3.45x / 2.24x / 4.23x) |
 | `LayeredStagingBenchmarks` | staging a change, a delete, `Accept()`, `Discard()` | the minimal writes into the layers | ADR-0042: 0.7 ms stage, 3 ms delete |
 | `LayeredMaterializeBenchmarks` | a full `Refresh()` | copying the baseline graph | ADR-0042: 31.5 s at 1M — 5.1 min in memory, where it is 11× a plain copy; on the servers ≈ a copy (ADR-0050) |

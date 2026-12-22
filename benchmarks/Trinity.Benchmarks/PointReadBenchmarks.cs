@@ -47,10 +47,11 @@ namespace Semiodesk.Trinity.Benchmarks
     /// big the model is; if a row grows with it, the query shape is scanning rather than using an
     /// index -- the O(baseline) versus O(changes) distinction ADR-0042 measured at 1000x. The two
     /// <c>GetResource</c> overloads issue different shapes, which is why they sit side by side: the
-    /// untyped one is a <c>SELECT</c> that binds its subject with <c>FILTER (?s = @subject)</c> in
-    /// <c>Model</c>, the typed one the bare <c>DESCRIBE &lt;s&gt; FROM &lt;g&gt;</c> that
-    /// <c>StoreBase.GetDescribeQuery</c> builds for every store. Which of them scales is an engine
-    /// question, so it is measured here rather than asserted.
+    /// untyped one is a <c>SELECT</c> that binds its subject with <c>VALUES</c> in <c>Model</c>, the typed
+    /// one the bare <c>DESCRIBE &lt;s&gt; FROM &lt;g&gt;</c> that <c>StoreBase.GetDescribeQuery</c> builds for
+    /// every store. Which of them scales is an engine question, so it is measured here rather than
+    /// asserted. The untyped one bound its subject with <c>FILTER (?s = @subject)</c> until #66, which
+    /// Oxigraph answered by reading the whole graph: its row grew 43x for 100x the data.
     ///
     /// Each operation is a category with its own raw baseline, so every Ratio is against the query
     /// that operation stands in for.
@@ -105,7 +106,7 @@ namespace Semiodesk.Trinity.Benchmarks
             return Expect(found, Lookups, "GetResource<T>");
         }
 
-        [Benchmark(Description = "GetResource(uri) (untyped, FILTER)", OperationsPerInvoke = Lookups)]
+        [Benchmark(Description = "GetResource(uri) (untyped, VALUES)", OperationsPerInvoke = Lookups)]
         [BenchmarkCategory("GetResource")]
         public int GetResourceUntyped()
         {
