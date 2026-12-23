@@ -133,6 +133,8 @@ namespace Semiodesk.Trinity
                 throw new ArgumentNullException(nameof(options));
             }
 
+            StoreBase.RequireNoTripleTerms(graph.Triples, RdfSerializationFormat.JsonLd);
+
             if (options.Context == null)
             {
                 if (options.ContextUrl != null || options.Contexts.Count > 0)

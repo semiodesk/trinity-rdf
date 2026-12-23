@@ -663,15 +663,11 @@ namespace Semiodesk.Trinity.Tests
         }
 
         /// <summary>
-        /// The kinds of term only one text format has are still written in it, and refused in the others.
+        /// The kinds of term only N3 has are still written in it, and refused in the others.
         /// </summary>
         [Test]
-        public void QuotedTriplesAndFormulasAreStillWritten()
+        public void FormulasAreStillWritten()
         {
-            var quoted = new Graph();
-            new TurtleParser(TurtleSyntax.Rdf11Star, false).Load(quoted, new StringReader(
-                "@prefix t: <http://example.org/terms#> . << t:a t:b \"c\"@de >> t:d 1 ."));
-
             var formula = new Graph();
             new Notation3Parser().Load(formula, new StringReader(
                 "@prefix t: <http://example.org/terms#> . { ?x t:b t:c . t:c t:b _:n } t:d { t:e t:f 5 } ."));
@@ -686,12 +682,6 @@ namespace Semiodesk.Trinity.Tests
                 }
             }
 
-            string trig = Text(quoted, RdfSerializationFormat.Trig);
-            var read = new TripleStore();
-            new TriGParser(TriGSyntax.Rdf11Star).Load(read, new StringReader(trig));
-
-            AssertSameGraph(quoted, read.Graphs.Single(), trig);
-
             string n3 = Text(formula, RdfSerializationFormat.N3);
             var readFormula = (Graph)Parse(n3, RdfSerializationFormat.N3);
             var statement = readFormula.Triples.Single();
@@ -702,15 +692,40 @@ namespace Semiodesk.Trinity.Tests
 
             foreach (var format in VerbatimFormats.Where(f => f != RdfSerializationFormat.JsonLd))
             {
-                if (format != RdfSerializationFormat.Trig)
-                {
-                    Assert.Throws<RdfOutputException>(() => Text(quoted, format), format.ToString());
-                }
-
                 if (format != RdfSerializationFormat.N3)
                 {
                     Assert.Throws<RdfOutputException>(() => Text(formula, format), format.ToString());
                 }
+            }
+        }
+
+        /// <summary>
+        /// A triple that is a term of another is refused in every format, before anything is written.
+        /// </summary>
+        /// <remarks>
+        /// TriG had it as <c>&lt;&lt; s p o &gt;&gt;</c>, which RDF 1.2 reads as a reifier, and JSON-LD had
+        /// <c>null</c> in its place (ADR-0055).
+        /// </remarks>
+        [Test]
+        public void ATripleAsATermIsRefused(
+            [Values] RdfSerializationFormat format,
+            [Values("<< t:a t:b \"c\"@de >> t:d 1 .", "t:d t:e << t:a t:b t:c >> .")] string statement)
+        {
+            var graph = new Graph();
+            new TurtleParser(TurtleSyntax.Rdf11Star, false).Load(graph, new StringReader(
+                "@prefix t: <http://example.org/terms#> . t:x t:y t:z . " + statement));
+
+            using (var stream = new MemoryStream())
+            {
+                Assert.Throws<RdfOutputException>(() => StoreBase.WriteGraph(stream, graph, format, leaveOpen: true));
+
+                if (format == RdfSerializationFormat.JsonLd)
+                {
+                    Assert.Throws<RdfOutputException>(() =>
+                        JsonLdDocument.Write(stream, graph, format, new JsonLdWriteOptions(), leaveOpen: true));
+                }
+
+                Assert.AreEqual(0, stream.Length);
             }
         }
 

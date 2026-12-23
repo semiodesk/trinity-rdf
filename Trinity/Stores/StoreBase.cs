@@ -685,6 +685,9 @@ namespace Semiodesk.Trinity
         /// </remarks>
         internal static void WriteGraph(Stream stream, IGraph graph, IEnumerable<Triple> triples, RdfSerializationFormat format, bool leaveOpen)
         {
+            // Before anything is written, a zipped format's header included.
+            RequireNoTripleTerms(triples, format);
+
             RdfSerializationFormat plain = GetUnzippedFormat(format);
 
             if (plain != format)
@@ -733,6 +736,32 @@ namespace Semiodesk.Trinity
                     writer.Dispose();
                 }
             }
+        }
+
+        /// <summary>
+        /// Refuses to write a triple whose subject or object is itself a triple.
+        /// </summary>
+        /// <remarks>
+        /// dotNetRDF's writers do not agree on one: the JSON-LD writer puts <c>null</c> in its place, and TriG was
+        /// written as <c>&lt;&lt; s p o &gt;&gt;</c>, which RDF 1.2 reads as another graph, a reifier of the
+        /// triple (ADR-0055).
+        /// </remarks>
+        /// <param name="triples">The triples to be written.</param>
+        /// <param name="format">The format they are to be written in.</param>
+        /// <exception cref="RdfOutputException">A triple holds a triple.</exception>
+        internal static void RequireNoTripleTerms(IEnumerable<Triple> triples, RdfSerializationFormat format)
+        {
+            Triple found = triples.FirstOrDefault(HoldsTripleTerm);
+
+            if (found != null)
+            {
+                throw new RdfOutputException($"The triple {found} cannot be written as {format}: a term of it is itself a triple.");
+            }
+        }
+
+        private static bool HoldsTripleTerm(Triple triple)
+        {
+            return triple.Subject is ITripleNode || triple.Object is ITripleNode;
         }
 
         /// <summary>
@@ -843,12 +872,16 @@ namespace Semiodesk.Trinity
         /// </remarks>
         /// <param name="store">The parsed TriG content.</param>
         /// <param name="graphUri">Target for triples with no graph name of their own.</param>
+        /// <exception cref="NotSupportedException">The file uses the RDF-star syntax. No graph has been written
+        /// then.</exception>
         protected static IEnumerable<(Uri Uri, IGraph Graph)> GroupByTargetGraph(ITripleStore store, Uri graphUri)
         {
             var targets = new Dictionary<string, (Uri Uri, IGraph Graph)>();
 
             foreach (var parsed in store.Graphs)
             {
+                RequireNoRdfStar(parsed);
+
                 var target = (parsed.Name as IUriNode)?.Uri ?? graphUri;
 
                 if (!targets.TryGetValue(target.OriginalString, out var entry))
@@ -924,6 +957,7 @@ namespace Semiodesk.Trinity
         /// <param name="reader">The text reader to read from.</param>
         /// <param name="graph">The graph to store the read triples.</param>
         /// <param name="format">RDF format to be read.</param>
+        /// <exception cref="NotSupportedException">The document uses the RDF-star syntax (ADR-0055).</exception>
         public static void TryParse(TextReader reader, IGraph graph, RdfSerializationFormat format)
         {
             switch (format)
@@ -955,6 +989,33 @@ namespace Semiodesk.Trinity
                 default:
                     new RdfXmlParser().Load(graph, reader); break;
             }
+
+            RequireNoRdfStar(graph);
+        }
+
+        /// <summary>
+        /// Refuses a parsed document that holds a triple as the subject or object of another.
+        /// </summary>
+        /// <remarks>
+        /// dotNetRDF reads <c>&lt;&lt; s p o &gt;&gt;</c> and <c>{| p o |}</c> as the RDF-star draft of 2021 meant
+        /// them: the triple itself is the subject. RDF 1.2 gives the same text another meaning, a reifier, so the
+        /// graph read here is not the one the document states. Passed on, one annotation block of two facts reached
+        /// Fuseki 6 as two unrelated reifiers, and the in-memory store gave the annotation to the resource whose
+        /// row came before it (ADR-0055).
+        /// </remarks>
+        /// <param name="graph">The graph a document was parsed into.</param>
+        /// <exception cref="NotSupportedException">The document uses that syntax.</exception>
+        private static void RequireNoRdfStar(IGraph graph)
+        {
+            Triple found = graph.Triples.FirstOrDefault(HoldsTripleTerm);
+
+            if (found != null)
+            {
+                throw new NotSupportedException(
+                    $"The document states something about the triple {found.Nodes.OfType<ITripleNode>().First().Triple}, with the " +
+                    "syntax << s p o >> or {| p o |}. Trinity does not read it: RDF 1.2 and the older RDF-star draft give it " +
+                    "different meanings. Nothing was stored.");
+            }
         }
 
         /// <summary>
@@ -984,6 +1045,8 @@ namespace Semiodesk.Trinity
         protected static void LoadGraphFromUrl(IGraph graph, Uri url)
         {
             RemoteLoader.LoadGraph(graph, url);
+
+            RequireNoRdfStar(graph);
         }
 
         /// <summary>

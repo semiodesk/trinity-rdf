@@ -179,6 +179,11 @@ When upgrading from rc.6:
 
 **Reading documents:**
 
+- **A document in the RDF-star syntax, `<< s p o >>` or `{| p o |}`, was stored as something it does not
+  say.** Fuseki 6 kept one annotation block with two facts as two unrelated nodes. In memory, a read could give
+  the annotation to another resource. Such a document is now refused, with a `NotSupportedException`, and
+  nothing is stored. RDF 1.2 gives this syntax a new meaning, and support for it is being worked on
+  ([ADR-0055](doc/adr/0055-rdf-1.2-triple-terms.md)).
 - **Virtuoso could not read N-Triples, RDF/JSON, JSON-LD, TriG or N-Quads from a string, nor a JSON-LD, TriG
   or N-Quads document without a graph name from a stream**
   ([#55](https://github.com/semiodesk/trinity-rdf/issues/55)).
@@ -281,6 +286,9 @@ When upgrading from rc.6:
   so an implementation of your own needs it. `SparqlPreprocessor.GetPrefixDeclarations()` is removed: nothing
   called it, and it left out each prefix's IRI.
 
+- **A graph that holds a triple as the subject or object of another is not written in any format**, but refused
+  with an `RdfOutputException`. TriG wrote it as `<< s p o >>`, which has another meaning in RDF 1.2, and
+  JSON-LD wrote `null` in its place.
 - The Fuseki test suite runs on Fuseki 6.4.0 as well as on 5.1.0. Use Fuseki 6 for a new server: support for
   Fuseki 5 will end in a later release.
 - Exports in the five text formats are faster and smaller. Writing 200,000 triples takes half the time in

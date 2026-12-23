@@ -367,7 +367,13 @@ namespace Semiodesk.Trinity.Store
                             }
                         }
                     }
-                   
+                    else
+                    {
+                        // Only an IRI or a blank node can be a resource. A store of the RDF-star draft, Fuseki 5
+                        // for one, can answer with a triple as subject. Such a row was added to the resource of
+                        // the row before it, or threw if it was the first (ADR-0055).
+                        continue;
+                    }
 
                     if (o is IUriNode || o is BlankNode)
                     {
