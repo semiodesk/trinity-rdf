@@ -700,7 +700,8 @@ namespace Semiodesk.Trinity.Tests
         }
 
         /// <summary>
-        /// A triple that is a term of another is refused in every format, before anything is written.
+        /// A triple that is a term of another is refused in every format, before anything is written. The refusal
+        /// closes the stream unless it is to be left open, as writing does.
         /// </summary>
         /// <remarks>
         /// TriG had it as <c>&lt;&lt; s p o &gt;&gt;</c>, which RDF 1.2 reads as a reifier, and JSON-LD had
@@ -709,23 +710,29 @@ namespace Semiodesk.Trinity.Tests
         [Test]
         public void ATripleAsATermIsRefused(
             [Values] RdfSerializationFormat format,
-            [Values("<< t:a t:b \"c\"@de >> t:d 1 .", "t:d t:e << t:a t:b t:c >> .")] string statement)
+            [Values("<< t:a t:b \"c\"@de >> t:d 1 .", "t:d t:e << t:a t:b t:c >> .")] string statement,
+            [Values] bool leaveOpen)
         {
             var graph = new Graph();
             new TurtleParser(TurtleSyntax.Rdf11Star, false).Load(graph, new StringReader(
                 "@prefix t: <http://example.org/terms#> . t:x t:y t:z . " + statement));
 
-            using (var stream = new MemoryStream())
+            AssertRefused(stream => StoreBase.WriteGraph(stream, graph, format, leaveOpen));
+
+            if (StoreBase.GetUnzippedFormat(format) == RdfSerializationFormat.JsonLd)
             {
-                Assert.Throws<RdfOutputException>(() => StoreBase.WriteGraph(stream, graph, format, leaveOpen: true));
+                AssertRefused(stream => JsonLdDocument.Write(stream, graph, format, new JsonLdWriteOptions(), leaveOpen));
+            }
 
-                if (format == RdfSerializationFormat.JsonLd)
-                {
-                    Assert.Throws<RdfOutputException>(() =>
-                        JsonLdDocument.Write(stream, graph, format, new JsonLdWriteOptions(), leaveOpen: true));
-                }
+            void AssertRefused(Action<Stream> write)
+            {
+                var stream = new MemoryStream();
 
-                Assert.AreEqual(0, stream.Length);
+                Assert.Throws<RdfOutputException>(() => write(stream));
+                Assert.AreEqual(leaveOpen, stream.CanWrite);
+
+                // ToArray works on a closed MemoryStream.
+                Assert.IsEmpty(stream.ToArray());
             }
         }
 

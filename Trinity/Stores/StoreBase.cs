@@ -686,7 +686,7 @@ namespace Semiodesk.Trinity
         internal static void WriteGraph(Stream stream, IGraph graph, IEnumerable<Triple> triples, RdfSerializationFormat format, bool leaveOpen)
         {
             // Before anything is written, a zipped format's header included.
-            RequireNoTripleTerms(triples, format);
+            RequireNoTripleTerms(stream, triples, format, leaveOpen);
 
             RdfSerializationFormat plain = GetUnzippedFormat(format);
 
@@ -739,22 +739,30 @@ namespace Semiodesk.Trinity
         }
 
         /// <summary>
-        /// Refuses to write a triple whose subject or object is itself a triple.
+        /// Refuses to write a triple whose subject or object is itself a triple. The refusal closes the stream as
+        /// writing it would have, unless it is to be left open.
         /// </summary>
         /// <remarks>
         /// dotNetRDF's writers do not agree on one: the JSON-LD writer puts <c>null</c> in its place, and TriG was
         /// written as <c>&lt;&lt; s p o &gt;&gt;</c>, which RDF 1.2 reads as another graph, a reifier of the
         /// triple (ADR-0055).
         /// </remarks>
+        /// <param name="stream">The stream they are to be written to. Nothing is written to it here.</param>
         /// <param name="triples">The triples to be written.</param>
         /// <param name="format">The format they are to be written in.</param>
+        /// <param name="leaveOpen">Leaves the stream open when a triple is refused.</param>
         /// <exception cref="RdfOutputException">A triple holds a triple.</exception>
-        internal static void RequireNoTripleTerms(IEnumerable<Triple> triples, RdfSerializationFormat format)
+        internal static void RequireNoTripleTerms(Stream stream, IEnumerable<Triple> triples, RdfSerializationFormat format, bool leaveOpen)
         {
             Triple found = triples.FirstOrDefault(HoldsTripleTerm);
 
             if (found != null)
             {
+                if (!leaveOpen)
+                {
+                    stream?.Dispose();
+                }
+
                 throw new RdfOutputException($"The triple {found} cannot be written as {format}: a term of it is itself a triple.");
             }
         }
