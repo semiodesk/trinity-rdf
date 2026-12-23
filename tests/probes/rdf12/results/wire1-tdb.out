@@ -1,0 +1,542 @@
+
+===== clear + INSERT DATA with annotation, named reifier, bare triple term (tdb) =====
+204
+[204]
+
+===== SELECT * JSON =====
+{ "head": {
+    "vars": [ "s" , "p" , "o" ]
+  } ,
+  "results": {
+    "bindings": [
+      { 
+        "s": { "type": "uri" , "value": "http://ex/a" } ,
+        "p": { "type": "uri" , "value": "http://ex/calls" } ,
+        "o": { "type": "uri" , "value": "http://ex/b" }
+      } ,
+      { 
+        "s": { "type": "uri" , "value": "http://ex/r1" } ,
+        "p": { "type": "uri" , "value": "http://ex/confidence" } ,
+        "o": { "type": "literal" , "datatype": "http://www.w3.org/2001/XMLSchema#decimal" , "value": "0.9" }
+      } ,
+      { 
+        "s": { "type": "bnode" , "value": "b0" } ,
+        "p": { "type": "uri" , "value": "http://ex/evidence" } ,
+        "o": { "type": "literal" , "value": "line 42" }
+      } ,
+      { 
+        "s": { "type": "uri" , "value": "http://ex/a" } ,
+        "p": { "type": "uri" , "value": "http://ex/name" } ,
+        "o": { "type": "literal" , "value": "A" }
+      } ,
+      { 
+        "s": { "type": "uri" , "value": "http://ex/x" } ,
+        "p": { "type": "uri" , "value": "http://ex/says" } ,
+        "o": {
+          "type": "triple" , 
+          "value": {
+            "subject":  { "type": "uri" , "value": "http://ex/a" } ,
+            "predicate": { "type": "uri" , "value": "http://ex/likes" } ,
+            "object":   { "type": "uri" , "value": "http://ex/d" }
+          }
+        }
+      } ,
+      { 
+        "s": { "type": "bnode" , "value": "b0" } ,
+        "p": { "type": "uri" , "value": "http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies" } ,
+        "o": {
+          "type": "triple" , 
+          "value": {
+            "subject":  { "type": "uri" , "value": "http://ex/a" } ,
+            "predicate": { "type": "uri" , "value": "http://ex/calls" } ,
+            "object":   { "type": "uri" , "value": "http://ex/b" }
+          }
+        }
+      } ,
+      { 
+        "s": { "type": "uri" , "value": "http://ex/r1" } ,
+        "p": { "type": "uri" , "value": "http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies" } ,
+        "o": {
+          "type": "triple" , 
+          "value": {
+            "subject":  { "type": "uri" , "value": "http://ex/a" } ,
+            "predicate": { "type": "uri" , "value": "http://ex/knows" } ,
+            "object":   { "type": "uri" , "value": "http://ex/c" }
+          }
+        }
+      }
+    ]
+  }
+}
+
+[200 application/sparql-results+json; charset=utf-8]
+
+===== SELECT * XML =====
+<?xml version="1.0"?>
+<sparql xmlns="http://www.w3.org/2005/sparql-results#">
+  <head>
+    <variable name="s"/>
+    <variable name="p"/>
+    <variable name="o"/>
+  </head>
+  <results>
+    <result>
+      <binding name="s">
+        <uri>http://ex/a</uri>
+      </binding>
+      <binding name="p">
+        <uri>http://ex/calls</uri>
+      </binding>
+      <binding name="o">
+        <uri>http://ex/b</uri>
+      </binding>
+    </result>
+    <result>
+      <binding name="s">
+        <uri>http://ex/r1</uri>
+      </binding>
+      <binding name="p">
+        <uri>http://ex/confidence</uri>
+      </binding>
+      <binding name="o">
+        <literal datatype="http://www.w3.org/2001/XMLSchema#decimal">0.9</literal>
+      </binding>
+    </result>
+    <result>
+      <binding name="s">
+        <bnode>b0</bnode>
+      </binding>
+      <binding name="p">
+        <uri>http://ex/evidence</uri>
+      </binding>
+      <binding name="o">
+        <literal>line 42</literal>
+      </binding>
+    </result>
+    <result>
+      <binding name="s">
+        <uri>http://ex/a</uri>
+      </binding>
+      <binding name="p">
+        <uri>http://ex/name</uri>
+      </binding>
+      <binding name="o">
+        <literal>A</literal>
+      </binding>
+    </result>
+    <result>
+      <binding name="s">
+        <uri>http://ex/x</uri>
+      </binding>
+      <binding name="p">
+        <uri>http://ex/says</uri>
+      </binding>
+      <binding name="o">
+        <triple>
+          <subject>
+            <uri>http://ex/a</uri>
+          </subject>
+          <predicate>
+            <uri>http://ex/likes</uri>
+          </predicate>
+          <object>
+            <uri>http://ex/d</uri>
+          </object>
+        </triple>
+      </binding>
+    </result>
+    <result>
+      <binding name="s">
+        <bnode>b0</bnode>
+      </binding>
+      <binding name="p">
+        <uri>http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies</uri>
+      </binding>
+      <binding name="o">
+        <triple>
+          <subject>
+            <uri>http://ex/a</uri>
+          </subject>
+          <predicate>
+            <uri>http://ex/calls</uri>
+          </predicate>
+          <object>
+            <uri>http://ex/b</uri>
+          </object>
+        </triple>
+      </binding>
+    </result>
+    <result>
+      <binding name="s">
+        <uri>http://ex/r1</uri>
+      </binding>
+      <binding name="p">
+        <uri>http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies</uri>
+      </binding>
+      <binding name="o">
+        <triple>
+          <subject>
+            <uri>http://ex/a</uri>
+          </subject>
+          <predicate>
+            <uri>http://ex/knows</uri>
+          </predicate>
+          <object>
+            <uri>http://ex/c</uri>
+          </object>
+        </triple>
+      </binding>
+    </result>
+  </results>
+</sparql>
+
+[200 application/sparql-results+xml]
+
+===== SELECT triple-term rows only: TSV =====
+?s	?p	?o
+_:B4e5b30e8X2D9dc0X2D477aX2Da9b5X2D8d45ec1365c8	<http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies>	<<( <http://ex/a> <http://ex/calls> <http://ex/b> )>>
+<http://ex/r1>	<http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies>	<<( <http://ex/a> <http://ex/knows> <http://ex/c> )>>
+<http://ex/x>	<http://ex/says>	<<( <http://ex/a> <http://ex/likes> <http://ex/d> )>>
+
+[200 text/tab-separated-values; charset=utf-8]
+
+===== SELECT triple-term rows only: CSV =====
+s,p,o
+_:b0,http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies,<<( <http://ex/a> <http://ex/calls> <http://ex/b> )>>
+http://ex/r1,http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies,<<( <http://ex/a> <http://ex/knows> <http://ex/c> )>>
+http://ex/x,http://ex/says,<<( <http://ex/a> <http://ex/likes> <http://ex/d> )>>
+
+[200 text/csv; charset=utf-8]
+
+===== SELECT no Accept header (default format) =====
+{ "head": {
+    "vars": [ "s" , "p" , "o" ]
+  } ,
+  "results": {
+    "bindings": [
+      { 
+        "s": { "type": "bnode" , "value": "b0" } ,
+        "p": { "type": "uri" , "value": "http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies" } ,
+        "o": {
+          "type": "triple" , 
+          "value": {
+            "subject":  { "type": "uri" , "value": "http://ex/a" } ,
+            "predicate": { "type": "uri" , "value": "http://ex/calls" } ,
+            "object":   { "type": "uri" , "value": "http://ex/b" }
+          }
+        }
+      } ,
+      { 
+        "s": { "type": "uri" , "value": "http://ex/r1" } ,
+        "p": { "type": "uri" , "value": "http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies" } ,
+        "o": {
+          "type": "triple" , 
+          "value": {
+            "subject":  { "type": "uri" , "value": "http://ex/a" } ,
+            "predicate": { "type": "uri" , "value": "http://ex/knows" } ,
+            "object":   { "type": "uri" , "value": "http://ex/c" }
+          }
+        }
+      } ,
+      { 
+
+===== SPARQL 1.2 functions + reified-triple pattern + annotation pattern =====
+Parse error: Line 1, column 150: Unresolved prefixed name: rdf:reifies
+
+[400 text/plain;charset=utf-8]
+
+===== pattern: << ?s :knows ?o >> :confidence ?c =====
+?s	?o	?c
+<http://ex/a>	<http://ex/c>	0.9
+
+[200 text/tab-separated-values; charset=utf-8]
+
+===== pattern: ?s :calls ?o {| :evidence ?e |} =====
+?s	?o	?e
+<http://ex/a>	<http://ex/b>	"line 42"
+
+[200 text/tab-separated-values; charset=utf-8]
+
+===== pattern: triple term in VALUES / BIND(TRIPLE()) =====
+Parse error: Line 1, column 94: Unresolved prefixed name: rdf:reifies
+
+[400 text/plain;charset=utf-8]
+
+===== is the reified triple asserted? ASK { :a :knows :c } / ASK { :a :calls :b } / ASK { :a :likes :d } =====
+?knows	?calls	?likes
+false	true	false
+
+[200 text/tab-separated-values; charset=utf-8]
+
+===== CONSTRUCT Accept: text/turtle =====
+<http://ex/x>  <http://ex/says>  <<( <http://ex/a> <http://ex/likes> <http://ex/d> )>> .
+
+<http://ex/r1>  <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies>
+                <<( <http://ex/a> <http://ex/knows> <http://ex/c> )>>;
+        <http://ex/confidence>  0.9 .
+
+[ <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies>
+          <<( <http://ex/a> <http://ex/calls> <http://ex/b> )>>;
+  <http://ex/evidence>  "line 42"
+] .
+
+<http://ex/a>  <http://ex/calls>  <http://ex/b>;
+        <http://ex/name>   "A" .
+
+[200 text/turtle]
+
+===== CONSTRUCT Accept: application/n-triples =====
+<http://ex/x> <http://ex/says> <<( <http://ex/a> <http://ex/likes> <http://ex/d> )>> .
+<http://ex/r1> <http://ex/confidence> "0.9"^^<http://www.w3.org/2001/XMLSchema#decimal> .
+<http://ex/r1> <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies> <<( <http://ex/a> <http://ex/knows> <http://ex/c> )>> .
+_:B4e5b30e8X2D9dc0X2D477aX2Da9b5X2D8d45ec1365c8 <http://ex/evidence> "line 42" .
+_:B4e5b30e8X2D9dc0X2D477aX2Da9b5X2D8d45ec1365c8 <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies> <<( <http://ex/a> <http://ex/calls> <http://ex/b> )>> .
+<http://ex/a> <http://ex/name> "A" .
+<http://ex/a> <http://ex/calls> <http://ex/b> .
+
+[200 application/n-triples]
+
+===== CONSTRUCT Accept: application/rdf+xml =====
+<rdf:RDF
+    xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+    xmlns:j.0="http://ex/" > 
+  <rdf:Description rdf:about="http://ex/r1">
+    <j.0:confidence rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">0.9</j.0:confidence>
+    <rdf:reifies rdf:parseType="Triple">
+      <rdf:Description rdf:about="http://ex/a">
+        <j.0:knows rdf:resource="http://ex/c"/>
+      </rdf:Description>
+    </rdf:reifies>
+  </rdf:Description>
+  <rdf:Description rdf:about="http://ex/x">
+    <j.0:says rdf:parseType="Triple">
+      <rdf:Description rdf:about="http://ex/a">
+        <j.0:likes rdf:resource="http://ex/d"/>
+      </rdf:Description>
+    </j.0:says>
+  </rdf:Description>
+  <rdf:Description rdf:nodeID="A0">
+    <j.0:evidence>line 42</j.0:evidence>
+    <rdf:reifies rdf:parseType="Triple">
+      <rdf:Description rdf:about="http://ex/a">
+        <j.0:calls rdf:resource="http://ex/b"/>
+      </rdf:Description>
+    </rdf:reifies>
+  </rdf:Description>
+  <rdf:Description rdf:about="http://ex/a">
+    <j.0:name>A</j.0:name>
+    <j.0:calls rdf:resource="http://ex/b"/>
+  </rdf:Description>
+</rdf:RDF>
+
+[200 application/rdf+xml]
+
+===== CONSTRUCT Accept: application/ld+json =====
+Failed to write output: Exception while writing JSON-LD 1.1
+
+[500 text/plain;charset=utf-8]
+
+===== CONSTRUCT Accept: application/trig =====
+<http://ex/x>  <http://ex/says>  <<( <http://ex/a> <http://ex/likes> <http://ex/d> )>> .
+
+<http://ex/r1>  <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies>
+                <<( <http://ex/a> <http://ex/knows> <http://ex/c> )>>;
+        <http://ex/confidence>  0.9 .
+
+[ <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies>
+          <<( <http://ex/a> <http://ex/calls> <http://ex/b> )>>;
+  <http://ex/evidence>  "line 42"
+] .
+
+<http://ex/a>  <http://ex/calls>  <http://ex/b>;
+        <http://ex/name>   "A" .
+
+[200 application/trig]
+
+===== CONSTRUCT Accept: application/n-quads =====
+<http://ex/x> <http://ex/says> <<( <http://ex/a> <http://ex/likes> <http://ex/d> )>> .
+<http://ex/r1> <http://ex/confidence> "0.9"^^<http://www.w3.org/2001/XMLSchema#decimal> .
+<http://ex/r1> <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies> <<( <http://ex/a> <http://ex/knows> <http://ex/c> )>> .
+_:B4e5b30e8X2D9dc0X2D477aX2Da9b5X2D8d45ec1365c8 <http://ex/evidence> "line 42" .
+_:B4e5b30e8X2D9dc0X2D477aX2Da9b5X2D8d45ec1365c8 <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies> <<( <http://ex/a> <http://ex/calls> <http://ex/b> )>> .
+<http://ex/a> <http://ex/name> "A" .
+<http://ex/a> <http://ex/calls> <http://ex/b> .
+
+[200 application/n-quads]
+
+===== CONSTRUCT Accept: <none> =====
+<http://ex/x>  <http://ex/says>  <<( <http://ex/a> <http://ex/likes> <http://ex/d> )>> .
+
+<http://ex/r1>  <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies>
+                <<( <http://ex/a> <http://ex/knows> <http://ex/c> )>>;
+        <http://ex/confidence>  0.9 .
+
+[ <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies>
+          <<( <http://ex/a> <http://ex/calls> <http://ex/b> )>>;
+  <http://ex/evidence>  "line 42"
+] .
+
+<http://ex/a>  <http://ex/calls>  <http://ex/b>;
+        <http://ex/name>   "A" .
+
+[200 text/turtle]
+
+===== DESCRIBE <http://ex/a> FROM <http://ex/g> (turtle) =====
+<http://ex/a>  <http://ex/calls>  <http://ex/b>;
+        <http://ex/name>   "A" .
+
+[200 text/turtle]
+
+===== DESCRIBE <http://ex/r1> FROM <http://ex/g> (turtle) =====
+<http://ex/r1>  <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies>
+                <<( <http://ex/a> <http://ex/knows> <http://ex/c> )>>;
+        <http://ex/confidence>  0.9 .
+
+[200 text/turtle]
+
+===== GSP GET graph Accept: text/turtle =====
+<http://ex/a>  <http://ex/calls>  <http://ex/b>;
+        <http://ex/name>   "A" .
+
+[ <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies>
+          <<( <http://ex/a> <http://ex/calls> <http://ex/b> )>>;
+  <http://ex/evidence>  "line 42"
+] .
+
+<http://ex/r1>  <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies>
+                <<( <http://ex/a> <http://ex/knows> <http://ex/c> )>>;
+        <http://ex/confidence>  0.9 .
+
+<http://ex/x>  <http://ex/says>  <<( <http://ex/a> <http://ex/likes> <http://ex/d> )>> .
+
+[200 text/turtle]
+
+===== GSP GET graph Accept: application/n-triples =====
+<http://ex/a> <http://ex/calls> <http://ex/b> .
+<http://ex/a> <http://ex/name> "A" .
+_:B4e5b30e8X2D9dc0X2D477aX2Da9b5X2D8d45ec1365c8 <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies> <<( <http://ex/a> <http://ex/calls> <http://ex/b> )>> .
+_:B4e5b30e8X2D9dc0X2D477aX2Da9b5X2D8d45ec1365c8 <http://ex/evidence> "line 42" .
+<http://ex/r1> <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies> <<( <http://ex/a> <http://ex/knows> <http://ex/c> )>> .
+<http://ex/r1> <http://ex/confidence> "0.9"^^<http://www.w3.org/2001/XMLSchema#decimal> .
+<http://ex/x> <http://ex/says> <<( <http://ex/a> <http://ex/likes> <http://ex/d> )>> .
+
+[200 application/n-triples]
+
+===== GSP GET graph Accept: application/rdf+xml =====
+<rdf:RDF
+    xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+    xmlns:j.0="http://ex/" > 
+  <rdf:Description rdf:about="http://ex/r1">
+    <rdf:reifies rdf:parseType="Triple">
+      <rdf:Description rdf:about="http://ex/a">
+        <j.0:knows rdf:resource="http://ex/c"/>
+      </rdf:Description>
+    </rdf:reifies>
+    <j.0:confidence rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">0.9</j.0:confidence>
+  </rdf:Description>
+  <rdf:Description rdf:about="http://ex/x">
+    <j.0:says rdf:parseType="Triple">
+      <rdf:Description rdf:about="http://ex/a">
+        <j.0:likes rdf:resource="http://ex/d"/>
+      </rdf:Description>
+    </j.0:says>
+  </rdf:Description>
+  <rdf:Description rdf:nodeID="A0">
+    <rdf:reifies rdf:parseType="Triple">
+      <rdf:Description rdf:about="http://ex/a">
+        <j.0:calls rdf:resource="http://ex/b"/>
+      </rdf:Description>
+    </rdf:reifies>
+    <j.0:evidence>line 42</j.0:evidence>
+  </rdf:Description>
+  <rdf:Description rdf:about="http://ex/a">
+    <j.0:calls rdf:resource="http://ex/b"/>
+    <j.0:name>A</j.0:name>
+  </rdf:Description>
+</rdf:RDF>
+
+[200 application/rdf+xml]
+
+===== GSP GET graph Accept: application/ld+json =====
+Failed to write output: Exception while writing JSON-LD 1.1
+
+[406 text/plain;charset=utf-8]
+
+===== GSP GET graph Accept: text/turtle; version=1.2 =====
+<http://ex/a>  <http://ex/calls>  <http://ex/b>;
+        <http://ex/name>   "A" .
+
+[ <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies>
+          <<( <http://ex/a> <http://ex/calls> <http://ex/b> )>>;
+  <http://ex/evidence>  "line 42"
+] .
+
+<http://ex/r1>  <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies>
+                <<( <http://ex/a> <http://ex/knows> <http://ex/c> )>>;
+        <http://ex/confidence>  0.9 .
+
+<http://ex/x>  <http://ex/says>  <<( <http://ex/a> <http://ex/likes> <http://ex/d> )>> .
+
+[200 text/turtle]
+
+===== GSP GET graph Accept: text/turtle; version=1.1 =====
+<http://ex/a>  <http://ex/calls>  <http://ex/b>;
+        <http://ex/name>   "A" .
+
+[ <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies>
+          <<( <http://ex/a> <http://ex/calls> <http://ex/b> )>>;
+  <http://ex/evidence>  "line 42"
+] .
+
+<http://ex/r1>  <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies>
+                <<( <http://ex/a> <http://ex/knows> <http://ex/c> )>>;
+        <http://ex/confidence>  0.9 .
+
+<http://ex/x>  <http://ex/says>  <<( <http://ex/a> <http://ex/likes> <http://ex/d> )>> .
+
+[200 text/turtle]
+
+===== GSP GET graph Accept: <none> =====
+<http://ex/a>  <http://ex/calls>  <http://ex/b>;
+        <http://ex/name>   "A" .
+
+[ <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies>
+          <<( <http://ex/a> <http://ex/calls> <http://ex/b> )>>;
+  <http://ex/evidence>  "line 42"
+] .
+
+<http://ex/r1>  <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies>
+                <<( <http://ex/a> <http://ex/knows> <http://ex/c> )>>;
+        <http://ex/confidence>  0.9 .
+
+<http://ex/x>  <http://ex/says>  <<( <http://ex/a> <http://ex/likes> <http://ex/d> )>> .
+
+[200 text/turtle]
+
+===== GSP GET whole dataset as TriG / N-Quads =====
+<http://ex/g> {
+    <http://ex/a>  <http://ex/calls>  <http://ex/b>;
+            <http://ex/name>   "A" .
+    
+    [ <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies>
+              <<( <http://ex/a> <http://ex/calls> <http://ex/b> )>>;
+      <http://ex/evidence>  "line 42"
+    ] .
+    
+    <http://ex/r1>  <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies>
+                    <<( <http://ex/a> <http://ex/knows> <http://ex/c> )>>;
+            <http://ex/confidence>  0.9 .
+    
+    <http://ex/x>  <http://ex/says>  <<( <http://ex/a> <http://ex/likes> <http://ex/d> )>> .
+}
+
+[200 application/trig]
+<http://ex/a> <http://ex/calls> <http://ex/b> <http://ex/g> .
+<http://ex/a> <http://ex/name> "A" <http://ex/g> .
+_:B4e5b30e8X2D9dc0X2D477aX2Da9b5X2D8d45ec1365c8 <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies> <<( <http://ex/a> <http://ex/calls> <http://ex/b> )>> <http://ex/g> .
+_:B4e5b30e8X2D9dc0X2D477aX2Da9b5X2D8d45ec1365c8 <http://ex/evidence> "line 42" <http://ex/g> .
+<http://ex/r1> <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies> <<( <http://ex/a> <http://ex/knows> <http://ex/c> )>> <http://ex/g> .
+<http://ex/r1> <http://ex/confidence> "0.9"^^<http://www.w3.org/2001/XMLSchema#decimal> <http://ex/g> .
+<http://ex/x> <http://ex/says> <<( <http://ex/a> <http://ex/likes> <http://ex/d> )>> <http://ex/g> .
+
+[200 application/n-quads]

@@ -167,8 +167,9 @@ helper for seeding schema or background graphs at startup. A single resource is 
 `resource.Write(stream, RdfSerializationFormat.JsonLd)`: its own values, mapped and unmapped, with
 linked resources as links.
 
-> The Fuseki backend runs the same store test suite as Virtuoso and GraphDB and passes it in full.
-> It needs Fuseki 5.1.0 or newer: Jena 4.x answers HTTP 500 to any query mentioning a `urn:uuid:`
+> The Fuseki backend runs the same store test suite as Virtuoso and GraphDB and passes it in full, on
+> Fuseki 6.4.0 and 5.1.0. Use Fuseki 6 for a new server: support for Fuseki 5 will end in a later release.
+> Fuseki 4 does not work: Jena 4.x answers HTTP 500 to any query mentioning a `urn:uuid:`
 > IRI, which is what `Model.CreateResource()` mints by default. Inferencing is not supported —
 > Fuseki has no per-query inference switch.
 

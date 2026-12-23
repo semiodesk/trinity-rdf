@@ -49,7 +49,7 @@ from collections import defaultdict
 
 from changed_lines import (MAX_ANNOTATIONS, added_lines, annotate, hunks, is_product_source, known_files,
                            ranges, repo_root)
-from stores import adapter_dir, adapter_of
+from stores import adapter, adapter_dir, adapter_of
 
 FLOOR = 78.0
 
@@ -110,7 +110,7 @@ def load_stores(directory, root, files):
             outcome = "unknown" if count else "not run"
 
         # Another adapter's lines in this report were loaded, not exercised; its own suite measures it.
-        hits = {k: v for k, v in hits.items() if adapter_of(k[1]) in (None, store)}
+        hits = {k: v for k, v in hits.items() if adapter_of(k[1]) in (None, adapter(store))}
         stores[store] = (outcome, hits)
     return stores
 

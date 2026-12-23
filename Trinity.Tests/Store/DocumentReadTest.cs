@@ -205,6 +205,18 @@ namespace Semiodesk.Trinity.Tests.Store
             old.AddProperty(P, "old");
             old.Commit();
 
+            WithDocumentAtAnAddress("<http://example.org/new> <http://example.org/p> \"new\" .", address =>
+                Assert.AreEqual(Model1.Uri, Store.Read(Model1.Uri, address, RdfSerializationFormat.Turtle, update)));
+
+            Assert.AreEqual(update ? 2 : 1, Count(Model1));
+            Assert.IsTrue(Model1.ContainsResource(new Uri("http://example.org/new")));
+        }
+
+        /// <summary>
+        /// Serves a Turtle document once, on an address of its own.
+        /// </summary>
+        private static void WithDocumentAtAnAddress(string document, Action<Uri> read)
+        {
             var listener = new HttpListener();
             var address = new Uri($"http://localhost:{GetFreePort()}/document.ttl");
 
@@ -216,23 +228,67 @@ namespace Semiodesk.Trinity.Tests.Store
                 var answer = Task.Run(() =>
                 {
                     HttpListenerResponse response = listener.GetContext().Response;
-                    byte[] body = Encoding.UTF8.GetBytes("<http://example.org/new> <http://example.org/p> \"new\" .");
+                    byte[] body = Encoding.UTF8.GetBytes(document);
 
                     response.ContentType = "text/turtle";
                     response.OutputStream.Write(body, 0, body.Length);
                     response.Close();
                 });
 
-                Assert.AreEqual(Model1.Uri, Store.Read(Model1.Uri, address, RdfSerializationFormat.Turtle, update));
+                read(address);
+
                 Assert.IsTrue(answer.Wait(TimeSpan.FromSeconds(10)));
             }
             finally
             {
                 listener.Close();
             }
+        }
 
-            Assert.AreEqual(update ? 2 : 1, Count(Model1));
-            Assert.IsTrue(Model1.ContainsResource(new Uri("http://example.org/new")));
+        private static readonly TestCaseData[] RdfStarDocuments =
+        {
+            new TestCaseData(RdfSerializationFormat.Turtle, "<urn:a> <urn:calls> <urn:b> {| <urn:evidence> \"x\" ; <urn:confidence> 0.9 |} .").SetArgDisplayNames("Turtle", "annotation"),
+            new TestCaseData(RdfSerializationFormat.Turtle, "<< <urn:a> <urn:calls> <urn:b> >> <urn:evidence> \"x\" .").SetArgDisplayNames("Turtle", "subject"),
+            new TestCaseData(RdfSerializationFormat.Turtle, "<urn:c> <urn:says> << <urn:a> <urn:calls> <urn:b> >> .").SetArgDisplayNames("Turtle", "object"),
+            new TestCaseData(RdfSerializationFormat.NTriples, "<< <urn:a> <urn:calls> <urn:b> >> <urn:evidence> \"x\" .").SetArgDisplayNames("NTriples", "subject"),
+            new TestCaseData(RdfSerializationFormat.Trig, "<urn:g> { <urn:a> <urn:calls> <urn:b> {| <urn:evidence> \"x\" |} }").SetArgDisplayNames("Trig", "annotation"),
+        };
+
+        /// <summary>
+        /// A document in the RDF-star syntax is refused from every source, and the graph stays as it was.
+        /// </summary>
+        /// <remarks>
+        /// RDF 1.2 gives the same text another meaning than dotNetRDF does (ADR-0055). Added to Fuseki 6, the two
+        /// facts of the first document became two unrelated reifiers, with no error.
+        /// </remarks>
+        [TestCaseSource(nameof(RdfStarDocuments))]
+        public void ADocumentInTheRdfStarSyntaxIsRefused(RdfSerializationFormat format, string document)
+        {
+            var old = Model1.CreateResource(BaseUri.GetUriRef("old"));
+            old.AddProperty(P, "old");
+            old.Commit();
+
+            void IsRefused(string source, TestDelegate read)
+            {
+                var e = Assert.Throws<NotSupportedException>(read, source);
+
+                StringAssert.Contains("urn:calls", e.Message, source);
+                Assert.AreEqual(1, Count(Model1), $"From a {source}, the graph is as it was.");
+                Assert.IsTrue(Store.GetModel(new Uri("urn:g")).IsEmpty, source);
+            }
+
+            foreach (bool update in new[] { true, false })
+            {
+                IsRefused("string", () => Read(document, Model1.Uri, format, update, fromStream: false));
+                IsRefused("stream", () => Read(document, Model1.Uri, format, update, fromStream: true));
+                IsRefused("file", () => ReadFile("document", document, format, update));
+
+                if (format == RdfSerializationFormat.Turtle)
+                {
+                    WithDocumentAtAnAddress(document, address =>
+                        IsRefused("web address", () => Store.Read(Model1.Uri, address, format, update)));
+                }
+            }
         }
 
         /// <summary>

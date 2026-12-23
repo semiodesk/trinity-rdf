@@ -1,0 +1,215 @@
+
+===== seed =====
+204
+
+===== CONSTRUCT, Accept: text/turtle =====
+<http://ex/s> <http://ex/says> <<( <http://ex/a> <http://ex/name> "A\"q"@en )>> ;
+	<http://ex/nested> <<( <http://ex/a> <http://ex/p> <<( <http://ex/b> <http://ex/q> 1 )>> )>> .
+<http://ex/r1> <http://ex/confidence> 0.9 ;
+	<http://ex/evidence> "x" ;
+	<http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies> <<( <http://ex/a> <http://ex/calls> <http://ex/b> )>> .
+<http://ex/a> <http://ex/calls> <http://ex/b> ;
+	<http://ex/label> "d"@en--ltr .
+
+[200 text/turtle]
+
+===== Graph Store GET, Accept: text/turtle =====
+<http://ex/s> <http://ex/says> <<( <http://ex/a> <http://ex/name> "A\"q"@en )>> ;
+	<http://ex/nested> <<( <http://ex/a> <http://ex/p> <<( <http://ex/b> <http://ex/q> 1 )>> )>> .
+<http://ex/r1> <http://ex/confidence> 0.9 ;
+	<http://ex/evidence> "x" ;
+	<http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies> <<( <http://ex/a> <http://ex/calls> <http://ex/b> )>> .
+<http://ex/a> <http://ex/calls> <http://ex/b> ;
+	<http://ex/label> "d"@en--ltr .
+
+[200 text/turtle]
+
+===== CONSTRUCT, Accept: application/n-triples =====
+<http://ex/s> <http://ex/says> <<( <http://ex/a> <http://ex/name> "A\"q"@en )>> .
+<http://ex/s> <http://ex/nested> <<( <http://ex/a> <http://ex/p> <<( <http://ex/b> <http://ex/q> "1"^^<http://www.w3.org/2001/XMLSchema#integer> )>> )>> .
+<http://ex/r1> <http://ex/confidence> "0.9"^^<http://www.w3.org/2001/XMLSchema#decimal> .
+<http://ex/r1> <http://ex/evidence> "x" .
+<http://ex/r1> <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies> <<( <http://ex/a> <http://ex/calls> <http://ex/b> )>> .
+<http://ex/a> <http://ex/calls> <http://ex/b> .
+<http://ex/a> <http://ex/label> "d"@en--ltr .
+
+[200 application/n-triples]
+
+===== Graph Store GET, Accept: application/n-triples =====
+<http://ex/s> <http://ex/says> <<( <http://ex/a> <http://ex/name> "A\"q"@en )>> .
+<http://ex/s> <http://ex/nested> <<( <http://ex/a> <http://ex/p> <<( <http://ex/b> <http://ex/q> "1"^^<http://www.w3.org/2001/XMLSchema#integer> )>> )>> .
+<http://ex/r1> <http://ex/confidence> "0.9"^^<http://www.w3.org/2001/XMLSchema#decimal> .
+<http://ex/r1> <http://ex/evidence> "x" .
+<http://ex/r1> <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies> <<( <http://ex/a> <http://ex/calls> <http://ex/b> )>> .
+<http://ex/a> <http://ex/calls> <http://ex/b> .
+<http://ex/a> <http://ex/label> "d"@en--ltr .
+
+[200 application/n-triples]
+
+===== CONSTRUCT, Accept: application/trig =====
+<http://ex/s> <http://ex/says> <<( <http://ex/a> <http://ex/name> "A\"q"@en )>> ;
+	<http://ex/nested> <<( <http://ex/a> <http://ex/p> <<( <http://ex/b> <http://ex/q> 1 )>> )>> .
+<http://ex/r1> <http://ex/confidence> 0.9 ;
+	<http://ex/evidence> "x" ;
+	<http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies> <<( <http://ex/a> <http://ex/calls> <http://ex/b> )>> .
+<http://ex/a> <http://ex/calls> <http://ex/b> ;
+	<http://ex/label> "d"@en--ltr .
+
+[200 application/trig]
+
+===== Graph Store GET, Accept: application/trig =====
+<http://ex/s> <http://ex/says> <<( <http://ex/a> <http://ex/name> "A\"q"@en )>> ;
+	<http://ex/nested> <<( <http://ex/a> <http://ex/p> <<( <http://ex/b> <http://ex/q> 1 )>> )>> .
+<http://ex/r1> <http://ex/confidence> 0.9 ;
+	<http://ex/evidence> "x" ;
+	<http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies> <<( <http://ex/a> <http://ex/calls> <http://ex/b> )>> .
+<http://ex/a> <http://ex/calls> <http://ex/b> ;
+	<http://ex/label> "d"@en--ltr .
+
+[200 application/trig]
+
+===== CONSTRUCT, Accept: application/n-quads =====
+<http://ex/s> <http://ex/says> <<( <http://ex/a> <http://ex/name> "A\"q"@en )>> .
+<http://ex/s> <http://ex/nested> <<( <http://ex/a> <http://ex/p> <<( <http://ex/b> <http://ex/q> "1"^^<http://www.w3.org/2001/XMLSchema#integer> )>> )>> .
+<http://ex/r1> <http://ex/confidence> "0.9"^^<http://www.w3.org/2001/XMLSchema#decimal> .
+<http://ex/r1> <http://ex/evidence> "x" .
+<http://ex/r1> <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies> <<( <http://ex/a> <http://ex/calls> <http://ex/b> )>> .
+<http://ex/a> <http://ex/calls> <http://ex/b> .
+<http://ex/a> <http://ex/label> "d"@en--ltr .
+
+[200 application/n-quads]
+
+===== Graph Store GET, Accept: application/n-quads =====
+<http://ex/s> <http://ex/says> <<( <http://ex/a> <http://ex/name> "A\"q"@en )>> .
+<http://ex/s> <http://ex/nested> <<( <http://ex/a> <http://ex/p> <<( <http://ex/b> <http://ex/q> "1"^^<http://www.w3.org/2001/XMLSchema#integer> )>> )>> .
+<http://ex/r1> <http://ex/confidence> "0.9"^^<http://www.w3.org/2001/XMLSchema#decimal> .
+<http://ex/r1> <http://ex/evidence> "x" .
+<http://ex/r1> <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies> <<( <http://ex/a> <http://ex/calls> <http://ex/b> )>> .
+<http://ex/a> <http://ex/calls> <http://ex/b> .
+<http://ex/a> <http://ex/label> "d"@en--ltr .
+
+[200 application/n-quads]
+
+===== CONSTRUCT, Accept: application/rdf+xml =====
+<?xml version="1.0" encoding="UTF-8"?>
+<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:its="http://www.w3.org/2005/11/its">
+	<rdf:Description rdf:about="http://ex/s">
+		<says xmlns="http://ex/" rdf:version="1.2" rdf:parseType="Triple">
+			<rdf:Description rdf:about="http://ex/a">
+				<name xmlns="http://ex/" xml:lang="en">A&quot;q</name>
+			</rdf:Description>
+		</says>
+		<nested xmlns="http://ex/" rdf:version="1.2" rdf:parseType="Triple">
+			<rdf:Description rdf:about="http://ex/a">
+				<p xmlns="http://ex/" rdf:version="1.2" rdf:parseType="Triple">
+					<rdf:Description rdf:about="http://ex/b">
+						<q xmlns="http://ex/" rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</q>
+					</rdf:Description>
+				</p>
+			</rdf:Description>
+		</nested>
+	</rdf:Description>
+	<rdf:Description rdf:about="http://ex/r1">
+		<confidence xmlns="http://ex/" rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">0.9</confidence>
+		<evidence xmlns="http://ex/">x</evidence>
+		<rdf:reifies rdf:version="1.2" rdf:parseType="Triple">
+			<rdf:Description rdf:about="http://ex/a">
+				<calls xmlns="http://ex/" rdf:resource="http://ex/b"/>
+			</rdf:Description>
+		</rdf:reifies>
+	</rdf:Description>
+	<rdf:Description rdf:about="http://ex/a">
+		<calls xmlns="http://ex/" rdf:resource="http://ex/b"/>
+		<label xmlns="http://ex/" xml:lang="en" rdf:version="1.2-basic" its:version="2.0" its:dir="ltr">d</label>
+	</rdf:Description>
+</rdf:RDF>
+[200 application/rdf+xml]
+
+===== Graph Store GET, Accept: application/rdf+xml =====
+<?xml version="1.0" encoding="UTF-8"?>
+<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:its="http://www.w3.org/2005/11/its">
+	<rdf:Description rdf:about="http://ex/s">
+		<says xmlns="http://ex/" rdf:version="1.2" rdf:parseType="Triple">
+			<rdf:Description rdf:about="http://ex/a">
+				<name xmlns="http://ex/" xml:lang="en">A&quot;q</name>
+			</rdf:Description>
+		</says>
+		<nested xmlns="http://ex/" rdf:version="1.2" rdf:parseType="Triple">
+			<rdf:Description rdf:about="http://ex/a">
+				<p xmlns="http://ex/" rdf:version="1.2" rdf:parseType="Triple">
+					<rdf:Description rdf:about="http://ex/b">
+						<q xmlns="http://ex/" rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</q>
+					</rdf:Description>
+				</p>
+			</rdf:Description>
+		</nested>
+	</rdf:Description>
+	<rdf:Description rdf:about="http://ex/r1">
+		<confidence xmlns="http://ex/" rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">0.9</confidence>
+		<evidence xmlns="http://ex/">x</evidence>
+		<rdf:reifies rdf:version="1.2" rdf:parseType="Triple">
+			<rdf:Description rdf:about="http://ex/a">
+				<calls xmlns="http://ex/" rdf:resource="http://ex/b"/>
+			</rdf:Description>
+		</rdf:reifies>
+	</rdf:Description>
+	<rdf:Description rdf:about="http://ex/a">
+		<calls xmlns="http://ex/" rdf:resource="http://ex/b"/>
+		<label xmlns="http://ex/" xml:lang="en" rdf:version="1.2-basic" its:version="2.0" its:dir="ltr">d</label>
+	</rdf:Description>
+</rdf:RDF>
+[200 application/rdf+xml]
+
+===== CONSTRUCT, Accept: application/ld+json =====
+JSON-LD does not support RDF 1.2 yet
+[200 application/ld+json]
+
+===== Graph Store GET, Accept: application/ld+json =====
+JSON-LD does not support RDF 1.2 yet
+[200 application/ld+json]
+
+===== DESCRIBE <:a> (are reifiers included?) =====
+<http://ex/a> <http://ex/calls> <http://ex/b> .
+<http://ex/a> <http://ex/label> "d"@en--ltr .
+
+[200 application/n-triples]
+
+===== DESCRIBE <:r1> =====
+<http://ex/r1> <http://ex/confidence> "0.9"^^<http://www.w3.org/2001/XMLSchema#decimal> .
+<http://ex/r1> <http://ex/evidence> "x" .
+<http://ex/r1> <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies> <<( <http://ex/a> <http://ex/calls> <http://ex/b> )>> .
+
+[200 application/n-triples]
+
+===== SELECT, JSON =====
+{"head":{"vars":["s","o"]},"results":{"bindings":[{"s":{"type":"uri","value":"http://ex/s"},"o":{"type":"triple","value":{"subject":{"type":"uri","value":"http://ex/a"},"predicate":{"type":"uri","value":"http://ex/name"},"object":{"type":"literal","value":"A\"q","xml:lang":"en"}}}},{"s":{"type":"uri","value":"http://ex/s"},"o":{"type":"triple","value":{"subject":{"type":"uri","value":"http://ex/a"},"predicate":{"type":"uri","value":"http://ex/p"},"object":{"type":"triple","value":{"subject":{"type":"uri","value":"http://ex/b"},"predicate":{"type":"uri","value":"http://ex/q"},"object":{"type":"literal","value":"1","datatype":"http://www.w3.org/2001/XMLSchema#integer"}}}}}},{"s":{"type":"uri","value":"http://ex/r1"},"o":{"type":"triple","value":{"subject":{"type":"uri","value":"http://ex/a"},"predicate":{"type":"uri","value":"http://ex/calls"},"object":{"type":"uri","value":"http://ex/b"}}}}]}}
+[200 application/sparql-results+json]
+
+===== uploads (POST /store) =====
+  N-Triples <<( )>> as object                                  201 
+  N-Triples <<( )>> without inner spaces                       204 
+  N-Triples triple term as subject                             400 Parser error at line 1 between columns 1 and 4: The subject of a triple must be an IRI or a blank node
+  Turtle annotation, one block two facts                       204 
+  Turtle <<( )>>                                               204 
+  Turtle << s p o >> (reified)                                 204 
+  TriG <<( )>> in a graph block                                400 Named graphs are not allowed
+
+===== what the uploads stored =====
+<http://ex/r> <http://ex/p> <<( <http://ex/a> <http://ex/b> <http://ex/c> )>> .
+<http://ex/c> <http://ex/calls> <http://ex/d> .
+_:f12abddab20fefa57f7aa542df7f2038 <http://ex/e> "i" .
+_:f12abddab20fefa57f7aa542df7f2038 <http://ex/f> "1"^^<http://www.w3.org/2001/XMLSchema#integer> .
+_:f12abddab20fefa57f7aa542df7f2038 <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies> <<( <http://ex/c> <http://ex/calls> <http://ex/d> )>> .
+_:ffd22c5120757a2ed8be5ed86f039a2c <http://ex/p> <http://ex/r> .
+_:ffd22c5120757a2ed8be5ed86f039a2c <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies> <<( <http://ex/a> <http://ex/b> <http://ex/c> )>> .
+
+[200 application/n-triples]
+
+===== token spacing =====
+  <<( ?a ?b ?c )>>           200
+  << ( ?a ?b ?c ) >>         400
+  <<( ?a ?b ?c ) >>          400
+  {| ?a ?b |}                200
+  { | ?a ?b | }              400
+  ~ ?r                       200
+  ~?r                        200

@@ -225,9 +225,6 @@ namespace Semiodesk.Trinity
                 case IBlankNode blank:
                     return BlankNode(blank);
 
-                case ITripleNode quoted when _format == RdfSerializationFormat.Trig:
-                    return $"<< {Term(quoted.Triple.Subject)} {Term(quoted.Triple.Predicate)} {Term(quoted.Triple.Object)} >>";
-
                 case IGraphLiteralNode formula when _format == RdfSerializationFormat.N3:
                     return "{ " + string.Concat(formula.SubGraph.Triples.Select(
                         t => $"{Term(t.Subject)} {Term(t.Predicate)} {Term(t.Object)} . ")) + "}";

@@ -1,0 +1,135 @@
+
+===== Fuseki 6.3.0 (Jena 6.3.0), in-memory dataset =====
+  clear                                                    204
+  INSERT 1.2 triple term   :x :says <<( :a :b :c )>>       204
+  INSERT 1.2 annotation    :a :b :c {| :e 'x' |}           204
+  INSERT 1.2 named reifier :a :b :d ~ :r {| :e 'y' |}      204
+  INSERT << :a :b :f >> :e 'z'  (CG subject | 1.2 reifier) 204
+  INSERT base direction    'x'@en--ltr                     204
+  what was stored (TSV)                                    200
+      ?s	?p	?o
+      <http://ex/a>	<http://ex/b>	<http://ex/c>
+      <http://ex/a>	<http://ex/b>	<http://ex/d>
+      _:B1526e0eeX2D8ccfX2D4c71X2Db78dX2D386cf2f03efb	<http://ex/e>	"x"
+      _:B470eb88fX2Dcd03X2D46d4X2Dae4bX2D8e66cfa14bcf	<http://ex/e>	"z"
+      <http://ex/r>	<http://ex/e>	"y"
+      <http://ex/a>	<http://ex/label>	"x"@en--ltr
+      <http://ex/x>	<http://ex/says>	<<( <http://ex/a> <http://ex/b> <http://ex/c> )>>
+      _:B1526e0eeX2D8ccfX2D4c71X2Db78dX2D386cf2f03efb	<http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies>	<<( <http://ex/a> <http://ex/b> <http://ex/c> )>>
+      _:B470eb88fX2Dcd03X2D46d4X2Dae4bX2D8e66cfa14bcf	<http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies>	<<( <http://ex/a> <http://ex/b> <http://ex/f> )>>
+      <http://ex/r>	<http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies>	<<( <http://ex/a> <http://ex/b> <http://ex/d> )>>
+  JSON encoding of one row holding a triple                200
+      { "head": {
+          "vars": [ "s" , "o" ]
+        } ,
+        "results": {
+          "bindings": [
+            { 
+              "s": { "type": "uri" , "value": "http://ex/r" } ,
+              "o": {
+                "type": "triple" , 
+                "value": {
+                  "subject":  { "type": "uri" , "value": "http://ex/a" } ,
+                  "predicate": { "type": "uri" , "value": "http://ex/b" } ,
+  COUNT of ?r rdf:reifies ?t FILTER(isTRIPLE(?t))          200
+      ?n
+      3
+  cleanup                                                  204
+
+===== Fuseki 5.1.0 (stain/jena-fuseki:5.1.0, the pinned image) =====
+  clear                                                    204
+  INSERT 1.2 triple term   :x :says <<( :a :b :c )>>       400  Encountered " "(" "( "" at line 1, column 128.Was expecting one of:  ...  ...  ...  ...  ...  ... "true" ... "false" ...  ...  ...  ...  ...  ...  ...  ...  ...  ...  ...
+  INSERT 1.2 annotation    :a :b :c {| :e 'x' |}           204
+  INSERT 1.2 named reifier :a :b :d ~ :r {| :e 'y' |}      400  Encountered " "~" "~ "" at line 1, column 126.Was expecting one of: "}" ... ";" ... "," ... "." ... "{|" ... "." ... 
+  INSERT << :a :b :f >> :e 'z'  (CG subject | 1.2 reifier) 204
+  INSERT base direction    'x'@en--ltr                     400  Encountered " "-" "- "" at line 1, column 133.Was expecting one of: "}" ... ";" ... "," ... "." ... "{|" ... "." ... 
+  what was stored (TSV)                                    200
+      ?s	?p	?o
+      <http://ex/a>	<http://ex/b>	<http://ex/c>
+      << <http://ex/a> <http://ex/b> <http://ex/c> >>	<http://ex/e>	"x"
+      << <http://ex/a> <http://ex/b> <http://ex/f> >>	<http://ex/e>	"z"
+  JSON encoding of one row holding a triple                200
+      { "head": {
+          "vars": [ "s" , "o" ]
+        } ,
+        "results": {
+          "bindings": [
+            { 
+              "s": {
+                "type": "triple" , 
+                "value": {
+                  "subject":  { "type": "uri" , "value": "http://ex/a" } ,
+                  "predicate": { "type": "uri" , "value": "http://ex/b" } ,
+                  "object":   { "type": "uri" , "value": "http://ex/c" }
+  COUNT of ?r rdf:reifies ?t FILTER(isTRIPLE(?t))          200
+      ?n
+      0
+  cleanup                                                  204
+
+===== Oxigraph 0.5.5 =====
+  clear                                                    204
+  INSERT 1.2 triple term   :x :says <<( :a :b :c )>>       204
+  INSERT 1.2 annotation    :a :b :c {| :e 'x' |}           204
+  INSERT 1.2 named reifier :a :b :d ~ :r {| :e 'y' |}      204
+  INSERT << :a :b :f >> :e 'z'  (CG subject | 1.2 reifier) 204
+  INSERT base direction    'x'@en--ltr                     204
+  what was stored (TSV)                                    200
+      ?s	?p	?o
+      <http://ex/a>	<http://ex/b>	<http://ex/d>
+      <http://ex/a>	<http://ex/b>	<http://ex/c>
+      _:a76be271fd46164ae6052162ede86dc9	<http://ex/e>	"x"
+      _:fad871bf18c276e805fa0b5a199910a9	<http://ex/e>	"z"
+      <http://ex/r>	<http://ex/e>	"y"
+      <http://ex/a>	<http://ex/label>	"x"@en--ltr
+      <http://ex/x>	<http://ex/says>	<<( <http://ex/a> <http://ex/b> <http://ex/c> )>>
+      _:a76be271fd46164ae6052162ede86dc9	<http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies>	<<( <http://ex/a> <http://ex/b> <http://ex/c> )>>
+      _:fad871bf18c276e805fa0b5a199910a9	<http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies>	<<( <http://ex/a> <http://ex/b> <http://ex/f> )>>
+      <http://ex/r>	<http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies>	<<( <http://ex/a> <http://ex/b> <http://ex/d> )>>
+  JSON encoding of one row holding a triple                200
+      {"head":{"vars":["s","o"]},"results":{"bindings":[{"s":{"type":"uri","value":"http://ex/r"},"o":{"type":"triple","value":{"subject":{"type":"uri","value":"http://ex/a"},"predicate":{"type":"uri","value":"http://ex/b"},"object":{"type":"uri","value":"http://ex/d"}}}}]}}  COUNT of ?r rdf:reifies ?t FILTER(isTRIPLE(?t))          200
+      ?n
+      3
+  cleanup                                                  204
+
+===== GraphDB 10.8.0 =====
+  clear                                                    204
+  INSERT 1.2 triple term   :x :says <<( :a :b :c )>>       400  MALFORMED QUERY: Expected an RDF value here, found '(' [line 3]
+  INSERT 1.2 annotation    :a :b :c {| :e 'x' |}           400  MALFORMED QUERY: Expected '|', found ' ' [line 3]
+  INSERT 1.2 named reifier :a :b :d ~ :r {| :e 'y' |}      400  MALFORMED QUERY: Lexical error at line 1, column 126. Encountered: '126' (126),
+  INSERT << :a :b :f >> :e 'z'  (CG subject | 1.2 reifier) 204
+  INSERT base direction    'x'@en--ltr                     400  MALFORMED QUERY: Lexical error at line 1, column 138. Encountered: '32' (32), after prefix "ltr"
+  what was stored (TSV)                                    200
+      ?s	?p	?o
+      <urn:rdf4j:triple:PDw8aHR0cDovL2V4L2E-IDxodHRwOi8vZXgvYj4gPGh0dHA6Ly9leC9mPj4->	<http://ex/e>	z
+  JSON encoding of one row holding a triple                200
+      {
+        "head" : {
+          "vars" : [
+            "s",
+            "o"
+          ]
+        },
+        "results" : {
+          "bindings" : [
+            {
+              "s" : {
+                "type" : "uri",
+  COUNT of ?r rdf:reifies ?t FILTER(isTRIPLE(?t))          400
+      MALFORMED QUERY: Lexical error at line 1, column 162. Encountered: '40' (40), after prefix "isTRIPLE"
+  cleanup                                                  204
+
+===== Virtuoso 7.2.14 (/sparql-auth, digest dba) =====
+  clear                                                    200
+  INSERT 1.2 triple term   :x :says <<( :a :b :c )>>       400  Virtuoso 37000 Error SP030: SPARQL compiler, line 2: syntax error at ' PREFIX rdf:  INSERT DATA { GRAPH  { :x :says > } }
+  INSERT 1.2 annotation    :a :b :c {| :e 'x' |}           400  Virtuoso 37000 Error SP030: SPARQL compiler, line 2: syntax error at '{' before '|'SPARQL query:define sql:big-data-const 0PREFIX :  PREFIX rdf:  INSERT DATA { GRAPH  { :
+  INSERT 1.2 named reifier :a :b :d ~ :r {| :e 'y' |}      400  Virtuoso 37000 Error SP030: SPARQL compiler, line 0: Bad character '~' (0x7e) in SPARQL expression at '~'SPARQL query:define sql:big-data-const 0PREFIX :  PREFIX rdf:  IN
+  INSERT << :a :b :f >> :e 'z'  (CG subject | 1.2 reifier) 400  Virtuoso 37000 Error SP030: SPARQL compiler, line 2: syntax error at ' PREFIX rdf:  INSERT DATA { GRAPH  { > :e 'z' } }
+  INSERT base direction    'x'@en--ltr                     400  Virtuoso 37000 Error SP030: SPARQL compiler, line 2: syntax error at '-' before '-'SPARQL query:define sql:big-data-const 0PREFIX :  PREFIX rdf:  INSERT DATA { GRAPH  { :
+  what was stored (TSV)                                    200
+      ?s	?p	?o
+  JSON encoding of one row holding a triple                200
+      
+      { "head": { "link": [], "vars": ["s", "o"] },
+        "results": { "distinct": false, "ordered": true, "bindings": [ ] } }  COUNT of ?r rdf:reifies ?t FILTER(isTRIPLE(?t))          400
+      Virtuoso 37000 Error SP030: SPARQL compiler, line 2: syntax error at 'isTRIPLE'SPARQL query:define sql:big-data-const 0PREFIX : <http://ex/> PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> S
+  cleanup                                                  200

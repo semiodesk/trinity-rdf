@@ -1,0 +1,9 @@
+PREFIX sh:  <http://www.w3.org/ns/shacl#>
+PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+PREFIX :    <http://ex/>
+# 1. plain 1.1 shape: every Method needs a name (:b has none)
+:MethodShape a sh:NodeShape ; sh:targetClass :Method ;
+    sh:property [ sh:path :name ; sh:minCount 1 ] .
+# 2. a shape over reifiers, written with plain SHACL Core: everything that reifies something needs evidence
+:ReifierShape a sh:NodeShape ; sh:targetSubjectsOf rdf:reifies ;
+    sh:property [ sh:path :evidence ; sh:minCount 1 ] .

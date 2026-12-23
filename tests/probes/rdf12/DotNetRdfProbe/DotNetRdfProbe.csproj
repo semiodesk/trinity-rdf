@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Throwaway probe: what dotNetRDF itself does with RDF-star and RDF 1.2 input. No Trinity.
+       The version comes from Directory.Packages.props, so it probes whatever Trinity is pinned to. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="dotNetRdf.Core" />
+  </ItemGroup>
+</Project>

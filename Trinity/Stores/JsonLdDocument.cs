@@ -83,6 +83,8 @@ namespace Semiodesk.Trinity
 
             RequireJsonLd(format);
 
+            StoreBase.RequireNoTripleTerms(stream, graph.Triples, format, leaveOpen);
+
             // Built before anything is written, so a refused context leaves the stream as it was.
             JToken document = Build(graph, options);
 

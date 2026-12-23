@@ -209,8 +209,9 @@ jobs:
       # "which backends does this break?", not "does anything break?".
       fail-fast: false
       matrix:
-        # The same four as STORES in .github/scripts/stores.py, which the local check reads.
-        store: [ Fuseki, GraphDB, Oxigraph, Virtuoso ]
+        # The same as STORES in .github/scripts/stores.py, which the local check reads. Fuseki5 is the
+        # Fuseki suite on a Fuseki 5 server; Fuseki runs on 6.
+        store: [ Fuseki, Fuseki5, GraphDB, Oxigraph, Virtuoso ]
     steps:
       - uses: actions/checkout@v7
 
@@ -226,7 +227,7 @@ jobs:
       - name: Build
         run: dotnet build tests/Trinity.Tests.${{ matrix.store }}/Trinity.Tests.${{ matrix.store }}.csproj -c Release --no-restore
 
-      # Testcontainers pulls the pinned image (all four are pinned to a version tag) and binds the
+      # Testcontainers pulls the pinned image (each is pinned to a version tag) and binds the
       # service port to a random free host port, so nothing here depends on the runner's ports.
       #
       # --results-directory moves the TRX file as well as the coverage report, so the TRX upload below

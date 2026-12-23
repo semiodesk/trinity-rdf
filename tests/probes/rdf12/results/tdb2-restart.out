@@ -1,0 +1,16 @@
+# after 'docker restart': GET /tdb/data?graph=http://ex/g as N-Triples
+_:B4e5b30e8X2D9dc0X2D477aX2Da9b5X2D8d45ec1365c8 <http://ex/evidence> "line 42" .
+_:B4e5b30e8X2D9dc0X2D477aX2Da9b5X2D8d45ec1365c8 <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies> <<( <http://ex/a> <http://ex/calls> <http://ex/b> )>> .
+<http://ex/a> <http://ex/calls> <http://ex/b> .
+<http://ex/a> <http://ex/name> "A" .
+<http://ex/r1> <http://ex/confidence> "0.9"^^<http://www.w3.org/2001/XMLSchema#decimal> .
+<http://ex/r1> <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies> <<( <http://ex/a> <http://ex/knows> <http://ex/c> )>> .
+<http://ex/x> <http://ex/says> <<( <http://ex/a> <http://ex/likes> <http://ex/d> )>> .
+# graph http://ex/up9 (nested triple term, blank node and literal inside a triple term)
+<http://ex/x> <http://ex/says> <<( <http://ex/a> <http://ex/says> <<( <http://ex/b> <http://ex/age> "42"^^<http://www.w3.org/2001/XMLSchema#integer> )>> )>> .
+<http://ex/y> <http://ex/says> <<( _:Bf0b1e5cdbb77cec9d9dba29de7668855 <http://ex/name> "N"@en )>> .
+# graph http://ex/dir (base direction)
+<http://ex/a> <http://ex/label> "abc"@en--ltr .
+<http://ex/a> <http://ex/label> "def"@ar--rtl .
+<http://ex/a> <http://ex/label> "x"@en .
+# the in-memory dataset is gone, as expected: GET /mem/data?graph=http://ex/g -> 404

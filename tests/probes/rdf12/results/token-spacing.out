@@ -1,0 +1,20 @@
+# Is '<<(' one token? Jena 6.3.0, dataset mem
+seed [204]
+SELECT ?r { GRAPH <http://ex/tok> { ?r ?p <<( <http://ex/a> <http://ex/calls> <http://ex/b> )>> } }            -> 200 ?r <http://ex/r> 
+
+SELECT ?r { GRAPH <http://ex/tok> { ?r ?p << ( <http://ex/a> <http://ex/calls> <http://ex/b> ) >> } }          -> 400 Parse error: Encountered " "(" "( "" at line 1, column 46. 
+
+SELECT ?r { GRAPH <http://ex/tok> { ?r ?p <<(<http://ex/a> <http://ex/calls> <http://ex/b>)>> } }              -> 200 ?r <http://ex/r> 
+
+SELECT ?r { GRAPH <http://ex/tok> { ?r ?p <<( <http://ex/a> <http://ex/calls> <http://ex/b> ) >> } }           -> 400 Parse error: Encountered " ")" ") "" at line 1, column 93. 
+
+SELECT ?e { GRAPH <http://ex/tok> { <http://ex/a> <http://ex/calls> ?o { | <http://ex/evidence> ?e | } } }     -> 400 Parse error: Encountered " "|" "| "" at line 1, column 74. 
+
+SELECT ?e { GRAPH <http://ex/tok> { <http://ex/a> <http://ex/calls> ?o {| <http://ex/evidence> ?e |} } }       -> 200 ?e "e" 
+
+SELECT ?r { GRAPH <http://ex/tok> { <http://ex/a> <http://ex/calls> ?o ~ ?r } }                                -> 200 ?r <http://ex/r> 
+
+SELECT ?e { GRAPH <http://ex/tok> { << <http://ex/a> <http://ex/calls> ?o >> <http://ex/evidence> ?e } }       -> 200 ?e "e" 
+
+SELECT ?e { GRAPH <http://ex/tok> { < < <http://ex/a> <http://ex/calls> ?o > > <http://ex/evidence> ?e } }     -> 400 Parse error: Encountered " "<" "< "" at line 1, column 37. 
+

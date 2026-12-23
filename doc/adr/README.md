@@ -104,6 +104,7 @@ mapped/dynamic duality, models & groups, discovery, stores, and querying.
 | [0015](0015-modernize-target-frameworks-and-ci.md) | Modernize target frameworks, build, and CI | Proposed |
 | [0042](0042-staged-writes-and-accept.md) | Staged writes: the layered view as a working copy (accept/discard, materialization, conflicts) | Accepted (staging, materialization) / Proposed (merge, validation) |
 | [0048](0048-localized-literals-typed-containers.md) | Localized literals are typed containers, not ambient resource state (supersedes [0027](0027-localized-literals.md) on landing) | Proposed |
+| [0055](0055-rdf-1.2-triple-terms.md) | RDF 1.2 triple terms: a value type and an owned N-Triples codec, before any mapping, on Fuseki 6 and Oxigraph (extends [0052](0052-one-serializer-for-literals-and-iris.md)) | Accepted, in progress |
 
 ## Revival north star
 

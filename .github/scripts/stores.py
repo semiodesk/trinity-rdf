@@ -6,8 +6,12 @@ Usage: stores.py list
        stores.py images <store>          the container images that suite pins
 
 This is the one list of store suites. The `stores` matrix in .github/workflows/ci.yml must name the
-same four -- a matrix has to be literal YAML, so it cannot read this -- and tests/Trinity.Tests.Stardog
-is deliberately absent: it targets net472, is not in the solution, and has no provider behind it.
+same ones -- a matrix has to be literal YAML, so it cannot read this; test_stores.py compares them -- and
+tests/Trinity.Tests.Stardog is deliberately absent: it targets net472, is not in the solution, and has no
+provider behind it.
+
+Fuseki has two suites, one per server version. Fuseki5 compiles the Fuseki project's sources against a
+Fuseki 5 image, so it tests the same adapter and a change to either project's sources runs it.
 
 Which suites a change affects is a path table rather than a walk over the csproj ProjectReferences.
 The graph is seven projects, and the references are not a faithful picture of it: the Fuseki and
@@ -15,7 +19,7 @@ GraphDB test projects still reference other adapters that none of their code use
 run three suites for a Virtuoso-only change. Anything a store suite is compiled from runs it:
 
 - its adapter or its own test project runs that suite;
-- core, the generator, the shared fixtures in Trinity.Tests, or a root build input runs all four --
+- core, the generator, the shared fixtures in Trinity.Tests, or a root build input runs all of them --
   store-specific defects in core are the kind the in-memory suite cannot see.
 
 Changed paths come from `git diff --name-only`, not from diff hunks: the vendored
@@ -28,19 +32,32 @@ import sys
 
 from changed_lines import git, repo_root, untracked_files
 
-STORES = ("Fuseki", "GraphDB", "Oxigraph", "Virtuoso")
+STORES = ("Fuseki", "Fuseki5", "GraphDB", "Oxigraph", "Virtuoso")
+
+# Suites named differently from the adapter they test.
+ADAPTERS = {"Fuseki5": "Fuseki"}
 
 SHARED_DIRS = ("Trinity/", "Trinity.Generator/", "Trinity.Tests/")
 SHARED_FILES = ("Directory.Build.props", "Directory.Packages.props", "global.json", "NuGet.config")
 
 
+def adapter(store):
+    """The adapter a suite tests; for all but a second suite of one adapter, its own name."""
+    return ADAPTERS.get(store, store)
+
+
 def adapter_dir(store):
-    return f"Trinity.{store}/"
+    return f"Trinity.{adapter(store)}/"
+
+
+def test_dirs(store):
+    """The test projects a suite is compiled from: its own, and the one it shares sources with."""
+    return tuple(f"tests/Trinity.Tests.{s}/" for s in {store, adapter(store)})
 
 
 def adapter_of(path):
-    """The store whose adapter `path` belongs to, or None for shared code."""
-    return next((s for s in STORES if path.startswith(adapter_dir(s))), None)
+    """The adapter `path` belongs to, or None for shared code."""
+    return next((adapter(s) for s in STORES if path.startswith(adapter_dir(s))), None)
 
 
 def changed_paths(revision):
@@ -54,7 +71,7 @@ def affected(revision):
         if path.startswith(SHARED_DIRS) or path in SHARED_FILES:
             return list(STORES)
         for store in STORES:
-            if path.startswith((adapter_dir(store), f"tests/Trinity.Tests.{store}/")):
+            if path.startswith((adapter_dir(store),) + test_dirs(store)):
                 hit.add(store)
     return [s for s in STORES if s in hit]
 

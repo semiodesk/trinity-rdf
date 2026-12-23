@@ -10,7 +10,7 @@
 # It mirrors the `build`, `duplication`, `scripts` and `vulnerabilities` jobs in .github/workflows/ci.yml -- the suite list below
 # must stay in step with the Test step there -- and runs the `stores` job's suites that the change
 # affects (.github/scripts/stores.py decides which: any change to core or the shared fixtures affects
-# all four).
+# all of them).
 #
 # Store suites need Docker and their pinned images. When either is missing a suite is reported as not
 # run, and its adapter's lines as not measured, rather than failing the check: CI runs it regardless,
