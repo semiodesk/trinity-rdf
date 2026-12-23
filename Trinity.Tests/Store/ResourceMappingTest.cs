@@ -1777,7 +1777,16 @@ namespace Semiodesk.Trinity.Tests.Store
                 .ToList();
 
             CollectionAssert.AreEquivalent(new[] { plain, typed, committed }, optional.Select(c => c.Uri));
+
+            // The answers above hold for a lookup of both spellings on every store. A lookup of one is faster on
+            // Oxigraph and right only where the store holds one term per string, which its adapter has to declare.
+            Assert.AreEqual(HoldsOneTermPerString, ((StoreBase)Store).PlainLiteralsAreXsdStrings);
         }
+
+        /// <summary>
+        /// Whether the store treats <c>"x"</c> and <c>"x"^^xsd:string</c> as one term.
+        /// </summary>
+        protected virtual bool HoldsOneTermPerString => true;
 
         /// <summary>
         /// A mapped <c>string</c> sees untagged literals only.

@@ -30,6 +30,7 @@ using System.Linq.Expressions;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
 using Semiodesk.Trinity.Query.Sparql;
+using Semiodesk.Trinity.Store;
 using Semiodesk.Trinity.Tests.Linq;
 
 namespace Semiodesk.Trinity.Tests.Query.Sparql
@@ -81,6 +82,65 @@ namespace Semiodesk.Trinity.Tests.Query.Sparql
             var match = Regex.Match(sparql, pattern);
 
             return match.Success ? match.Index : -1;
+        }
+
+        /// <summary>
+        /// On a store that treats both spellings as one term, the lookup names one: the second branch adds no
+        /// match, and with it Oxigraph read every resource of the type (60 ms instead of 1 ms at 100k).
+        /// </summary>
+        [Test]
+        public void AStoreHoldingOneTermPerStringIsAskedForOneSpelling()
+        {
+            Expression lookup = _model.AsQueryable<Person>().Where(p => p.FirstName == "Alice").Expression;
+            Expression union = _model.AsQueryable<Person>().Union(_model.AsQueryable<Person>().Where(p => p.FirstName == "Alice")).Expression;
+
+            foreach (Expression expression in new[] { lookup, union })
+            {
+                string sparql = SparqlQueryWriter.Write(new SparqlQueryTranslator(plainLiteralsAreXsdStrings: true).Translate(expression).Query);
+
+                StringAssert.IsMatch(@"\{ SELECT DISTINCT \?\w+ WHERE \{ \?\w+ <[^>]+> ""Alice"" \. \} \}", sparql);
+                StringAssert.DoesNotContain("XMLSchema#string", sparql);
+            }
+        }
+
+        /// <summary>
+        /// A model, a group and a view each ask their store, and a store that declares nothing gets both spellings.
+        /// </summary>
+        [Test]
+        public void EveryKindOfModelAsksItsStore()
+        {
+            foreach (bool declared in new[] { true, false })
+            {
+                string sent = null;
+
+                using (dotNetRDFStore store = declared ? new dotNetRDFStore(new string[0]) : new UndeclaredStore())
+                {
+                    store.Log = query => sent = query;
+
+                    IModel a = store.GetModel(new Uri("http://example.org/lookup/a"));
+                    IModel b = store.GetModel(new Uri("http://example.org/lookup/b"));
+                    IModel view = store.CreateLayeredModel(a.Uri, b.Uri, new Uri("http://example.org/lookup/c"));
+
+                    foreach (IModel model in new[] { a, store.CreateModelGroup(a, b), view })
+                    {
+                        model.AsQueryable<Person>().Where(p => p.FirstName == "Alice").ToList();
+
+                        StringAssert.Contains("\"Alice\"", sent);
+                        Assert.AreEqual(!declared, sent.Contains("<http://www.w3.org/2001/XMLSchema#string>"),
+                            model.GetType().Name + ":\n" + sent);
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// A store whose adapter does not say how it treats the two spellings.
+        /// </summary>
+        private sealed class UndeclaredStore : dotNetRDFStore
+        {
+            public UndeclaredStore() : base(new string[0]) { }
+
+            protected internal override bool PlainLiteralsAreXsdStrings => false;
         }
 
         [Test]

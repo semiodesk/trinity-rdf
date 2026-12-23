@@ -58,6 +58,9 @@ namespace Semiodesk.Trinity.Store.GraphDB
         /// </summary>
         public override bool IsReady => _connector != null && _connector.IsReady;
 
+        /// <inheritdoc/>
+        protected override bool PlainLiteralsAreXsdStrings => true;
+
         /// <summary>
         /// Handle to the database connection.
         /// </summary>

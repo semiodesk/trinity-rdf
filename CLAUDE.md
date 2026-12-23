@@ -67,7 +67,7 @@ The **quality gates** and the pre-commit hook need more (ADR-0049):
 
 ```bash
 dotnet build Semiodesk.Trinity.sln -c Release          # whole solution, SDK-only
-dotnet test Trinity.Tests/Trinity.Tests.csproj         # 2156 passed, 3 skipped (quarantined), 0 failed
+dotnet test Trinity.Tests/Trinity.Tests.csproj         # 2158 passed, 3 skipped (quarantined), 0 failed
 dotnet test tests/Trinity.Generator.Tests/Trinity.Generator.Tests.csproj   # 42 passed
 dotnet test tests/Trinity.Vocabulary.Tests/Trinity.Vocabulary.Tests.csproj # 29 passed
 dotnet pack Trinity/Trinity.csproj -c Release          # -> Semiodesk.Trinity.2.0.0.nupkg
@@ -696,14 +696,18 @@ Invariants that surprise newcomers:
 - **A required `member == "constant"` on a mapped string is also looked up by value** (0051): that
   filter is not indexable, so the lookup grew with the model (30 ms per lookup at 100k on Virtuoso).
   The translator adds `{ SELECT DISTINCT ?s WHERE { { ?s <p> "x" } UNION { ?s <p> "x"^^xsd:string } } }`
-  in front of the selection and keeps the filters. Both spellings and the `DISTINCT` are load-bearing:
+  in front of the selection and keeps the filters, or only the plain branch on a store that declares
+  `StoreBase.PlainLiteralsAreXsdStrings`. Both spellings elsewhere and the `DISTINCT` are load-bearing:
   **Virtuoso stores an untagged string in one of two forms by write path** (`Commit()`/`INSERT DATA` only
   match the plain constant, a replacing `Read` only the typed one), while the four RDF 1.1 stores treat
-  the two as one term and would return every row twice. Seed a Virtuoso test through Turtle only and
+  the two as one term and would return every row twice. Those four declare the fact; a `SparqlEndpointStore` or a
+  custom store does not, and gets both branches, which is right everywhere. Seed a Virtuoso test through Turtle only and
   you see one form. The lookup is evaluated before it is joined, so it trades O(model) for O(matches):
   `Any`/`First`/`Count` over a value many resources hold get slower (in memory `Any` ~1000× at 100k),
-  kept on purpose for the point-lookup case (ADR-0051, `LinqSelectivityBenchmarks`). **Oxigraph is not
-  fixed** — it pushes a binding into neither a sub-select nor a `UNION` — so there it is pure cost.
+  kept on purpose for the point-lookup case (ADR-0051, `LinqSelectivityBenchmarks`). The second
+  branch made it pure cost on Oxigraph (74 ms → 2.3 ms at 100k without it). **Through a layered view it still
+  grows** on Oxigraph and Fuseki (#118): the overlays joined to the lookup hold a `MINUS`. Chained members, `||` and
+  value types get no lookup (#117).
 
 ## Other architecture notes
 

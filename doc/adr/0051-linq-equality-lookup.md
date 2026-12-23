@@ -89,11 +89,11 @@ position does not change the answer, and the lookup is added only when there are
   resource, is the common one, and so is `FirstOrDefault(p => p.Name == x)` as a point lookup.
   Skipping the lookup for `Any` or the limit-1 terminals would give up exactly those. And the new cost
   is bounded by the size of the answer rather than the model.
-- **Oxigraph is not fixed, and loses on common values.** It pushes a binding into neither a sub-select
-  nor a `UNION`, so a unique-value lookup does not improve (214 → 153 ms in the table, 134 → 133 ms in
+- **Oxigraph is not fixed, and loses on common values.** *Amended below:* it is, on models and groups. It pushes a
+  binding into neither a sub-select nor a `UNION`, so a unique-value lookup does not improve (214 → 153 ms in the table, 134 → 133 ms in
   the review). Every query over a common value gets 1.5–250× slower. Every shape Oxigraph does answer
   from an index was wrong or slow on another backend. A fix there needs store-specific SPARQL, which the
-  translator does not produce; #64 stays open for it.
+  translator did not produce before the amendment.
 - **Small Virtuoso models pay about 1 ms per lookup** for the sub-select: `LinqPoint` at 1k went from
   1.6 to 2.5 ms. The break-even is near 2k resources.
 - **The answer narrows in one way.** The filter alone matched an untagged literal of any datatype
@@ -107,10 +107,156 @@ position does not change the answer, and the lookup is added only when there are
   `SELECT`, and it put the model's `FROM` before the sub-select's `WHERE`. Both are fixed for every
   caller, not only LINQ.
 
+## Amendment (2026-12-22): a store that holds one term per string gets one pattern
+
+### Why
+Oxigraph was not fixed: a point lookup took 60 ms at 100k there, and grew with the model.
+
+The sub-select looks for both spellings of a string because Virtuoso stores an untagged string in two forms (see
+Context). Every other store in the suite follows RDF 1.1, where `"x"` is shorthand for `"x"^^xsd:string`: one term, so
+one pattern finds every match. The translator could not tell the two kinds of store apart, so every store got both
+branches. On Oxigraph the second branch is what made the lookup slow.
+
+**The cause on Oxigraph, from its query plans.** Oxigraph starts a join from the part it expects to be smallest. For a
+named graph, 0.5.14 estimates with constants: 1,000 rows for `?s <p> "x"`, 1,001 for `?s a <Class>` and 2,000 for the
+two-branch `UNION`. So it reads every resource of the type first and joins the lookup to them afterwards. With one
+branch the lookup is the smallest part, and everything else follows from it by index. The development version still
+does this for named graphs.
+
+This corrects the Consequences above, which say that Oxigraph pushes a binding into neither a sub-select nor a
+`UNION`. A sub-select takes no bindings, but it can lead the join, which is all the lookup needs. A `UNION` of plain
+patterns does take them.
+
+### What was measured
+Throwaway probes sent each form as raw SPARQL: the text the translator emitted before, with only the lookup swapped.
+They used 1,000 and 100,000 people with six or seven triples each, on Oxigraph 0.5.14, Fuseki 5.1.0 (the harness's
+version), Virtuoso 7.2.14 and in memory. GraphDB was measured only through LINQ, below. The tables come from a probe
+that ran every form in turn, up to ten times after a warmup. Virtuoso is listed for comparison only: its test data
+holds one spelling, and one pattern would miss the other.
+
+**A value one resource holds**, median ms per query, 1k / 100k:
+
+| Form | In memory | Oxigraph | Fuseki | Virtuoso |
+|---|---|---|---|---|
+| Sub-select with both branches (before) | 1.16 / 0.99 | 1.67 / 60.4 | 5.84 / 5.33 | 1.33 / 1.25 |
+| Sub-select with one pattern (now) | 0.95 / 0.96 | 1.14 / 1.10 | 4.86 / 5.00 | 1.09 / 1.21 |
+| The literal in the pattern, no sub-select | 0.91 / 0.76 | 1.17 / 1.09 | 5.37 / 4.75 | 1.08 / 1.13 |
+
+**The same lookup on a model group** of two graphs that both hold the resource:
+
+| Form | In memory | Oxigraph | Fuseki | Virtuoso |
+|---|---|---|---|---|
+| Sub-select with both branches (before) | 22.4 / 5,611 | 1.91 / 58.5 | 5.14 / 5.24 | 1.49 / 1.38 |
+| Sub-select with one pattern (now) | 21.6 / 5,901 | 1.48 / 1.46 | 5.47 / 5.14 | 1.48 / 1.40 |
+| The literal in the pattern, no sub-select | 24.5 / 5,551 | 1.72 / 1.78 | 5.58 / 5.20 | 1.37 / 1.62 |
+
+**A value half the model holds**, at 100k:
+
+| Query | Form | In memory | Oxigraph | Fuseki | Virtuoso |
+|---|---|---|---|---|---|
+| `Any` | Both branches (before) | 674 | 56.8 | 5.46 | 1.65 |
+| | One pattern (now) | 538 | 1.13 | 5.46 | 1.49 |
+| | The literal in the pattern | 0.81 | 0.98 | 5.51 | 1.46 |
+| `First` | Both branches (before) | 768 | 55.7 | 6.54 | 1.83 |
+| | One pattern (now) | 647 | 1.25 | 5.92 | 1.80 |
+| | The literal in the pattern | 576 | 1.16 | 5.60 | 1.70 |
+| `Count` | Both branches (before) | 677 | 193 | 300 | 45.1 |
+| | One pattern (now) | 547 | 154 | 265 | 47.2 |
+| | The literal in the pattern | 498 | 146 | 257 | 42.5 |
+
+Three things follow:
+- **One pattern takes 1 to 1.5 ms on Oxigraph at 100k** in every case but `Count`, which has to visit every match. On
+  the three measured stores that get it, no cell is slower than before beyond the spread between runs.
+- **The sub-select has to stay for a group.** With the literal in the pattern, Oxigraph and Virtuoso returned every
+  row of the group's lookup twice (64 rows instead of 32), once for each graph that holds the value. The sub-select's
+  `DISTINCT ?s` prevents that, with one pattern as with two.
+- **No form helps a group in memory.** That lookup takes over 5 seconds at 100k whatever the lookup looks like.
+
+A `VALUES` block naming both spellings would need no fact about the store, but an earlier probe ruled it out. Inside
+the sub-select it is as slow as the `UNION` on Oxigraph (56.4 ms), for the same reason. Inline it is slower than both
+branches for a common value: `Any` in memory 629 → 861 ms, `Count` on Oxigraph 193 → 271 ms and on Fuseki 300 → 454 ms.
+
+### Decision
+1. **The store declares one fact**: whether a plain literal and its `xsd:string` twin are one term. `StoreBase`
+   gets `protected internal virtual bool PlainLiteralsAreXsdStrings => false`. The in-memory store, Oxigraph,
+   Fuseki and GraphDB override it with `true`; GraphDB follows RDF 1.1 like the others, and its store suite checks
+   the answer. Virtuoso, `SparqlEndpointStore` (whose server is unknown) and any custom store keep `false`, so a
+   store that declares nothing gets both branches, which is right everywhere.
+2. **The translator drops the second branch on such a store.** `SparqlQueryProvider` already holds its model. It reads
+   the fact from the model's store and passes it to the `SparqlQueryTranslator` it creates, and `LookupPattern` then
+   emits `{ SELECT DISTINCT ?s WHERE { ?s <p> "x" . } }`. Nothing else changes: the member's binding and both
+   filters stay, and the lookup still leads the group.
+3. **For models, groups and layered views alike.** The shape stays a sub-select, so what holds for the two branches
+   holds for one. A layered view rewrites each pattern into its overlay, so it sends one overlay less.
+4. **No per-model switch**, because no measured cell gets slower.
+
+**Rejected: the literal in the pattern on a plain model.** It is as fast as one pattern in a sub-select everywhere,
+and in memory it takes `Any` over a common value from 538 to 0.81 ms, which would undo the regression the
+Consequences above accepted. But it is wrong for a group, so the translator would need two shapes and a rule for
+choosing between them. It can be added later if that `Any` matters to someone.
+
+### Measured through LINQ
+The implemented lookup against the old one, in turn on the same data, with every answer compared. Median ms, both
+branches → as the store declares, with 100,000 people (in memory 20,000):
+
+| Query | Oxigraph | Fuseki | GraphDB | In memory |
+|---|---|---|---|---|
+| Model, one match | 73.9 → 2.25 | 11.2 → 12.0 | 5.41 → 6.56 | 0.77 → 0.77 |
+| Group of two, one match | 127 → 3.54 | 12.0 → 12.8 | 8.16 → 7.65 | 2,794 → 2,422 |
+| View, one match | 190 → 159 | 452 → 401 | 9.03 → 8.34 | 1.50 → 1.34 |
+| Model, `Any`, common value | 54.1 → 0.80 | 5.10 → 4.75 | 3.28 → 2.72 | 144 → 136 |
+| Model, `First`, common value | 58.8 → 1.19 | 5.11 → 5.23 | 3.02 → 2.72 | 203 → 136 |
+| Model, `Count`, common value | 178 → 147 | 290 → 275 | 269 → 245 | 174 → 131 |
+| View, `Any`, common value | 122 → 91.1 | 135 → 100 | 4.71 → 4.71 | 205 → 253 |
+
+Virtuoso gets the same text as before, and its times did not move. The differences of about 1 ms on Fuseki and
+GraphDB are smaller than the spread within a cell (GraphDB's first: 4.6 to 9.4 ms before, 4.6 to 8.3 ms after). The
+last cell in memory was 211 → 179 ms in an earlier run.
+
+**A layered view is not fixed (#118).** On Oxigraph and Fuseki a lookup through one still reads the whole baseline.
+The lookup itself is fast now: on Oxigraph, a value no resource holds takes 1.05 ms, from 57.9 ms. But the overlays
+joined to it each hold a `MINUS`, into which neither store passes the resource found
+([0041](0041-layered-read-views.md)).
+
+### Why this does not reopen ADR-0022
+The store-capabilities decision (ADR-0022) says Trinity has no capability model: it does not list, expose or
+negotiate what a store supports, and callers must know their backend. This is none of those. Nothing is exposed:
+the member is `protected internal`, and only the query generator in the core reads it. Nothing is negotiated: no
+store can refuse a request because of it, and no caller sees a different answer, only a faster one. It is a fact
+about how the store compares terms, declared by the adapter that already owns that store's other quirks, such as
+Oxigraph's `Accept` header chosen by query form (ADR-0047) or Virtuoso's `DATA` block for times (ADR-0056). That is
+the shape ADR-0022 chose: differences pushed down into each implementation.
+
+The fact describes the data model, not the engine, so it also serves any later lookup by a string's value.
+
+### Prior art
+Object mappers with one shared query translator commonly ask the backend for declared facts:
+- **LINQ to DB**: every data provider fills in `SqlProviderFlags`, booleans such as `IsDistinctOrderBySupported`
+  that the shared SQL builder consults.
+- **Hibernate ORM**: one `Dialect` subclass per database, which the shared translator asks, for instance
+  `getLimitHandler()` for how a page is written.
+- **EF Core**: a provider subclasses the shared `QuerySqlGenerator` and registers member and method translators for
+  what its SQL spells differently.
+
+In all three the caller sees one API, and the backend contributes facts or pieces to one translator. This is the
+smallest form of that: one boolean, read in one place.
+
+### Consequences
+- **Oxigraph is fixed** for the covered case, on models and groups but not on layered views. As raw SPARQL at 100k, a
+  point lookup goes from 60.4 to 1.10 ms, `Any` and `First` over a common value from about 56 ms to 1.1 and 1.3 ms,
+  and `Count` from 193 to 154 ms.
+- **In memory a common value costs 16 to 20% less** (`Any` 674 → 538 ms), but the regression accepted above stays.
+- **Fuseki changes little.** Its `Count` goes from 300 to 265 ms.
+- **Virtuoso and stores that declare nothing are unchanged.**
+- **The answer is unchanged.** On a store holding one term per string, both branches matched the same triples.
+- **Chained members, `||` and value types still compare in the filter**, so their cost grows with the model. #117 has
+  their measurements and what could be done for each. The first of them needs a per-model switch, because in memory it
+  takes `Any` over a common value from 1.6 ms to 1.6 seconds.
+
 ## Related
 - ADR-0037 (the LINQ provider), ADR-0048 (the language constraint the filter carries), ADR-0050 (the
   `PointReadBenchmarks` that measure this, and whose answer check caught the first version)
-- #64, #52
+- #64, #52; what is left: #117 (chained members, `||`, value types), #118 (layered views)
 - `Trinity/Query/Sparql/SparqlQueryTranslator.cs` (`RecordEqualityLookups`, `LookupPattern`)
 - `Trinity.Tests/Query/Sparql/LinqEqualityLookupTest.cs` (the shape),
   `ResourceMappingTest.QueriesAMappedStringByValueAcrossStores` (the answers, on every store)

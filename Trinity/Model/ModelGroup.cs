@@ -48,6 +48,11 @@ namespace Semiodesk.Trinity
 
         private IStore _store;
 
+        /// <summary>
+        /// The store the group's queries run on.
+        /// </summary>
+        internal IStore Store => _store;
+
         private HashSet<IModel> _set = new HashSet<IModel>(new IModelEqualityComparer());
 
         private MethodInfo _getResourceMethod;
