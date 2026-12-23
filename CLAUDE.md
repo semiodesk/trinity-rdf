@@ -113,7 +113,12 @@ TRINITY_BENCH_BACKENDS=InMemory dotnet run -c Release --project benchmarks/Trini
   `develop`/`master` only — also triggering on `feature/**` pushes ran everything twice per PR push —
   and a newer commit on a PR cancels the superseded run. The `build` job also runs the benchmarks with
   `--smoke` (every case once, smallest sizes, in memory) so a workload that throws cannot rot unnoticed;
-  no timing gates anything (ADR-0050). NuGet publishing is **manual** (no publish job).
+  no timing gates anything (ADR-0050). The `build` job packs on every branch and checks the packages.
+- **Publishing** (ADR-0062): pushing a tag `v<version>` runs `.github/workflows/publish.yml`, which waits for CI on
+  that commit, builds with the label, checks the packages and pushes to nuget.org after an approval. **The file name
+  and the environment name `nuget` are part of the policy on nuget.org; never rename them.** Never set
+  `GeneratePackageOnBuild`: `dotnet pack` does not build such a project, so rc.6 shipped assemblies of an earlier
+  commit. `.github/scripts/release.py packages` reads the version stamp and Source Link commit from every assembly.
 - **Coverage** is collected by the collector bundled with `Microsoft.NET.Test.Sdk` (no package or tool
   to add), merged by `.github/scripts/coverage.py`, printed to the job summary as a per-assembly table,
   and **gated at a 78% floor**. Two things about that number are easy to get wrong. The three
@@ -847,7 +852,7 @@ Invariants that surprise newcomers:
 ## Pointers
 
 - **Decisions & history:** `doc/adr/README.md`; known-failing tests: `doc/known-test-failures.md`.
-- **Releasing:** `RELEASING.md` — manual publish to nuget.org (CI builds/tests/packs only, no publish).
+- **Releasing:** `RELEASING.md` — push a version tag, then approve the run (ADR-0062).
 - **External consumers:** `C:\Projects\elxgen` (ElectrixOS), `C:\Projects\DevHub` (Relay) — real
   usage; both migrate to 2.0 (`partial` properties) when they adopt it.
 - Persistent cross-session notes live in Claude's auto-memory.
