@@ -60,6 +60,9 @@ namespace Semiodesk.Trinity.Store.Oxigraph
         public override bool IsReady => Connector != null && Connector.IsReady;
 
         /// <inheritdoc/>
+        protected override bool PlainLiteralsAreXsdStrings => true;
+
+        /// <inheritdoc/>
         /// <remarks>
         /// Oxigraph 0.5.14 never passes the page's resources into a pattern that holds a <c>MINUS</c>, so it read the
         /// whole baseline for each page: 117 ms for 20 resources at 500,000 triples, against 2.4 ms with the lookup.

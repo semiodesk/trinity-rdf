@@ -64,6 +64,9 @@ namespace Semiodesk.Trinity.Store
         /// </summary>
         readonly RdfsEntailment _inference;
 
+        /// <inheritdoc/>
+        protected internal override bool PlainLiteralsAreXsdStrings => true;
+
         #endregion
 
         #region Constructors

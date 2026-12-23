@@ -89,6 +89,17 @@ namespace Semiodesk.Trinity.Query.Sparql
             return query;
         }
 
+        /// <summary>
+        /// What the model's store declares in <see cref="StoreBase.PlainLiteralsAreXsdStrings"/>, or <c>false</c> if
+        /// it does not derive from <see cref="StoreBase"/>.
+        /// </summary>
+        private static bool PlainLiteralsAreXsdStrings(IModel model)
+        {
+            IStore store = (model as Model)?.Store ?? (model as ModelGroup)?.Store ?? (model as LayeredModel)?.Store;
+
+            return store is StoreBase declaring && declaring.PlainLiteralsAreXsdStrings;
+        }
+
         public IQueryable<TElement> CreateQuery<TElement>(Expression expression)
         {
             return new TrinityQueryable<TElement>(this, expression);
@@ -104,7 +115,7 @@ namespace Semiodesk.Trinity.Query.Sparql
 
         public TResult Execute<TResult>(Expression expression)
         {
-            QueryTranslation translation = new SparqlQueryTranslator().Translate(expression);
+            QueryTranslation translation = new SparqlQueryTranslator(PlainLiteralsAreXsdStrings(_model)).Translate(expression);
 
             ISparqlQuery query = CreateQuery(translation.Query);
 
