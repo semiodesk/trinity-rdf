@@ -1,7 +1,36 @@
 # RDF 1.2 support in Trinity — research report
 
 Date: 2026-11-23. Measured against `develop` at `57a6101`, dotNetRDF 3.5.2, Apache Jena Fuseki 6.3.0.
-The proposal that follows from this report is [ADR-0055](adr/0055-rdf-1.2-triple-terms.md) (Proposed).
+The decision that follows from this report is [ADR-0055](adr/0055-rdf-1.2-triple-terms.md).
+
+## Measured again on 2026-12-22
+
+`develop` had moved on by 85 commits and rewritten the result reader, the RDF writer and the document reader
+(ADR-0056 to ADR-0060), so the probes were run again on `110827b`. **Every finding held.** The rest of this
+report is as it was written in November: its line numbers are those of `57a6101`, and S4, S5 and S6 have been
+fixed since, by work item 2 of the ADR.
+
+| What | Result (**M**) |
+|---|---|
+| Fuseki 6.4.0, released 2026-12-16 | Answers the requests of `wire1.sh` and `wire2.sh` exactly as 6.3.0 does, in memory and in TDB2. |
+| A published image | `secoresearch/fuseki` has 6.3.0 and 6.4.0 now, with the endpoint layout Trinity needs. It ships a read-only dataset named `ds`, so a fixture has to use another name. This replaces §2.1's "no usable image". |
+| The store suite, larger by now | 822 passed, 1 skipped, 0 failed on 5.1.0, 6.3.0 and 6.4.0 alike. |
+| dotNetRDF | Still 3.5.2. |
+| Oxigraph 0.5.14 | Accepts and writes the same RDF 1.2 text as Fuseki 6: `<<( … )>>` in Turtle, TriG, N-Triples and N-Quads, `parseType="Triple"` in RDF/XML. `<<(` is one token there too. `DESCRIBE` leaves reifiers out as well. Uploads of the annotation syntax keep one reifier per block. **Asked for JSON-LD, it answers HTTP 200 with an error sentence as the body** (`oxigraph-wire.out`). This closes the open point in §8. |
+
+New since November, in the interfaces added since:
+
+| # | Operation | What happens |
+|---|---|---|
+| S10 | `resource.Write(…)` of a reifier | The document leaves out `rdf:reifies`, without an error. `GetBindings(exactTerms: true)` answers `null` for a triple term, like S1. |
+| L10 | `GetStatements()` and `Write(…)` on the result of a SELECT that holds a triple term | `ArgumentNullException` with the parameter name `obj`, which says nothing about the cause. |
+
+Two defects in Jena to know about, both **R**. TDB2 since 5.1 does not delete an `xsd:decimal` that was stored
+in a non-canonical form (<https://github.com/apache/jena/issues/4459>). That was fixed on 2026-12-06, so
+presumably in 6.4.0 (**A**). And 6.2.0 to 6.4.0, with the issue still open, can return
+wrong rows for a `FILTER(?a = ?b)` over a `UNION` whose branches each bind one of the two variables
+(<https://github.com/apache/jena/issues/4499>). The store suite does not show it; whether a LINQ query or a
+layered view can produce that shape was not examined.
 
 ## Summary
 
@@ -103,8 +132,8 @@ error handling.
 | Since 6.2.0 a surrogate pair written as `\u` escapes is refused in Turtle and SPARQL. | **R** 6.2.0 announcement | None. Trinity never writes `\u` (ADR-0052). |
 | Open defect in 6.3.0: a SPARQL update whose body cannot be read completely can commit the operations parsed so far and report success. | **R** <https://github.com/apache/jena/issues/4428> | Worth knowing for the pilot. Not specific to Trinity. |
 
-**The suite, measured.** `tests/probes/rdf12/fuseki6-suite.sh` copies `tests/Trinity.Tests.Fuseki` to a
-temporary directory, replaces the one line naming the image, and runs it. Result against
+**The suite, measured.** `tests/probes/rdf12/fuseki6-suite.sh`, removed since, copied `tests/Trinity.Tests.Fuseki` to a
+temporary directory, replaced the one line naming the image, and ran it. Result against
 `trinity-probe/fuseki:6.3.0`: **372 passed, 1 skipped, 0 failed** (`fuseki6-suite.out`). The pinned suite,
 run the same day against `stain/jena-fuseki:5.1.0`: 372 passed, 1 skipped, 0 failed. Nothing Trinity sends
 in that suite is rejected by Jena 6. The suite runs against an in-memory dataset, as it does today; TDB2
@@ -395,7 +424,6 @@ resource once level 2 lands, and the lifetime problem (S7, S8) is the one thing 
 - **Trinity's Oxigraph adapter with RDF 1.2 data.** The server stores RDF 1.2. The adapter was read, not
   run. Its JSON-first `Accept` header suggests the same behaviour as S1 and S2. Its Turtle writer would
   make imports fail loudly, where Fuseki's update path corrupts.
-- **Oxigraph's graph serializations** for triple terms: which form it writes in Turtle and N-Triples.
 - **GraphDB through Trinity** with quoted triples (the `urn:rdf4j:triple:` IRIs).
 - **Whether the preprocessor can see `<<` before the base tokeniser does.** `Peek()` looks one character
   ahead, and `<<` has to be told from `<iri>` and from `<`. The ADR names a fallback and asks for a spike.
@@ -415,7 +443,8 @@ solution, a suite or CI, and deleting the folder affects nothing.
 | Probe | Answers | Output |
 |---|---|---|
 | `fuseki6/build.sh` | Builds `trinity-probe/fuseki:6.3.0` from the official tarball. | |
-| `fuseki6-suite.sh` | Level 1: the existing suite against Fuseki 6. | `fuseki6-suite.out` |
+| (removed) | Level 1: the existing suite against Fuseki 6. `tests/Trinity.Tests.Fuseki` runs on Fuseki 6 now. | `fuseki6-suite.out` |
+| `oxigraph-wire.sh` | What Oxigraph sends and accepts, in every format. | `oxigraph-wire.out` |
 | `wire1.sh`, `wire2.sh` | §2.2 and §2.3: what Fuseki 6 sends and accepts. | `wire*-mem.out`, `wire*-tdb.out`, `tdb2-restart.out`, `token-spacing.out` |
 | `shacl.sh` | §2.4. | `shacl.out` |
 | `DotNetRdfProbe/` | §3. | `dotnetrdf-probe.out` |

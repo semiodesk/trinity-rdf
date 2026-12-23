@@ -147,6 +147,13 @@ static class P
         Try("ExecuteQuery(ASK { ?r rdf:reifies ?t }) [plain 1.1 syntax]", () => model.ExecuteQuery(new SparqlQuery("ASK { ?r <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies> ?t }")).GetAnwser().ToString());
 
 
+        Head("1c. read and write paths added since the first run (ADR-0056 to ADR-0059)");
+        Try("GetBindings(exactTerms: true)", () => "\n" + string.Join("\n", model.ExecuteQuery(new SparqlQuery("SELECT ?s ?p ?o WHERE { ?s ?p ?o . }")).GetBindings(true).Select(b => "      " + Val(b["s"]) + " " + Val(b["p"]) + " " + (b.ContainsKey("o") ? Val(b["o"]) : "<absent>")).OrderBy(x => x)));
+        Try("GetStatements() over SELECT ?s ?p ?o", () => model.ExecuteQuery(new SparqlQuery("SELECT ?s ?p ?o WHERE { ?s ?p ?o . }")).GetStatements().Count() + " statement(s)");
+        Try("GetStatements() over CONSTRUCT", () => model.ExecuteQuery(new SparqlQuery("CONSTRUCT { ?s ?p ?o } WHERE { ?s ?p ?o }")).GetStatements().Count() + " statement(s)");
+        Try("GetResource(:r1).Write(Turtle)   [a reifier as a document]", () => { using var ms = new MemoryStream(); model.GetResource(U("r1")).Write(ms, RdfSerializationFormat.Turtle); return Encoding.UTF8.GetString(ms.ToArray()).Replace("\n", " ⏎ "); });
+        Try("result of SELECT ?s ?p ?o .Write(NTriples)", () => { using var ms = new MemoryStream(); model.ExecuteQuery(new SparqlQuery("SELECT ?s ?p ?o WHERE { ?s ?p ?o . }")).Write(ms, RdfSerializationFormat.NTriples); return Encoding.UTF8.GetString(ms.ToArray()).Replace("\n", " ⏎ "); });
+
         Head("1b. the pilot's shape: annotated edges, but no mapped resource has a triple term as a direct value");
         RawUpdate("DROP ALL");
         RawUpdate(Pfx + "INSERT DATA { GRAPH <http://ex/g> { :a a :Method ; :name 'A' . :b a :Method ; :name 'B' . :a :calls :b {| :evidence 'line 42' |} . :a :calls :b ~ :r1 {| :evidence 'named' |} . } }");

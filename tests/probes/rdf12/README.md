@@ -7,7 +7,9 @@ are **not** part of the solution, any test suite or CI. Deleting this folder aff
 They live under `tests/` because `.jscpd.json` ignores `tests/**`: a `.cs` file anywhere else counts as
 product code for the duplication and coverage gates.
 
-Captured output from 2026-11-23 (`develop` at `57a6101`, dotNetRDF 3.5.2, Fuseki 6.3.0) is in `results/`.
+Captured output is in `results/`, from 2026-11-23 (`develop` at `57a6101`, dotNetRDF 3.5.2, Fuseki 6.3.0),
+except `trinity-probe.out` and `oxigraph-wire.out`, which are from 2026-12-22 (`develop` at `110827b`, Fuseki
+6.4.0, Oxigraph 0.5.14). `trinity-probe.out` shows Trinity before ADR-0055 changed anything.
 
 ## Running them
 
@@ -17,6 +19,7 @@ Needs Docker, the .NET SDK, `curl` and network access for the first image build.
 cd tests/probes/rdf12
 
 # 1. Build the Fuseki 6.3.0 image from the official tarball and start it with two datasets.
+#    secoresearch/fuseki:6.4.0 with -e ADMIN_PASSWORD=test does as well, except for the SHACL probe.
 ./fuseki6/build.sh
 docker run -d --name fuseki6probe -p 127.0.0.1:13030:3030 trinity-probe/fuseki:6.3.0
 curl -u admin:test -X POST 'http://127.0.0.1:13030/$/datasets' --data 'dbType=mem&dbName=mem'
@@ -35,17 +38,17 @@ dotnet run --project TrinityProbe -- http://127.0.0.1:13030 trin > results/trini
 # 4. The SHACL endpoint. Restarts the container, which empties the in-memory datasets.
 ./shacl.sh > results/shacl.out
 
-# 5. The existing Fuseki store suite, unchanged, against the Fuseki 6 image.
-./fuseki6-suite.sh > results/fuseki6-suite.out
-
 docker rm -f fuseki6probe
+
+# 5. What Oxigraph sends and accepts, with the ox-probe container below.
+./oxigraph-wire.sh http://127.0.0.1:17878 > results/oxigraph-wire.out
 ```
 
 `backends.sh` compares the five backends and expects each on a fixed local port:
 
 ```bash
 docker run -d --name f51-probe  -e ADMIN_PASSWORD=test -p 127.0.0.1:13031:3030 stain/jena-fuseki:5.1.0
-docker run -d --name ox-probe   -p 127.0.0.1:17878:7878 ghcr.io/oxigraph/oxigraph:0.5.5 serve --location /data --bind 0.0.0.0:7878
+docker run -d --name ox-probe   -p 127.0.0.1:17878:7878 ghcr.io/oxigraph/oxigraph:0.5.14 serve --location /data --bind 0.0.0.0:7878
 docker run -d --name gdb-probe  -p 127.0.0.1:17200:7200 ontotext/graphdb:10.8.0
 docker run -d --name virt-probe -e DBA_PASSWORD=dba -p 127.0.0.1:18890:8890 openlink/virtuoso-opensource-7:7.2.14
 ./backends.sh > results/backends.out
@@ -63,5 +66,6 @@ docker rm -f f51-probe ox-probe gdb-probe virt-probe
 | `backends.sh` | The same five updates against every backend Trinity supports. |
 | `DotNetRdfProbe/` | Parsers, writers, results parsers, the SPARQL parsers and tokeniser, and Leviathan, on community-group and RDF 1.2 input. No Trinity. |
 | `TrinityProbe/` | Mapped and unmapped reads, caller SPARQL, writes, import and export, base direction, the layered model in both modes, a blank-node reifier, and the in-memory store. Data is seeded and inspected over raw HTTP. |
-| `fuseki6-suite.sh` | Copies `tests/Trinity.Tests.Fuseki` to a temporary directory, replaces the image name there and runs it. The pinned fixture is not touched. |
+| `oxigraph-wire.sh` | Triple terms, reifiers and base direction in every format Oxigraph writes, and what its Graph Store endpoint accepts. |
+| `results/fuseki6-suite.out` | The Fuseki store suite against Fuseki 6, before `tests/Trinity.Tests.Fuseki` ran on it. The script is gone. |
 | `results/token-spacing.out`, `results/tdb2-restart.out` | Two one-off checks made with `curl`: whether `<<(` is one token, and whether TDB2 keeps triple terms across a restart. |

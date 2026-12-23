@@ -41,7 +41,7 @@ post-build tooling. Read `doc/adr/README.md` for the decisions and history.
 | `Trinity.Tests` | net8.0 | NUnit in-memory suite (fully generator-driven, no weaver) |
 | `tests/Trinity.Generator.Tests` | net8.0 | Source-generator validation, incl. the TRIN diagnostics |
 | `tests/Trinity.Vocabulary.Tests` | net8.0 | Vocabulary generator + `trinity-vocab`: term classification, all four RDF formats, determinism, sanitization/collisions, manifest reading, the check-mode exit codes, a member-compatibility check against the committed vocabularies, and a round-trip that compiles generated source and asserts `OntologyDiscovery` finds it |
-| `tests/Trinity.Tests.{Virtuoso,Fuseki,GraphDB,Oxigraph}` | net8.0 | Store integration tests — self-provision the server via Testcontainers/Docker (ADR-0036); run in the `stores` CI matrix job, not the fast `build` job |
+| `tests/Trinity.Tests.{Virtuoso,Fuseki,Fuseki5,GraphDB,Oxigraph}` | net8.0 | Store integration tests — self-provision the server via Testcontainers/Docker (ADR-0036); run in the `stores` CI matrix job, not the fast `build` job. `Fuseki` runs on Fuseki 6; `Fuseki5` compiles the same sources and differs only in `FusekiContainer.Image.cs`, until Fuseki 5 is dropped (ADR-0055) |
 | `benchmarks/Trinity.Benchmarks` | net8.0 | BenchmarkDotNet cross-store harness (ADR-0050) — reuses the store suites' container fixtures; each workload pairs the mapped path with its raw-SPARQL baseline and verifies the work landed. Not a test suite; only a smoke run is in CI |
 | `doc/adr/` | — | Architecture Decision Records |
 
@@ -67,7 +67,7 @@ The **quality gates** and the pre-commit hook need more (ADR-0049):
 
 ```bash
 dotnet build Semiodesk.Trinity.sln -c Release          # whole solution, SDK-only
-dotnet test Trinity.Tests/Trinity.Tests.csproj         # 2156 passed, 3 skipped (quarantined), 0 failed
+dotnet test Trinity.Tests/Trinity.Tests.csproj         # 2191 passed, 3 skipped (quarantined), 0 failed
 dotnet test tests/Trinity.Generator.Tests/Trinity.Generator.Tests.csproj   # 42 passed
 dotnet test tests/Trinity.Vocabulary.Tests/Trinity.Vocabulary.Tests.csproj # 29 passed
 dotnet pack Trinity/Trinity.csproj -c Release          # -> Semiodesk.Trinity.2.0.0.nupkg
@@ -85,8 +85,8 @@ TRINITY_BENCH_BACKENDS=InMemory dotnet run -c Release --project benchmarks/Trini
   with a Docker daemon running. **They run in CI** as the `stores` matrix job (ADR-0044); the ADR-0036
   exclusion no longer applies, because GitHub-hosted runners ship Docker and this repo is public, so
   standard runners are free. The fast `build` job still runs only the in-memory suites, so a Docker
-  hiccup cannot redden it. Current: **all four green** — Oxigraph 828/829, Fuseki 823/824,
-  GraphDB 825/826, Virtuoso 846/847 (0 failed each; the 1 skipped is the shared blank-node-removal
+  hiccup cannot redden it. Current: **all green** — Oxigraph 833/834, Fuseki 828/829 on
+  6.4.0 and on 5.1.0, GraphDB 830/831, Virtuoso 851/852 (0 failed each; the 1 skipped is the shared blank-node-removal
   quarantine; the `Assert.Inconclusive` overrides are not counted). CI runs them, and the `build` job,
   with `TZ=Europe/Berlin`: on a UTC runner Virtuoso's `xsd:date` shift read correctly (ADR-0053).
 
@@ -98,7 +98,7 @@ TRINITY_BENCH_BACKENDS=InMemory dotnet run -c Release --project benchmarks/Trini
   Fuseki's long-standing "4/86, blocked on an upstream `FusekiConnector` bug" was a **misdiagnosis**
   (ADR-0043): the test container never created a dataset (`FUSEKI_DATASET_1` belongs to a different image
   and is ignored), so every path under `/ds/*` 404d. It now runs the same shared fixtures as GraphDB and
-  needs **Fuseki 5.x** (Jena 4.x answers HTTP 500 to any query naming a `urn:uuid:` IRI, which is what
+  needs **Fuseki 5.1 or 6** (Jena 4.x answers HTTP 500 to any query naming a `urn:uuid:` IRI, which is what
   `CreateResource()` mints by default).
   Virtuoso's `Int16Test`/`Uint16Test`/`UintTest` are now `Assert.Inconclusive` in `VirtuosoResourceTest`,
   alongside the pre-existing `Int64Test`/`Uint64Test` overrides for the same phenomenon: Virtuoso turns every
@@ -108,8 +108,8 @@ TRINITY_BENCH_BACKENDS=InMemory dotnet run -c Release --project benchmarks/Trini
   type so Trinity converts into it (ADR-0040), whereas the unmapped bag declares nothing. If `ListValues`
   is ever given a CLR-type-fidelity guarantee, they must come back.
 - **CI:** `.github/workflows/ci.yml` (ubuntu, .NET 10) — a fast `build` job (restore → build → test →
-  coverage → pack), a `duplication` job, a `vulnerabilities` job, a `stores` matrix job running the four
-  Dockerized store suites (ADR-0044), and a `coverage` job merging both kinds of report. It runs on **pull requests** and on pushes to
+  coverage → pack), a `duplication` job, a `vulnerabilities` job, a `stores` matrix job running the
+  Dockerized store suites (ADR-0044; Fuseki twice, on 6 and on 5), and a `coverage` job merging both kinds of report. It runs on **pull requests** and on pushes to
   `develop`/`master` only — also triggering on `feature/**` pushes ran everything twice per PR push —
   and a newer commit on a PR cancels the superseded run. The `build` job also runs the benchmarks with
   `--smoke` (every case once, smallest sizes, in memory) so a workload that throws cannot rot unnoticed;
@@ -168,7 +168,7 @@ TRINITY_BENCH_BACKENDS=InMemory dotnet run -c Release --project benchmarks/Trini
   untracked files included) runs the `build`, `duplication` and `vulnerabilities` jobs' gates plus both changed-line
   reports, and the **store suites the change affects** (`.github/scripts/stores.py`, the one store
   list): an adapter or its test project runs that suite; core, the generator, `Trinity.Tests/` (the
-  shared fixtures) or a root build file runs **all four** — about 82% of commits. They start in the
+  shared fixtures) or a root build file runs **all of them** — about 82% of commits. They start in the
   background after the build, 300 s limit each. Without Docker or a pinned image a suite is reported
   *not run*, never failed; once it runs, its failures fail the check. Its in-memory suite list must stay
   in step with CI's Test step.
@@ -809,6 +809,14 @@ Invariants that surprise newcomers:
   here. **Name graphs by `OriginalString`, never `AbsoluteUri`**, which lower-cases the host. dotNetRDF's
   connectors and its SPARQL results parsers both normalize that way; Oxigraph works around both, while
   Fuseki/GraphDB/Virtuoso are quarantined (`doc/known-test-failures.md`).
+- **RDF 1.2 is in progress** (ADR-0055, for 2.0, on Fuseki 6 and Oxigraph only; the ADR lists the work items and
+  which are done). Until a `TripleTerm` type exists, a triple as a term is refused wherever Trinity would get it
+  wrong, and the two refusals have one home each: `StoreBase.RequireNoRdfStar` for a parsed document, called by
+  `TryParse`, `GroupByTargetGraph` and `LoadGraphFromUrl`, and `StoreBase.RequireNoTripleTerms` for a graph to be
+  written. **dotNetRDF reads and writes `<< s p o >>` with the meaning of the 2021 RDF-star draft; in RDF 1.2 the
+  same text is another graph** (a reifier), so never hand such a document on, and never write that form. A new
+  read path that parses with dotNetRDF directly needs the first check. A query result is not checked yet: a triple
+  term there is `null` in a binding and missing from a resource.
 - **Fuseki is a first-class backend** (ADR-0043), not the experimental one the older ADRs describe. Covering
   it found three defects the other backends hid. The layered view's `FROM NAMED` dataset clause was emitted
   **twice**, because `SparqlPreprocessor` never recorded a `FROM NAMED` graph and so could not suppress the
