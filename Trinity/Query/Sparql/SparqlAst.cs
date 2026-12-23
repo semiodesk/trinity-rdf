@@ -117,6 +117,12 @@ namespace Semiodesk.Trinity.Query.Sparql
 
         public SparqlTerm Object { get; set; }
 
+        /// <summary>
+        /// The limit of the sub-select this pattern reads the resources of, or <c>null</c> if it does not read a
+        /// page. Only a layered view's overlay uses it (<see cref="LayeredModelSparql.OverlayOfPage"/>).
+        /// </summary>
+        public int? PageLimit { get; set; }
+
         public TriplePattern(SparqlTerm subject, SparqlTerm predicate, SparqlTerm @object)
         {
             Subject = subject;

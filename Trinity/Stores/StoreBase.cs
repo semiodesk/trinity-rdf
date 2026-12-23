@@ -58,6 +58,17 @@ namespace Semiodesk.Trinity
         public Action<string> Log { get; set; }
 
         /// <summary>
+        /// The most resources a page of a layered view may hold for its removals to be looked up triple by triple,
+        /// with <c>FILTER NOT EXISTS</c>. A larger page subtracts them with <c>MINUS</c>. Zero, the default, always
+        /// uses <c>MINUS</c>.
+        /// </summary>
+        /// <remarks>
+        /// Both forms return the same rows; which one is faster depends on how the server plans the query. Override
+        /// this only after measuring it: Fuseki is almost three times slower with the lookup (ADR-0041).
+        /// </remarks>
+        protected internal virtual int MaxPageForRemovalLookup => 0;
+
+        /// <summary>
         /// Removes model from the store.
         /// </summary>
         /// <param name="uri">Uri of the model which is to be removed.</param>

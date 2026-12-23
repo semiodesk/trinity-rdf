@@ -1029,7 +1029,7 @@ namespace Semiodesk.Trinity
             // A materialized view needs no guard here: its effective triples are already one graph,
             // which the dataset clause above selects.
             string outer = model is ILayeredModel layeredModel && !layeredModel.IsMaterialized
-                ? LayeredModelSparql.Overlay(layeredModel, variable, "?p", "?o")
+                ? LayeredModelSparql.OverlayOfPage(layeredModel, variable, "?p", "?o", limit == -1 ? (int?)null : limit)
                 : string.Format("{0} ?p ?o .", variable);
 
             // A model group's graphs may hold the same triple, and three of the five stores return it once for each.

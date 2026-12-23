@@ -3108,7 +3108,8 @@ namespace Semiodesk.Trinity.Query.Sparql
                 outer.OrderBy.AddRange(_orderings);
             }
 
-            outer.Where.Add(new TriplePattern(subject, new VariableTerm("p"), new VariableTerm("o")));
+            // A limit always puts the selection in a sub-select above, so with one this reads a page.
+            outer.Where.Add(new TriplePattern(subject, new VariableTerm("p"), new VariableTerm("o")) { PageLimit = _limit });
 
             return outer;
         }

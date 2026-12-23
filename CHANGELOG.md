@@ -270,6 +270,10 @@ When upgrading from rc.6:
 - **`ListModels` on Oxigraph read every quad in every named graph.** It now reads the server's list of graphs and
   leaves out the empty ones, so it returns the same models. With 1.2 million quads in two graphs it takes 0.7 ms,
   from 1,830 ms.
+- **On Oxigraph, a page of a LINQ query through a layered view read the whole baseline.** `Take(20)` over
+  500,000 triples now takes 3.8 ms, from 189 ms, and `Take(1000)` 78 ms, from 182 ms. A page of more than 1,000
+  resources is unchanged, and an ordered one gains little, because sorting takes most of its time.
+  ([ADR-0041](doc/adr/0041-layered-read-views.md))
 
 ### Changed
 
