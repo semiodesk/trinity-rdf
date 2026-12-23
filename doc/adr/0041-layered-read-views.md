@@ -85,6 +85,8 @@ Used by exactly four call sites: `LayeredModel`'s own templates, `SparqlQueryWri
 
 **`MINUS` when the pattern binds at least one variable; `FILTER NOT EXISTS` when it is fully ground.**
 
+*Amended below:* on Oxigraph, the triples of a small page are guarded with `FILTER NOT EXISTS` too.
+
 `MINUS` is much the faster primitive — engines evaluate it as an anti-join rather than a per-row
 nested-loop probe, worth 18x → 1.5x on an unselective scan. But SPARQL `MINUS` removes nothing when
 the two sides share no variables, and a fully ground triple pattern has none. There, a `MINUS` guard
@@ -437,8 +439,7 @@ Rejected:
   would still need this one.
 
 A page of a caller's query (#102) binds its subjects with a sub-select, not with constants, so this rule does
-not reach it. On Oxigraph a layered page is likely to read the baseline the same way. That is not measured, and
-the page runs only on Virtuoso today (#103).
+not reach it. On Oxigraph a layered page read the baseline the same way; the next amendment covers it.
 
 Measured as raw SPARQL against each server, with generated data of the benchmark's shape, reading 20 subjects
 (median in ms, before → after, by baseline size):
@@ -472,6 +473,64 @@ for twenty, for the same reason.
 
 `LayeredReadQueryShapeTest` pins the shape. It finds the single reads by reflection, adds the batch read and the
 materialized form, and checks each answer against the view.
+
+## Amendment (2026-12-22): on Oxigraph, a small page looks its removals up
+
+A page through a view is a sub-select that picks the resources, joined to an overlay of `?s ?p ?o` that reads
+their triples. LINQ's `Take` and `Skip` send it on every store. A caller's query paged with
+`GetResources(offset, limit)` sends it on Virtuoso only (#103). On Oxigraph it read the whole baseline for every page, for the
+reason the previous amendment gives: the join passes no bindings into a side that holds a `MINUS`. A sub-select's
+rows cannot be repeated in each branch the way a `VALUES` block is.
+
+**On a store that asks for it, that one overlay guards its baseline branch with `FILTER NOT EXISTS`.** The store
+says up to which page size, in `StoreBase.MaxPageForRemovalLookup`. Oxigraph says 1,000. The default is 0, which
+keeps `MINUS` everywhere, and so does an `IStore` that does not derive from `StoreBase`.
+
+- **It changes no answer.** The guard repeats the branch's own triple, so both forms test the same three bound
+  terms. 18 ordered pages over every combination of the three layers, among them a triple in the baseline and the
+  additions and a removed triple added again, matched a result computed outside the store. That holds for both
+  forms on all five stores.
+- **Only this overlay.** The sub-select's own overlays keep `MINUS`, and so does a read without a limit. Nothing
+  bounds their subjects, so a lookup would run once per baseline triple.
+- **Only up to a page size.** A lookup costs time per triple of the page. On Oxigraph the gain is gone at 10,000
+  resources, and Trinity sets no maximum page size.
+
+Raw SPARQL, reading a page through a view, `MINUS` → `FILTER NOT EXISTS`, median in ms:
+
+| Store | Baseline triples | 20 resources | 1,000 | 10,000 | All | Ordered, 20 | Uses |
+|---|---|---|---|---|---|---|---|
+| Oxigraph 0.5.14 | 500,000 | 117 → 2.41 | 150 → 53.2 | 630 → 636 | 5,648 → 6,401 | 2,631 → 2,563 | lookup to 1,000 |
+| Fuseki 5.1.0 | 500,000 | 234 → 650 | 285 → 719 | 961 → 1,504 | 7,903 → 8,470 | 250 → 698 | `MINUS` |
+| GraphDB | 500,000 | 11.0 → 11.0 | 54.4 → 65.0 | 569 → 723 | 5,548 → 6,832 | 109 → 109 | `MINUS` |
+| In memory | 100,000 | 53.8 → 55.4 | 73.7 → 97.2 | 365 → 1,843 | 8,791 → 18,387 | 10,092 → 8,576 | `MINUS` |
+
+Virtuoso answers both forms in the same time. The size of that time depends on the plan it picks: about 1.5 ms on
+a fresh server, 0.8 to 3 s once the same server had first answered queries over very small graphs. Neither form
+avoids the slow plan, and on a small graph the same page without a view was slow too. It keeps `MINUS`.
+
+Through LINQ on Oxigraph at 500,000 triples, both forms in turn on the same data, median in ms:
+
+| Query | `MINUS` | Lookup | Same query, no view |
+|---|---|---|---|
+| `Take(20)` | 189 | 3.8 | 2.6 |
+| `Where(…).Take(20)` | 172 | 4.2 | not run |
+| `Skip(500).Take(20)` | 140 | 3.8 | not run |
+| `OrderBy(…).Take(20)` | 458 | 332 | not run |
+| `Take(1000)` | 182 | 78 | 65 |
+
+At 5,000 triples the two forms are within the noise of each other for LINQ. An ordered page still sorts every
+selected resource, which is most of its time.
+
+This is a setting about speed, not a statement of what a store can do, so it does not reopen
+[0022](0022-store-capabilities-and-istore-extension.md): nothing a caller sees depends on it. Rejected:
+
+- **`FILTER NOT EXISTS` on every store.** Fuseki gets almost three times slower.
+- **Two queries, the page and then its triples through a `VALUES` block.** It needs no setting, but a second round
+  trip, and the two would not read one state of the store.
+
+`PageRemovalLookupTest` pins which overlay changes and at which limit, and
+`OxigraphLayeredModelTest.ASmallPageLooksItsRemovalsUp` that Oxigraph asks for it.
+`LayeredModelTest.APageHoldsTheEffectiveValues` checks the pages' values on all five stores.
 
 ## Related
 - [0019](0019-models-are-named-graphs-modelgroups.md) — models are named graphs; model groups union them

@@ -104,6 +104,37 @@ namespace Semiodesk.Trinity
         /// <returns>A group graph pattern, braces included.</returns>
         internal static string Overlay(ILayeredModel model, string subject, string predicate, string @object, string binding)
         {
+            return Overlay(model, subject, predicate, @object, binding, false);
+        }
+
+        /// <summary>
+        /// The overlay that reads the triples of a page, joined to the sub-select that picks the page's resources.
+        /// </summary>
+        /// <remarks>
+        /// On a store that asks for it, up to a page size it sets (<see cref="StoreBase.MaxPageForRemovalLookup"/>),
+        /// the baseline branch is guarded with <c>FILTER NOT EXISTS</c> instead of <c>MINUS</c>. Oxigraph passes the
+        /// page's resources into the overlay only when it holds no <c>MINUS</c>. The two are equivalent here: the
+        /// guard repeats the branch's own triple, so every variable it uses is bound on both sides.
+        /// <para>
+        /// Only for this overlay. Without a few known resources in front of it, the lookup runs for every triple of
+        /// the baseline, which is what <c>MINUS</c> avoids.
+        /// </para>
+        /// </remarks>
+        /// <param name="model">The layered model supplying the three graph URIs.</param>
+        /// <param name="subject">Serialized variable the sub-select projects.</param>
+        /// <param name="predicate">Serialized predicate term.</param>
+        /// <param name="object">Serialized object term.</param>
+        /// <param name="limit">The sub-select's limit, or <c>null</c> for none.</param>
+        /// <returns>A group graph pattern, braces included.</returns>
+        internal static string OverlayOfPage(ILayeredModel model, string subject, string predicate, string @object, int? limit)
+        {
+            bool lookUpRemovals = model is LayeredModel view && view.LooksUpRemovalsOfPage(limit);
+
+            return Overlay(model, subject, predicate, @object, null, lookUpRemovals);
+        }
+
+        private static string Overlay(ILayeredModel model, string subject, string predicate, string @object, string binding, bool lookUpRemovals)
+        {
             if (model == null)
             {
                 throw new ArgumentNullException(nameof(model));
@@ -121,7 +152,7 @@ namespace Semiodesk.Trinity
 
             // The effective triple is in the baseline and not staged for removal...
             string baselineBranch = string.Format("{{ {0}GRAPH {1} {{ {2} }} {3} }}",
-                values, Graph(model.Baseline), triple, Guard(model, triple, hasVariable, values));
+                values, Graph(model.Baseline), triple, lookUpRemovals ? GroundGuard(model, triple) : Guard(model, triple, hasVariable, values));
 
             // ...or it is staged for addition and the baseline branch did not already yield it.
             // Without that second condition the two branches overlap, and SPARQL UNION is a bag
@@ -190,7 +221,8 @@ namespace Semiodesk.Trinity
         }
 
         /// <summary>
-        /// The removals guard as used inside a <c>NOT EXISTS</c>, where <c>MINUS</c> is never safe.
+        /// The removals guard as used inside a <c>NOT EXISTS</c>, where <c>MINUS</c> is never safe, and for the
+        /// triples of a page (<see cref="OverlayOfPage"/>).
         /// </summary>
         /// <remarks>
         /// Nested inside <c>NOT EXISTS</c> the pattern is being tested for existence rather than

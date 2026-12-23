@@ -67,7 +67,7 @@ The **quality gates** and the pre-commit hook need more (ADR-0049):
 
 ```bash
 dotnet build Semiodesk.Trinity.sln -c Release          # whole solution, SDK-only
-dotnet test Trinity.Tests/Trinity.Tests.csproj         # 2148 passed, 3 skipped (quarantined), 0 failed
+dotnet test Trinity.Tests/Trinity.Tests.csproj         # 2158 passed, 3 skipped (quarantined), 0 failed
 dotnet test tests/Trinity.Generator.Tests/Trinity.Generator.Tests.csproj   # 42 passed
 dotnet test tests/Trinity.Vocabulary.Tests/Trinity.Vocabulary.Tests.csproj # 29 passed
 dotnet pack Trinity/Trinity.csproj -c Release          # -> Semiodesk.Trinity.2.0.0.nupkg
@@ -85,8 +85,8 @@ TRINITY_BENCH_BACKENDS=InMemory dotnet run -c Release --project benchmarks/Trini
   with a Docker daemon running. **They run in CI** as the `stores` matrix job (ADR-0044); the ADR-0036
   exclusion no longer applies, because GitHub-hosted runners ship Docker and this repo is public, so
   standard runners are free. The fast `build` job still runs only the in-memory suites, so a Docker
-  hiccup cannot redden it. Current: **all four green** — Oxigraph 825/826, Fuseki 822/823,
-  GraphDB 824/825, Virtuoso 845/846 (0 failed each; the 1 skipped is the shared blank-node-removal
+  hiccup cannot redden it. Current: **all four green** — Oxigraph 828/829, Fuseki 823/824,
+  GraphDB 825/826, Virtuoso 846/847 (0 failed each; the 1 skipped is the shared blank-node-removal
   quarantine; the `Assert.Inconclusive` overrides are not counted). CI runs them, and the `build` job,
   with `TZ=Europe/Berlin`: on a UTC runner Virtuoso's `xsd:date` shift read correctly (ADR-0053).
 
@@ -382,7 +382,10 @@ Invariants that surprise newcomers:
   repeated at the start of each overlay branch and inside its `MINUS`, selective patterns before the wildcard)
   are correctness/perf requirements — see the ADR before touching them. A block written once, ahead of the
   overlay, made Oxigraph and Fuseki read the whole baseline for every resource read through a view (#65, #105):
-  Oxigraph never passes a join's bindings into a side holding a `MINUS`.
+  Oxigraph never passes a join's bindings into a side holding a `MINUS`. **The triples of a page** (a sub-select
+  with a limit) are therefore guarded with `FILTER NOT EXISTS` on a store that asks for it, up to
+  `StoreBase.MaxPageForRemovalLookup` resources: 1,000 on Oxigraph, 0 (always `MINUS`) elsewhere, because Fuseki
+  gets almost three times slower. The sub-select itself always keeps `MINUS` (`PageRemovalLookupTest`).
   **All three graphs must be in the same store** — the overlay is one query over one dataset, so a cross-store view
   is refused at construction (it used to fail silently in both directions); create views only via
   `store.CreateLayeredModel`, never by constructing `LayeredModel` directly.

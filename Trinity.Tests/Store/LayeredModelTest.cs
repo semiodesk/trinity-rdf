@@ -563,6 +563,67 @@ namespace Semiodesk.Trinity.Tests.Store
             Assert.AreEqual(R1, found[0].Uri);
         }
 
+        /// <summary>
+        /// A page holds each resource with exactly the values the view shows, whatever layers a value is in.
+        /// </summary>
+        /// <remarks>
+        /// The triples of a page are read by an overlay of their own, whose text differs between stores
+        /// (<see cref="StoreBase.MaxPageForRemovalLookup"/>). A list-valued property, because it keeps a value that
+        /// is returned twice.
+        /// </remarks>
+        [Test]
+        public virtual void APageHoldsTheEffectiveValues()
+        {
+            var expected = new Dictionary<UriRef, string[]>
+            {
+                { BaseUri.GetUriRef("page-1"), new[] { "added", "in both", "kept", "removed and added again" } },
+                { BaseUri.GetUriRef("page-2"), new[] { "untouched" } },
+                { BaseUri.GetUriRef("page-4"), new[] { "only in the additions" } }
+            };
+
+            UriRef removed = BaseUri.GetUriRef("page-3");
+
+            CommitDocument(Baseline, BaseUri.GetUriRef("page-1"), "kept", "removed", "removed and added again", "in both");
+            CommitDocument(Baseline, BaseUri.GetUriRef("page-2"), "untouched");
+            CommitDocument(Baseline, removed, "removed with its resource");
+            CommitDocument(Additions, BaseUri.GetUriRef("page-1"), "removed and added again", "in both", "added");
+            CommitDocument(Additions, BaseUri.GetUriRef("page-4"), "only in the additions");
+
+            StageRemovalOfEverything(removed);
+
+            foreach (string value in new[] { "removed", "removed and added again" })
+            {
+                Removals.ExecuteUpdate(new SparqlUpdate(
+                    "INSERT { GRAPH @removals { ?s ?p ?o } } " +
+                    "WHERE { GRAPH @baseline { ?s ?p ?o . FILTER (?s = @subject && STR(?o) = @value) } }")
+                    .Bind("@removals", Removals)
+                    .Bind("@baseline", Baseline)
+                    .Bind("@subject", BaseUri.GetUriRef("page-1"))
+                    .Bind("@value", value));
+            }
+
+            // One resource, all of them, and a page beyond any limit a store looks removals up for.
+            foreach (int limit in new[] { 1, 3, 100000 })
+            {
+                List<Document> page = View.AsQueryable<Document>().Take(limit).ToList();
+
+                Assert.AreEqual(Math.Min(limit, expected.Count), page.Select(d => d.Uri).Distinct().Count(), "resources in a page of " + limit);
+
+                foreach (Document document in page)
+                {
+                    CollectionAssert.AreEqual(expected[document.Uri], document.Subjects.OrderBy(v => v, StringComparer.Ordinal),
+                        $"values of <{document.Uri}> in a page of {limit}");
+                }
+            }
+        }
+
+        private static void CommitDocument(IModel model, UriRef uri, params string[] subjects)
+        {
+            var document = model.CreateResource<Document>(uri);
+            document.Subjects.AddRange(subjects);
+            document.Commit();
+        }
+
         #endregion
 
         #region Refusals

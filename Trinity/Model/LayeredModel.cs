@@ -228,6 +228,16 @@ namespace Semiodesk.Trinity
         }
 
         /// <summary>
+        /// Indicates whether a page of at most <paramref name="limit"/> resources looks its removals up triple by
+        /// triple, see <see cref="StoreBase.MaxPageForRemovalLookup"/>.
+        /// </summary>
+        /// <param name="limit">The page's limit, or <c>null</c> for none.</param>
+        internal bool LooksUpRemovalsOfPage(int? limit)
+        {
+            return limit.HasValue && _store is StoreBase store && limit.Value <= store.MaxPageForRemovalLookup;
+        }
+
+        /// <summary>
         /// Builds a query and marks it as having the overlay already applied, which is what
         /// distinguishes Trinity's own overlay-aware reads from a caller's SPARQL.
         /// </summary>

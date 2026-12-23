@@ -276,6 +276,10 @@ When upgrading from rc.6:
   which only Virtuoso needs, and now asks the in-memory store, Oxigraph, Fuseki and GraphDB for one. A lookup
   through a layered view on Oxigraph or Fuseki still grows with the baseline.
   ([ADR-0051](doc/adr/0051-linq-equality-lookup.md))
+- **On Oxigraph, a page of a LINQ query through a layered view read the whole baseline.** `Take(20)` over
+  500,000 triples now takes 3.8 ms, from 189 ms, and `Take(1000)` 78 ms, from 182 ms. A page of more than 1,000
+  resources is unchanged, and an ordered one gains little, because sorting takes most of its time.
+  ([ADR-0041](doc/adr/0041-layered-read-views.md))
 
 ### Changed
 

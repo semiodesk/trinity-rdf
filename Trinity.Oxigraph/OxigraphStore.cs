@@ -61,6 +61,15 @@ namespace Semiodesk.Trinity.Store.Oxigraph
 
         /// <inheritdoc/>
         protected override bool PlainLiteralsAreXsdStrings => true;
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// Oxigraph 0.5.14 never passes the page's resources into a pattern that holds a <c>MINUS</c>, so it read the
+        /// whole baseline for each page: 117 ms for 20 resources at 500,000 triples, against 2.4 ms with the lookup.
+        /// The lookup costs time per triple of the page. At 1,000 resources it is still three times faster, and at
+        /// 10,000 the two are even.
+        /// </remarks>
+        protected override int MaxPageForRemovalLookup => 1000;
         
         #endregion
 
