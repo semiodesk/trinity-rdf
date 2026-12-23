@@ -7,7 +7,8 @@ Date: 2026-07-13
 (single `2.0.0` version); the cilg weaver ([0013](0013-replace-il-weaving-with-source-generator.md))
 and the net4x `OntologyGenerator` were retired; `Trinity.Tests` retargeted net472 → net8.0 and is
 green under `dotnet test`; `build.cake`/`appveyor.yml`/`sign.ps1` replaced by
-`.github/workflows/ci.yml` (ubuntu; restore/build/test/pack; NuGet publish is manual). The
+`.github/workflows/ci.yml` (ubuntu; restore/build/test/pack; NuGet publish was manual until
+[0062](0062-publish-from-github-actions.md)). The
 solution now builds SDK-only and cross-platform.
 
 ## Context

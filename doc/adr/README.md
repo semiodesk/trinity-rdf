@@ -97,6 +97,7 @@ mapped/dynamic duality, models & groups, discovery, stores, and querying.
 | [0058](0058-json-ld-compacted-against-a-given-context.md) | JSON-LD is compacted against a context the caller supplies; nothing is fetched, the same graph gives the same bytes | Accepted |
 | [0059](0059-views-page-by-key.md) | Views page by key, not by offset: a focus SELECT and a CONSTRUCT, an unsigned cursor, the query shape Virtuoso answers correctly | Accepted |
 | [0060](0060-reading-json-ld-never-fetches-a-context.md) | Reading JSON-LD never fetches a context: remote contexts are refused, trusted ones are supplied, and a file is read in the format given | Accepted |
+| [0062](0062-publish-from-github-actions.md) | A version tag publishes to nuget.org from GitHub Actions, after an approval and without a stored key (amends [0012](0012-packaging-and-distribution.md), [0015](0015-modernize-target-frameworks-and-ci.md)) | Accepted |
 
 ### Proposed (revival)
 | # | Title | Status |
