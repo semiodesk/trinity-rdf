@@ -706,7 +706,8 @@ Invariants that surprise newcomers:
   `Any`/`First`/`Count` over a value many resources hold get slower (in memory `Any` ~1000× at 100k),
   kept on purpose for the point-lookup case (ADR-0051, `LinqSelectivityBenchmarks`). The second
   branch made it pure cost on Oxigraph (74 ms → 2.3 ms at 100k without it). **Through a layered view it still
-  grows** on Oxigraph and Fuseki: the overlays joined to the lookup hold a `MINUS`.
+  grows** on Oxigraph and Fuseki (#118): the overlays joined to the lookup hold a `MINUS`. Chained members, `||` and
+  value types get no lookup (#117).
 
 ## Other architecture notes
 
