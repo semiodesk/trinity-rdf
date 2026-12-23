@@ -44,17 +44,21 @@ namespace Semiodesk.Trinity.Tests.Fuseki
     /// Fuseki instance already running locally. The resulting connection string (with the mapped
     /// port) is published on <see cref="ConnectionString"/> before any fixture runs.
     ///
+    /// Two test projects compile this file, one per server version: Trinity.Tests.Fuseki and
+    /// Trinity.Tests.Fuseki5. Each names its own image in <c>FusekiContainer.Image.cs</c>.
+    ///
     /// Requires a running Docker daemon. As a <c>[SetUpFixture]</c> in this namespace it runs once
     /// before, and once after, every fixture under <c>Semiodesk.Trinity.Tests.Fuseki</c>.
     /// </summary>
     [SetUpFixture]
-    public class FusekiContainer
+    public partial class FusekiContainer
     {
         /// <summary>
-        /// Name of the dataset created on the throwaway server. Jena's conventional short name; the
-        /// connection string below binds the store to it.
+        /// Name of the dataset created on the throwaway server; the connection string below binds the
+        /// store to it. Not Jena's conventional <c>ds</c>: secoresearch/fuseki ships a read-only dataset
+        /// of that name, so creating ours answers HTTP 409.
         /// </summary>
-        private const string Dataset = "ds";
+        private const string Dataset = "trinity";
 
         /// <summary>
         /// Credentials the image is started with, and which the admin protocol requires for writes.
@@ -74,16 +78,7 @@ namespace Semiodesk.Trinity.Tests.Fuseki
         [OneTimeSetUp]
         public async Task StartAsync()
         {
-            // stain/jena-fuseki is used rather than secoresearch/fuseki because it serves the
-            // dataset query endpoint at /<dataset>/query, which is what dotNetRDF's
-            // FusekiConnector derives from the /<dataset>/data URL it is given.
-            //
-            // 5.1.0 rather than 4.0.0: Jena 4.0.0 answers HTTP 500 "Not a valid UUID string"
-            // to any query mentioning a urn:uuid: (or uuid:) IRI, because it hands the whole
-            // IRI to a UUID parser instead of just the UUID part. Since Model.CreateResource()
-            // mints urn:uuid: identifiers by default, that made a resource created without an
-            // explicit URI writable but permanently unreadable. Fixed upstream by 5.1.0.
-            _container = new ContainerBuilder("stain/jena-fuseki:5.1.0")
+            _container = CreateBuilder()
                 .WithEnvironment("ADMIN_PASSWORD", Password)
                 // assignRandomHostPort: true -> a free ephemeral host port, so we never clash
                 // with a local Fuseki on 3030.
@@ -96,11 +91,11 @@ namespace Semiodesk.Trinity.Tests.Fuseki
 
             var host = $"http://{_container.Hostname}:{_container.GetMappedPublicPort(3030)}";
 
-            // The image ships with no dataset at all, and it honours no environment variable to
-            // create one: FUSEKI_DATASET_1 belongs to a different image (secoresearch/fuseki) and is
-            // silently ignored here. Without this call the server answers /$/ping with 200 while
-            // every path under /<dataset>/* 404s -- query, update and Graph Store Protocol alike --
-            // which is what made the whole suite fail at 4/86 and read as an upstream connector bug.
+            // Created here rather than through an environment variable, which only one of the two images
+            // honours and the other ignores without a word. Without this call the server answers
+            // /$/ping with 200 while every path under /<dataset>/* 404s -- query, update and Graph
+            // Store Protocol alike -- which is what made the whole suite fail at 4/86 and read as an
+            // upstream connector bug (ADR-0043).
             await CreateDatasetAsync(host);
 
             // ...and because /$/ping cannot see that, prove the dataset actually answers a query

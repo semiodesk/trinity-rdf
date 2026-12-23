@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Title>Trinity.Test.Fuseki5</Title>
+    <Description></Description>
+    <Version>1.0.0.8</Version>
+    <AssemblyVersion>1.0.0.8</AssemblyVersion>
+    <FileVersion>1.0.0.8</FileVersion>
+    <AssemblyName>Semiodesk.Trinity.Tests.Fuseki5</AssemblyName>
+    <RootNamespace>Semiodesk.Trinity.Tests.Fuseki</RootNamespace>
+    <OutputType>Exe</OutputType>
+    <StartupObject></StartupObject>
+    <IsPackable>false</IsPackable>
+    <!-- Keep the existing no-op Program.Main; dotnet test runs via the VSTest host + NUnit adapter. -->
+    <GenerateProgramFile>false</GenerateProgramFile>
+  </PropertyGroup>
+
+  <!-- The Fuseki suite, compiled a second time against a Fuseki 5 server. Only the file that names the
+       container image differs. Fuseki 5 is on its way out: dropping it means deleting this project and its
+       entries in the solution, .github/scripts/stores.py and .github/workflows/ci.yml. -->
+  <ItemGroup>
+    <Compile Include="..\Trinity.Tests.Fuseki\*.cs" Exclude="..\Trinity.Tests.Fuseki\FusekiContainer.Image.cs" LinkBase="Shared" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="NUnit" />
+    <PackageReference Include="NUnit3TestAdapter" />
+    <PackageReference Include="Testcontainers" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Trinity.Fuseki\Trinity.Fuseki.csproj" />
+    <ProjectReference Include="..\..\Trinity.Tests\Trinity.Tests.csproj" />
+    <ProjectReference Include="..\..\Trinity\Trinity.csproj" />
+  </ItemGroup>
+
+</Project>

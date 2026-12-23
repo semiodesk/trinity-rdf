@@ -281,6 +281,8 @@ When upgrading from rc.6:
   so an implementation of your own needs it. `SparqlPreprocessor.GetPrefixDeclarations()` is removed: nothing
   called it, and it left out each prefix's IRI.
 
+- The Fuseki test suite runs on Fuseki 6.4.0 as well as on 5.1.0. Use Fuseki 6 for a new server: support for
+  Fuseki 5 will end in a later release.
 - Exports in the five text formats are faster and smaller. Writing 200,000 triples takes half the time in
   Turtle and a quarter of it in N-Triples, and the Turtle file is about a third smaller.
 - CI runs the `build` and `stores` jobs with `TZ=Europe/Berlin`, so that time-zone defects show up.
