@@ -9,12 +9,15 @@ records the reasoning. Release mechanics are in [`RELEASING.md`](RELEASING.md).
 
 ## [Unreleased]
 
+## [2.0.0-rc.7] - 2026-12-23
+
 Reads a literal into a type that can hold it and writes it back as the same datatype. A commit now
 replaces the value the store holds, whatever way it is written there. Query results can be read as exact
 RDF terms, bindings follow one contract on every store, and a single resource can be written in any RDF
 format. JSON-LD can be compacted against a context you supply, and a view can be paged by key rather than by
 offset. It also fixes a loss of data: adding a link to a collection could delete the links already in it.
-Reading JSON-LD no longer makes Trinity fetch the remote contexts a document names.
+Reading JSON-LD no longer makes Trinity fetch the remote contexts a document names. Several reads on Oxigraph,
+and reads through a layered view on Oxigraph and Fuseki, no longer go through the whole graph.
 ([ADR-0053](doc/adr/0053-literal-datatypes-that-round-trip.md),
 [ADR-0056](doc/adr/0056-a-literal-keeps-its-term.md),
 [ADR-0057](doc/adr/0057-per-resource-rdf-serialization.md),
@@ -68,9 +71,10 @@ When upgrading from rc.6:
 - **`AddProperty(property, (byte)5)` now writes an `xsd:unsignedByte`.** It used to pick the overload for
   `short` and write an `xsd:short`.
 - **A custom store or resource type must implement new interface members.** `ISparqlQueryResult` has
-  `GetBindings(bool)`, `GetStatements()` and `Write(...)`. `IResource` has `AddProperty` and
-  `RemoveProperty` for `AnyUri`, `TypedLiteral`, `byte` and `sbyte`. For a store derived from `StoreBase`,
-  `TryBuildDeltaUpdate` is no longer static, and `SerializeTripleBlock` is replaced by `SerializeTriples`.
+  `GetBindings(bool)`, `GetStatements()` and `Write(...)`. `ISparqlQuery` has `GetPrologue()`. `IResource` has
+  `AddProperty` and `RemoveProperty` for `AnyUri`, `TypedLiteral`, `byte` and `sbyte`. For a store derived from
+  `StoreBase`, `TryBuildDeltaUpdate` is no longer static, and `SerializeTripleBlock` is replaced by
+  `SerializeTriples`.
 - **The package now ships a `net8.0` assembly beside `netstandard2.0`.** `DateOnly` and `TimeOnly` exist only
   in `net8.0`. On `netstandard2.0`, an `xsd:date` reads as a `DateTime` at midnight UTC, and an `xsd:time`
   as a `TypedLiteral`.
@@ -100,6 +104,11 @@ When upgrading from rc.6:
   not match the format now fails to read. A file whose name ends in `.gz` is still decompressed, whatever format
   you pass. `LoadGraphs` chooses the format by extension, as before, and now knows `.nq`, `.rj`, `.json`,
   `.jsonld` and a `.gz` suffix. It reads a `.xml` file as RDF/XML, where these stores read it as TriX.
+- **A document that uses `<< s p o >>` or `{| p o |}` is refused**, and so is writing a graph that holds a triple as
+  the subject or object of another. Trinity stored and wrote both with a meaning they no longer have in RDF 1.2.
+- **Virtuoso: an ordered page can now fail where it used to hold the wrong resources.**
+  `GetResources<T>(offset, limit)` keeps the query's `ORDER BY`, and Virtuoso refuses to sort more than 10,000
+  rows for a page (`SR353`). To page further into an order, use `model.GetPage`.
 
 ### Security
 
@@ -259,6 +268,12 @@ When upgrading from rc.6:
   defects: it named the variable and the dataset clause as one, so it would also have read the whole store;
   it declared a prefix without its namespace; and it kept only the bare variables of the order, so
   `ORDER BY DESC(?s)` became a syntax error. Ordering the page took time quadratic in its size.
+- **Virtuoso: a page of an ordered query held the wrong resources, without an error**
+  ([#102](https://github.com/semiodesk/trinity-rdf/issues/102)). `GetResources<T>(offset, limit)` without inference
+  dropped the query's `ORDER BY`. It now keeps it, so an ordered page takes as long as Virtuoso needs to sort: 108 ms
+  at 500,000 triples. The order of the resources within the page is still not guaranteed. Some unordered pages took
+  seconds, for example 1.8 s at 5,000 triples, and now take 2 to 5 ms.
+  ([ADR-0031](doc/adr/0031-multimodal-query-results.md))
 - **`Count()`, and a page on Virtuoso, lost the query's `PREFIX` and `BASE` lines.** Both run a query rebuilt
   from yours, which looked each prefix up among the registered ones. A prefix you declared with another
   namespace than the registered one counted or paged the wrong resources, without an error. A prefix that is not
@@ -272,6 +287,15 @@ When upgrading from rc.6:
   the other stores do.
 - **A CONSTRUCT written without the optional `WHERE` keyword failed when run against a model.** The model's
   `FROM` clause was put in front of the first group, which in such a query is its template.
+- **On Oxigraph, reading one resource read every triple in the graph**
+  ([#66](https://github.com/semiodesk/trinity-rdf/issues/66)). This affects `model.GetResource(uri)`, and
+  `GetResource` on a model group. With 100,000 resources a read now takes 0.3 ms, from 99 ms, and through a group
+  less than 1 ms, from about 100 ms.
+- **On Oxigraph and Fuseki, reading a resource through a layered view read the whole baseline**
+  ([#65](https://github.com/semiodesk/trinity-rdf/issues/65),
+  [#105](https://github.com/semiodesk/trinity-rdf/issues/105)). Reading several resources by URI, and loading a
+  linked resource, did the same. With a baseline of 100,000 triples, one resource now takes 0.6 ms on Oxigraph, from
+  19 ms, and 3.9 ms on Fuseki, from 42 ms. ([ADR-0041](doc/adr/0041-layered-read-views.md))
 - **`ListModels` on Oxigraph read every quad in every named graph.** It now reads the server's list of graphs and
   leaves out the empty ones, so it returns the same models. With 1.2 million quads in two graphs it takes 0.7 ms,
   from 1,830 ms.
@@ -291,7 +315,6 @@ When upgrading from rc.6:
 - **`ISparqlQuery` has a new member, `GetPrologue()`.** The queries Trinity rebuilds from yours start with it,
   so an implementation of your own needs it. `SparqlPreprocessor.GetPrefixDeclarations()` is removed: nothing
   called it, and it left out each prefix's IRI.
-
 - **A graph that holds a triple as the subject or object of another is not written in any format**, but refused
   with an `RdfOutputException`. TriG wrote it as `<< s p o >>`, which has another meaning in RDF 1.2, and
   JSON-LD wrote `null` in its place.
@@ -304,8 +327,20 @@ When upgrading from rc.6:
 
 ### Known issues
 
-Found while testing this release, measured on all five stores, and open:
+Open in this release:
 
+- **Virtuoso: a large write can store nothing and report no error.** This happens to a `Commit()` of a new resource
+  with a few thousand values (#72), and to `UpdateResources` or an update of your own that writes more than 10,000
+  triples in one statement (#70). `Read` with `update: true` and a materialized layered view have the same limit, but
+  throw.
+- **LINQ over a model group returns list values several times** on Oxigraph, GraphDB and Virtuoso, if a resource is
+  in more than one of its models (#115). `GetResources<T>()` and `GetResource` on the group are correct.
+- **LINQ on a class without `[RdfClass]` returns resources of other types**, or none (#116). This affects only
+  mappings written by hand that declare their type in `GetTypes()`.
+- **Virtuoso: a LINQ string comparison through a layered view can return a resource with values missing** (#114).
+  This is a defect in Virtuoso that depends on the state of the server.
+- **A `#` comment in a SPARQL query makes it fail** (#99), except after the end of the query on some stores. Remove
+  comments before you pass a query to Trinity.
 - **Fuseki: replacing a graph percent-encodes every IRI with a character outside ASCII**, so
   `http://example.org/Müller` is not found afterwards. Reading with `update: true` is not affected. The cause
   is in dotNetRDF's connector. See [`known-test-failures.md`](doc/known-test-failures.md).
@@ -890,7 +925,8 @@ refused write reports success.
   every `HashSet<Uri>`/`Dictionary<Uri,…>` fragment-blind without a recompile.
   ([ADR-0025](doc/adr/0025-resource-identity-uriref-blanknodes.md))
 
-[Unreleased]: https://github.com/semiodesk/trinity-rdf/compare/v2.0.0-rc.6...develop
+[Unreleased]: https://github.com/semiodesk/trinity-rdf/compare/v2.0.0-rc.7...develop
+[2.0.0-rc.7]: https://github.com/semiodesk/trinity-rdf/releases/tag/v2.0.0-rc.7
 [2.0.0-rc.6]: https://github.com/semiodesk/trinity-rdf/releases/tag/v2.0.0-rc.6
 [2.0.0-rc.5]: https://github.com/semiodesk/trinity-rdf/releases/tag/v2.0.0-rc.5
 [2.0.0-rc.4]: https://github.com/semiodesk/trinity-rdf/releases/tag/v2.0.0-rc.4
