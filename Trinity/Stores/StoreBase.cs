@@ -1038,6 +1038,43 @@ namespace Semiodesk.Trinity
         }
 
         /// <summary>
+        /// Refuses a query that uses the punctuation RDF 1.2 adds to SPARQL.
+        /// </summary>
+        /// <remarks>
+        /// For a store that has no triple terms and would not say so. The in-memory store and GraphDB read
+        /// <c>&lt;&lt; s p o &gt;&gt;</c> or <c>{| p o |}</c> as the RDF-star draft of 2021 meant them, and stored a
+        /// triple as the subject of another. Virtuoso rejects the text, but an update that failed so returned as if
+        /// it had been applied (#50, ADR-0055).
+        /// </remarks>
+        /// <param name="query">The query to be executed.</param>
+        /// <exception cref="NotSupportedException">The query uses that punctuation.</exception>
+        protected static void RequireNoTripleTermSyntax(ISparqlQuery query)
+        {
+            RequireNoTripleTermSyntax((query as SparqlQuery)?.Preprocessor, "query");
+        }
+
+        /// <summary>
+        /// Refuses an update that uses the punctuation RDF 1.2 adds to SPARQL, for the reasons
+        /// <see cref="RequireNoTripleTermSyntax(ISparqlQuery)"/> gives.
+        /// </summary>
+        /// <param name="update">The update to be executed.</param>
+        /// <exception cref="NotSupportedException">The update uses that punctuation.</exception>
+        protected static void RequireNoTripleTermSyntax(ISparqlUpdate update)
+        {
+            RequireNoTripleTermSyntax((update as SparqlUpdate)?.Preprocessor, "update");
+        }
+
+        private static void RequireNoTripleTermSyntax(SparqlPreprocessor preprocessor, string what)
+        {
+            if (preprocessor?.UsesTripleTerms == true)
+            {
+                throw new NotSupportedException(
+                    $"The {what} uses the RDF 1.2 syntax for triple terms, reifiers or annotations (<<( )>>, << >>, ~ or " +
+                    "{| |}), which this store does not support. It was not sent. Use Fuseki 6 or Oxigraph for RDF 1.2 data.");
+            }
+        }
+
+        /// <summary>
         /// The loader used to fetch graphs named by an http(s) URL.
         /// </summary>
         /// <remarks>

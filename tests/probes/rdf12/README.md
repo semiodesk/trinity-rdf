@@ -9,7 +9,8 @@ product code for the duplication and coverage gates.
 
 Captured output is in `results/`, from 2026-11-23 (`develop` at `57a6101`, dotNetRDF 3.5.2, Fuseki 6.3.0),
 except `trinity-probe.out` and `oxigraph-wire.out`, which are from 2026-12-22 (`develop` at `110827b`, Fuseki
-6.4.0, Oxigraph 0.5.14). `trinity-probe.out` shows Trinity before ADR-0055 changed anything.
+6.4.0, Oxigraph 0.5.14). `trinity-probe.out` shows Trinity before ADR-0055 changed anything. `w3c-syntax.out` is
+from 2026-12-28, with the preprocessor of ADR-0055's work item 3.
 
 ## Running them
 
@@ -44,6 +45,13 @@ docker rm -f fuseki6probe
 ./oxigraph-wire.sh http://127.0.0.1:17878 > results/oxigraph-wire.out
 ```
 
+`W3cSyntaxProbe` needs the W3C's tests, Fuseki 6.4.0 with an in-memory dataset and the `ox-probe` container below:
+
+```bash
+git clone --depth 1 https://github.com/w3c/rdf-tests
+dotnet run --project W3cSyntaxProbe -- rdf-tests/sparql/sparql12 http://127.0.0.1:13030/mem http://127.0.0.1:17878 > results/w3c-syntax.out
+```
+
 `backends.sh` compares the five backends and expects each on a fixed local port:
 
 ```bash
@@ -66,6 +74,7 @@ docker rm -f f51-probe ox-probe gdb-probe virt-probe
 | `backends.sh` | The same five updates against every backend Trinity supports. |
 | `DotNetRdfProbe/` | Parsers, writers, results parsers, the SPARQL parsers and tokeniser, and Leviathan, on community-group and RDF 1.2 input. No Trinity. |
 | `TrinityProbe/` | Mapped and unmapped reads, caller SPARQL, writes, import and export, base direction, the layered model in both modes, a blank-node reifier, and the in-memory store. Data is seeded and inspected over raw HTTP. |
+| `W3cSyntaxProbe/` | Sends the W3C's SPARQL 1.2 triple-term tests to both servers as published and as Trinity's preprocessor writes them back, and compares the answers. |
 | `oxigraph-wire.sh` | Triple terms, reifiers and base direction in every format Oxigraph writes, and what its Graph Store endpoint accepts. |
 | `results/fuseki6-suite.out` | The Fuseki store suite against Fuseki 6, before `tests/Trinity.Tests.Fuseki` ran on it. The script is gone. |
 | `results/token-spacing.out`, `results/tdb2-restart.out` | Two one-off checks made with `curl`: whether `<<(` is one token, and whether TDB2 keeps triple terms across a restart. |

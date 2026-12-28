@@ -262,6 +262,8 @@ namespace Semiodesk.Trinity.Store.Virtuoso
 
         public override ISparqlQueryResult ExecuteQuery(ISparqlQuery query, ITransaction transaction = null)
         {
+            RequireNoTripleTermSyntax(query);
+
             return new VirtuosoSparqlQueryResult(query.Model, query, this, transaction);
         }
 
@@ -433,6 +435,8 @@ namespace Semiodesk.Trinity.Store.Virtuoso
 
         public override void ExecuteNonQuery(ISparqlUpdate update, ITransaction transaction = null)
         {
+            RequireNoTripleTermSyntax(update);
+
             string queryString = string.Format("SPARQL {{ {0} }}", update.ToString());
 
             ExecuteDirectQuery(queryString, transaction);

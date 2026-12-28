@@ -169,6 +169,8 @@ namespace Semiodesk.Trinity.Store
         /// <param name="transaction">An associated transaction</param>
         public override void ExecuteNonQuery(ISparqlUpdate query, ITransaction transaction = null)
         {
+            RequireNoTripleTermSyntax(query);
+
             string q = query.ToString();
 
             Log?.Invoke(q);
@@ -186,6 +188,8 @@ namespace Semiodesk.Trinity.Store
         /// <returns></returns>
         public override ISparqlQueryResult ExecuteQuery(ISparqlQuery query, ITransaction transaction = null)
         {
+            RequireNoTripleTermSyntax(query);
+
             string q = query.ToString();
 
             object results = query.IsInferenceEnabled

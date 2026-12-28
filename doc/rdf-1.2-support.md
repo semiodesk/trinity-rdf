@@ -8,7 +8,7 @@ The decision that follows from this report is [ADR-0055](adr/0055-rdf-1.2-triple
 `develop` had moved on by 85 commits and rewritten the result reader, the RDF writer and the document reader
 (ADR-0056 to ADR-0060), so the probes were run again on `110827b`. **Every finding held.** The rest of this
 report is as it was written in November: its line numbers are those of `57a6101`, and S4, S5 and S6 have been
-fixed since, by work item 2 of the ADR.
+fixed since, by work item 2 of the ADR. L4 and L5 were fixed on 2026-12-28, by work item 3.
 
 | What | Result (**M**) |
 |---|---|

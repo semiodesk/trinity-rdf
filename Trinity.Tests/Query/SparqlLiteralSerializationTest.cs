@@ -52,6 +52,8 @@ namespace Semiodesk.Trinity.Tests.Query
             "INSERT DATA { GRAPH <urn:g> { <urn:s> <urn:p> {0}@en . } }",
             "INSERT DATA { GRAPH <urn:g> { <urn:s> <urn:p> {0}^^<http://www.w3.org/2001/XMLSchema#anyURI> . } }",
             "DELETE { GRAPH <urn:g> { <urn:s> <urn:p> {0}. } } INSERT { GRAPH <urn:g> { <urn:s> <urn:p> {0}. } } WHERE {}",
+            "INSERT DATA { GRAPH <urn:g> { <urn:r> <urn:p> <<( <urn:s> <urn:p> {0})>> . } }",
+            "INSERT DATA { GRAPH <urn:g> { <urn:s> <urn:p> {0}~<urn:r>{|<urn:p> {0}|} . } }",
         };
 
         private static readonly string[] QueryTemplates =
@@ -59,6 +61,7 @@ namespace Semiodesk.Trinity.Tests.Query
             "SELECT ?s WHERE { ?s ?p ?o . FILTER(?o = {0}) }",
             "SELECT ?s WHERE { VALUES ?o { {0} } ?s ?p ?o . }",
             "ASK WHERE { ?s ?p {0} }",
+            "ASK WHERE { ?r ?q <<( ?s ?p {0})>> . << ?s ?p {0}>> ?q {0}~ ?r {|?q {0}|} }",
         };
 
         [TestCaseSource(typeof(HostileLiterals), nameof(HostileLiterals.Cases))]

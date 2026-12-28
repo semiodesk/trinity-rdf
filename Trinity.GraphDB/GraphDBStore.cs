@@ -228,6 +228,8 @@ namespace Semiodesk.Trinity.Store.GraphDB
         /// <param name="transaction">An associated transaction</param>
         public override void ExecuteNonQuery(ISparqlUpdate query, ITransaction transaction = null)
         {
+            RequireNoTripleTermSyntax(query);
+
             var q = query.ToString();
 
             Log?.Invoke(q);
@@ -243,6 +245,8 @@ namespace Semiodesk.Trinity.Store.GraphDB
         /// <returns></returns>
         public override ISparqlQueryResult ExecuteQuery(ISparqlQuery query, ITransaction transaction = null)
         {
+            RequireNoTripleTermSyntax(query);
+
             var results = ExecuteQuery(query.ToString(), query.IsInferenceEnabled);
 
             switch (results)
