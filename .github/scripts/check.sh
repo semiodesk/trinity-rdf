@@ -118,6 +118,18 @@ if ! dotnet run --project Trinity.Vocabulary.Cli/Trinity.Vocabulary.Cli.csproj -
     status=1
 fi
 
+echo
+echo "## Packages"
+if ! dotnet pack Semiodesk.Trinity.sln -c Release --no-build -o "$logs/packages" -nologo -v q > "$logs/pack.txt" 2>&1; then
+    tail -20 "$logs/pack.txt"
+    status=1
+elif python3 "$scripts/release.py" packages "$logs/packages" > "$logs/packages.txt" 2>&1; then
+    tail -1 "$logs/packages.txt"
+else
+    cat "$logs/packages.txt"
+    status=1
+fi
+
 # Reports from an earlier run were compiled from older source; merged in, they would misplace every
 # line that has moved since. Both directories start empty.
 rm -rf coverage coverage-stores

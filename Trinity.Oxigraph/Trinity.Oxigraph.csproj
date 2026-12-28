@@ -17,7 +17,6 @@
     <PackageIcon>trinity-logo.png</PackageIcon>
     <RepositoryUrl>https://github.com/semiodesk/trinity-rdf</RepositoryUrl>
     <PackageTags>RDF SPARQL Database Semantic Object Mapping Linked Data Oxigraph</PackageTags>
-    <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
 
   </PropertyGroup>
   

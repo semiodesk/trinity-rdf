@@ -58,8 +58,6 @@ jobs:
       - name: Restore
         run: dotnet restore Semiodesk.Trinity.sln
 
-      # GeneratePackageOnBuild is on for the four shipping projects, so this also validates packaging
-      # on every branch even though only release branches upload an artifact.
       - name: Build
         run: dotnet build Semiodesk.Trinity.sln -c Release --no-restore -p:VersionSuffix=${{ steps.version.outputs.suffix }}
 
@@ -104,13 +102,15 @@ jobs:
       - name: Benchmark smoke run
         run: dotnet run --project benchmarks/Trinity.Benchmarks/Trinity.Benchmarks.csproj -c Release --no-build -- --filter "*" --smoke
 
-      # Artifacts are only produced on the release branches; publishing stays manual (RELEASING.md).
+      # On every branch, so a packaging mistake shows on the pull request that makes it. Only the release
+      # branches keep the result; publish.yml builds what goes to nuget.org (ADR-0062).
       # Packs the solution rather than the core project alone, so every shipping package is produced --
       # including the trinity-vocab tool, which was previously built but never packed anywhere.
       # Test projects set IsPackable=false and are skipped.
       - name: Pack
-        if: github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/master'
-        run: dotnet pack Semiodesk.Trinity.sln -c Release --no-build --output ./artifacts -p:VersionSuffix=${{ steps.version.outputs.suffix }}
+        run: |
+          dotnet pack Semiodesk.Trinity.sln -c Release --no-build --output ./artifacts -p:VersionSuffix=${{ steps.version.outputs.suffix }}
+          python3 .github/scripts/release.py packages ./artifacts --suffix "${{ steps.version.outputs.suffix }}"
 
       - uses: actions/upload-artifact@v7
         if: github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/master'

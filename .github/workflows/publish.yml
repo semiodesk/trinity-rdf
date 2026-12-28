@@ -1,0 +1,103 @@
+name: Publish
+
+# Publishes the version a tag names to nuget.org, after an approval (ADR-0062, RELEASING.md).
+# The file's name and the environment's name are part of the trusted publishing policy on nuget.org:
+# renaming either one here makes nuget.org refuse the login.
+on:
+  push:
+    tags: [ 'v*' ]
+
+# One run per tag. Nothing is cancelled: half of the packages may be on nuget.org already.
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  # Everything that runs code from this repository happens here, in a job that cannot log in to nuget.org.
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      version: ${{ steps.tag.outputs.version }}
+    steps:
+      # The whole history, to see whether the tagged commit is on a release branch.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Check the tag
+        id: tag
+        # A redirect and not a pipe into tee: the default shell has no pipefail, so a refusal would be lost.
+        run: python3 .github/scripts/release.py tag "$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+
+      # CI tests the same commit, store suites included, so the tests are not run again here. A tag pushed
+      # right after a merge finds CI still running, and waits for it.
+      - name: Wait for CI
+        run: python3 .github/scripts/release.py ci "$(git rev-parse HEAD)"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      # The label is given to the build as well as to the pack: it is stamped into the assemblies.
+      - name: Build and pack
+        run: |
+          dotnet build Semiodesk.Trinity.sln -c Release "-p:VersionSuffix=$SUFFIX"
+          dotnet pack Semiodesk.Trinity.sln -c Release --no-build --output ./artifacts "-p:VersionSuffix=$SUFFIX"
+        env:
+          SUFFIX: ${{ steps.tag.outputs.suffix }}
+
+      - name: Check the packages
+        run: python3 .github/scripts/release.py packages ./artifacts --suffix "$SUFFIX"
+        env:
+          SUFFIX: ${{ steps.tag.outputs.suffix }}
+
+      # To be downloaded and tried out before approving.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: nupkg
+          path: ./artifacts/*.nupkg
+          if-no-files-found: error
+
+  # Waits for the approval the environment requires, then exchanges the job's identity for a key that is
+  # valid for one hour. The repository holds no key. Nothing is checked out or built in this job, and its one
+  # third-party action is pinned to a commit: whatever runs here can publish.
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: nuget
+      url: https://www.nuget.org/packages/Semiodesk.Trinity/${{ needs.build.outputs.version }}
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: nupkg
+          path: ./artifacts
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Log in to nuget.org
+        id: login
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        with:
+          # The nuget.org account that created the policy, not the owner of the packages.
+          user: meberl
+
+      # --skip-duplicate, so that a run which failed halfway can be started again.
+      - name: Push
+        run: dotnet nuget push "./artifacts/*.nupkg" --source https://api.nuget.org/v3/index.json --api-key "$NUGET_API_KEY" --skip-duplicate
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
