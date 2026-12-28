@@ -16,11 +16,11 @@
     <GenerateProgramFile>false</GenerateProgramFile>
   </PropertyGroup>
 
-  <!-- The Fuseki suite, compiled a second time against a Fuseki 5 server. Only the file that names the
-       container image differs. Fuseki 5 is on its way out: dropping it means deleting this project and its
+  <!-- The Fuseki suite, compiled a second time against a Fuseki 5 server. The file that names the container
+       image differs, and the RDF 1.2 tests are left out: Fuseki 5 implements the older RDF-star. Fuseki 5 is on its way out: dropping it means deleting this project and its
        entries in the solution, .github/scripts/stores.py and .github/workflows/ci.yml. -->
   <ItemGroup>
-    <Compile Include="..\Trinity.Tests.Fuseki\*.cs" Exclude="..\Trinity.Tests.Fuseki\FusekiContainer.Image.cs" LinkBase="Shared" />
+    <Compile Include="..\Trinity.Tests.Fuseki\*.cs" Exclude="..\Trinity.Tests.Fuseki\FusekiContainer.Image.cs;..\Trinity.Tests.Fuseki\FusekiTripleTermSyntaxTest.cs" LinkBase="Shared" />
   </ItemGroup>
 
   <ItemGroup>

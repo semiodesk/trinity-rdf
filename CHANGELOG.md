@@ -9,6 +9,24 @@ records the reasoning. Release mechanics are in [`RELEASING.md`](RELEASING.md).
 
 ## [Unreleased]
 
+### Added
+
+- **Queries and updates can use the RDF 1.2 syntax for facts about triples, on Fuseki 6 and Oxigraph.** This covers
+  annotations `{| |}`, reifiers `~`, reified triples `<< >>` and triple terms `<<( )>>`. They used to be refused, or
+  sent without their brackets. A triple term in a result is not readable yet: it is still `null` in a binding.
+  ([ADR-0055](doc/adr/0055-rdf-1.2-triple-terms.md))
+
+### Changed
+
+- **The in-memory store, GraphDB and Virtuoso refuse a query or an update that uses this syntax**, with a
+  `NotSupportedException`. They have no triple terms. Fuseki 5 is not told apart from Fuseki 6 and gives
+  `<< >>` and `{| |}` an older meaning, so use this syntax only with Fuseki 6.1 or later.
+
+### Fixed
+
+- **An escaped `~` in a prefixed name, as in `ex:a\~`, is sent with its backslash.** Without it, an RDF 1.2 store
+  read the name as `ex:a` and added a reifier.
+
 ## [2.0.0-rc.7] - 2026-12-23
 
 Reads a literal into a type that can hold it and writes it back as the same datatype. A commit now

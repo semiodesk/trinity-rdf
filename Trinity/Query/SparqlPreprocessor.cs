@@ -88,6 +88,28 @@ namespace Semiodesk.Trinity
         /// </summary>
         public readonly HashSet<string> UsedPrefixes = new HashSet<string>();
 
+        /// <summary>
+        /// The text to read, shared with the base class.
+        /// </summary>
+        private readonly LookaheadTextReader _input;
+
+        /// <summary>
+        /// The punctuation RDF 1.2 adds to SPARQL, the longer before the shorter one it starts with.
+        /// </summary>
+        /// <remarks>
+        /// Each is one token. A store refuses <c>&lt;&lt; (</c> and <c>{ |</c>, so none may be written with a space
+        /// inside.
+        /// </remarks>
+        private static readonly string[] TripleTermPunctuation = { "<<(", "<<", ")>>", ">>", "{|", "|}", "~" };
+
+        /// <summary>
+        /// Indicates if the query uses any of the punctuation RDF 1.2 adds to SPARQL.
+        /// </summary>
+        /// <remarks>
+        /// A function such as <c>TRIPLE</c> does not count. A store that does not know one refuses it by name.
+        /// </remarks>
+        internal bool UsesTripleTerms { get; private set; }
+
         // PARAMETERS
 
         /// <summary>
@@ -131,8 +153,14 @@ namespace Semiodesk.Trinity
         /// <param name="input">A text reader.</param>
         /// <param name="syntax">SPARQL syntax level.</param>
         public SparqlPreprocessor(TextReader input, SparqlQuerySyntax syntax) :
+            this(new LookaheadTextReader(input), syntax)
+        {
+        }
+
+        private SparqlPreprocessor(LookaheadTextReader input, SparqlQuerySyntax syntax) :
             base(input, syntax)
         {
+            _input = input;
         }
 
         #endregion
@@ -203,8 +231,8 @@ namespace Semiodesk.Trinity
             // We remeber the token type that has been read _before_ the current one.
             PreviousTokenType = LastTokenType;
 
-            // Now proceed into the base class.
-            token = base.GetNextToken();
+            // Now proceed into the base class, unless the text is RDF 1.2 punctuation, which it does not know.
+            token = TryGetTripleTermPunctuation() ?? base.GetNextToken();
 
             switch(token.TokenType)
             {
@@ -236,6 +264,46 @@ namespace Semiodesk.Trinity
             }
 
             return token;
+        }
+
+        /// <summary>
+        /// Reads the punctuation RDF 1.2 adds to SPARQL, if that is what comes next.
+        /// </summary>
+        /// <remarks>
+        /// The base class throws at <c>&lt;&lt;</c> and <c>~</c>, and gives <c>{|</c> and <c>|}</c> tokens without
+        /// text, so an annotation was sent without its brackets. Its RDF-star mode knows neither <c>&lt;&lt;(</c>
+        /// nor <c>~</c>. Only the punctuation is taken here: an IRI, a literal or a parameter inside is a token like
+        /// any other, serialized and checked as ADR-0052 requires. Whether the punctuation is well placed is for
+        /// the store to say.
+        /// </remarks>
+        private IToken TryGetTripleTermPunctuation()
+        {
+            // After ^^ only a datatype can follow, and the base class says so. A character it handed back is not
+            // in the reader anymore.
+            if (LastTokenType == Token.HATHAT || HasBacktracked)
+            {
+                return null;
+            }
+
+            foreach (string punctuation in TripleTermPunctuation)
+            {
+                if (_input.StartsWith(punctuation))
+                {
+                    StartNewToken();
+
+                    for (int i = 0; i < punctuation.Length; i++)
+                    {
+                        ConsumeCharacter();
+                    }
+
+                    LastTokenType = CustomToken.TRIPLETERM;
+                    UsesTripleTerms = true;
+
+                    return new TripleTermToken(punctuation, CurrentLine, StartPosition, EndPosition);
+                }
+            }
+
+            return null;
         }
 
         private IToken TryGetQueryParameter()
@@ -669,8 +737,19 @@ namespace Semiodesk.Trinity
                         {
                             SparqlSerializer.RequireWritableIri(value.Substring(1, value.Length - 2));
                         }
+                        else
+                        {
+                            value = EscapeTilde(value);
+                        }
 
                         outputBuilder.Append(value);
+                        outputBuilder.Append(' ');
+
+                        break;
+                    }
+                case Token.QNAME:
+                    {
+                        outputBuilder.Append(EscapeTilde(token.Value));
                         outputBuilder.Append(' ');
 
                         break;
@@ -723,6 +802,18 @@ namespace Semiodesk.Trinity
         }
 
         /// <summary>
+        /// Puts back the backslash in front of a <c>~</c> in a prefixed name, which the base class has removed.
+        /// </summary>
+        /// <remarks>
+        /// Without it, <c>ex:a\~</c> reached an RDF 1.2 store as <c>ex:a~</c>: the name <c>ex:a</c> followed by a
+        /// reifier. Fuseki 6 and Oxigraph stored that, a different IRI and one triple too many, without an error.
+        /// </remarks>
+        private static string EscapeTilde(string prefixedName)
+        {
+            return prefixedName.Replace("~", "\\~");
+        }
+
+        /// <summary>
         /// Returns the entire query string.
         /// </summary>
         /// <returns></returns>
@@ -757,6 +848,7 @@ namespace Semiodesk.Trinity
         public const int GRAPHPARAMETER = 1002;
         public const int PLAINLITERALPARAMETER = 1003;
         public const int VERBATIM = 1004;
+        public const int TRIPLETERM = 1005;
     }
 
     /// <summary>
@@ -766,6 +858,17 @@ namespace Semiodesk.Trinity
     {
         public VerbatimToken(string text)
             : base(CustomToken.VERBATIM, text, -1, -1, -1, -1)
+        {
+        }
+    }
+
+    /// <summary>
+    /// The punctuation of a triple term, a reified triple, a reifier or an annotation in RDF 1.2.
+    /// </summary>
+    internal class TripleTermToken : BaseToken
+    {
+        public TripleTermToken(string text, int line, int startPos, int endPos)
+            : base(CustomToken.TRIPLETERM, text, line, line, startPos, endPos)
         {
         }
     }

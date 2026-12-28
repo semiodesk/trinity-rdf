@@ -89,6 +89,7 @@ namespace Semiodesk.Trinity.Tests.Query
                 "\\u0027",
                 "\\U00000022",
                 "{ } ; # < > @en ^^ ?s ?p ?o",
+                "<<( ?s ?p ?o )>> << >> {| |} ~",
                 "# a comment\n",
                 "é 日本語",
                 "\U0001F600",
@@ -103,6 +104,9 @@ namespace Semiodesk.Trinity.Tests.Query
                 "x\\\" . " + s + " " + p + " \"injected\" . " + s + " " + p + " \"y",
                 "x\\\\\" . " + s + " " + p + " \"injected\" . " + s + " " + p + " \"y",
                 "x\"\"\" . " + s + " " + p + " \"injected\" . " + s + " " + p + " \"\"\"y",
+                // Aimed at a literal in a triple term, and at one in an annotation.
+                "x\" )>> . " + s + " " + p + " \"y",
+                "x\" |} . " + s + " " + p + " \"y",
             };
         }
 
@@ -148,7 +152,7 @@ namespace Semiodesk.Trinity.Tests.Query
         private static readonly string[] Alphabet =
         {
             "'", "\"", "\\", "\n", "\r", "\t", "'''", "\"\"\"", "\\u0022", "\\u005C", "\\\\", "\\\"", "u",
-            "{", "}", ".", ";", "#", "<", ">", "@en", "^^", " ", "a", "é", "\U0001F600",
+            "{", "}", ".", ";", "#", "<", ">", "@en", "^^", "<<(", ")>>", "{|", "|}", "~", " ", "a", "é", "\U0001F600",
         };
 
         /// <summary>

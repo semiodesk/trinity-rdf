@@ -1,0 +1,26 @@
+== syntax-triple-terms-positive
+   113  Fuseki: both accepted, same answer
+   113  Oxigraph: both accepted, same answer
+== syntax-triple-terms-positive, without spaces
+   113  Fuseki: both accepted, same answer
+   113  Oxigraph: both accepted, same answer
+== syntax-triple-terms-negative
+    62  Fuseki: both rejected
+     2  Oxigraph: both accepted, same answer
+    60  Oxigraph: both rejected
+     1  refused by Trinity: alternate-path-anonreifier.rq, [Line 4 Column 8] The value 's' is not valid as a QName
+     1  refused by Trinity: alternate-path-reifier.rq, [Line 4 Column 8] The value 's' is not valid as a QName
+     1  refused by Trinity: alternate-path-tripleterm.rq, [Line 4 Column 9] The value 's' is not valid as a QName
+== syntax-triple-terms-negative, without spaces
+    62  Fuseki: both rejected
+     2  Oxigraph: both accepted, same answer
+    60  Oxigraph: both rejected
+     1  refused by Trinity: alternate-path-anonreifier.rq, [Line 3 Column 20] The value 's' is not valid as a QName
+     1  refused by Trinity: alternate-path-reifier.rq, [Line 3 Column 20] The value 's' is not valid as a QName
+     1  refused by Trinity: alternate-path-tripleterm.rq, [Line 3 Column 21] The value 's' is not valid as a QName
+== eval-triple-terms
+    37  Fuseki: both accepted, same answer
+    37  Oxigraph: both accepted, same answer
+== eval-triple-terms, without spaces
+    37  Fuseki: both accepted, same answer
+    37  Oxigraph: both accepted, same answer

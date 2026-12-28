@@ -41,6 +41,11 @@ namespace Semiodesk.Trinity.Store.Fuseki
     /// <summary>
     /// This class is the implementation of the IStorage interface for Fuseki.
     /// </summary>
+    /// <remarks>
+    /// RDF 1.2 needs Fuseki 6.1 or later. Fuseki 5 implements the RDF-star draft of 2021 instead: it accepts
+    /// <c>&lt;&lt; s p o &gt;&gt;</c> and <c>{| p o |}</c> in a query or an update and stores a triple as the subject
+    /// of another, without an error. The store cannot tell the two servers apart (ADR-0055).
+    /// </remarks>
     public class FusekiStore : StoreBase
     {
         #region Members

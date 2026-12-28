@@ -55,6 +55,32 @@ namespace Semiodesk.Trinity
 
         private SparqlQueryVariableScope _variableScope = SparqlQueryVariableScope.Default;
 
+        // RDF 1.2 PUNCTUATION
+
+        // Only the variables of the outer triple can make a query one of statements. The triple in <<( )>> or
+        // << >> is named, not stated. What {| |} says has the reifier as its subject, and the reifier itself is the
+        // term after ~.
+
+        /// <summary>
+        /// How many of <c>&lt;&lt;(</c>, <c>&lt;&lt;</c> and <c>{|</c> are open.
+        /// </summary>
+        private int _innerLevel;
+
+        /// <summary>
+        /// The last token was a <c>~</c>, so a variable now is the reifier.
+        /// </summary>
+        private bool _expectsReifier;
+
+        /// <summary>
+        /// A triple is named ahead of the pattern's first variable, so that variable is not the subject.
+        /// </summary>
+        private bool _patternStartsWithTriple;
+
+        /// <summary>
+        /// A variable that is not one of an outer triple occurs in the query.
+        /// </summary>
+        private bool _hasInnerVariables;
+
         /// <summary>
         /// Indicates if the query returns triples.
         /// </summary>
@@ -108,6 +134,10 @@ namespace Semiodesk.Trinity
         {
             IToken token = base.GetNextToken();
 
+            bool isReifier = _expectsReifier;
+
+            _expectsReifier = false;
+
             switch (token.TokenType)
             {
                 // The form is the outermost keyword's. A sub-select used to overwrite it, so an
@@ -160,8 +190,9 @@ namespace Semiodesk.Trinity
                     {
                         if (_variableScope == SparqlQueryVariableScope.Global && GlobalScopeVariables.Count == 3)
                         {
-                            // NOTE: This does not yet take into account that all variables need to be in S|P|O positions.
-                            QueryProvidesStatements = true;
+                            // NOTE: This does not yet take into account that all variables need to be in S|P|O positions,
+                            // unless some are inside RDF 1.2 punctuation. The last pattern may still be unprocessed then.
+                            QueryProvidesStatements |= !_hasInnerVariables || PatternProvidesStatements();
                         }
 
                         break;
@@ -222,7 +253,14 @@ namespace Semiodesk.Trinity
                             }
                             else
                             {
-                                InScopeVariables.Add(token.Value);
+                                if (_innerLevel == 0 && !isReifier)
+                                {
+                                    InScopeVariables.Add(token.Value);
+                                }
+                                else
+                                {
+                                    _hasInnerVariables = true;
+                                }
 
                                 if (_variableScope == SparqlQueryVariableScope.Global)
                                 {
@@ -243,6 +281,31 @@ namespace Semiodesk.Trinity
                 case Token.ORDERBY:
                     {
                         IsOrdered = true;
+
+                        break;
+                    }
+                case CustomToken.TRIPLETERM:
+                    {
+                        switch (token.Value)
+                        {
+                            case "~":
+                                _expectsReifier = true;
+                                break;
+
+                            case "<<(":
+                            case "<<":
+                                _patternStartsWithTriple |= _innerLevel == 0 && InScopeVariables.Count == 0;
+                                _innerLevel += 1;
+                                break;
+
+                            case "{|":
+                                _innerLevel += 1;
+                                break;
+
+                            default:
+                                _innerLevel -= 1;
+                                break;
+                        }
 
                         break;
                     }
@@ -278,10 +341,7 @@ namespace Semiodesk.Trinity
             {
                 if (!QueryProvidesStatements)
                 {
-                    // We compare the in-scope variables with the global variables. The query only
-                    // provides statements if there is one triple pattern that contains the global
-                    // variables in excactly the same order.
-                    QueryProvidesStatements = Enumerable.SequenceEqual(GlobalScopeVariables, InScopeVariables);
+                    QueryProvidesStatements = PatternProvidesStatements();
                 }
             }
             else
@@ -291,6 +351,18 @@ namespace Semiodesk.Trinity
 
             // After parsing a triple pattern, clear the in-scope variable cache.
             InScopeVariables.Clear();
+            _patternStartsWithTriple = false;
+        }
+
+        /// <summary>
+        /// Indicates if the triple pattern read last contains the global variables.
+        /// </summary>
+        private bool PatternProvidesStatements()
+        {
+            // We compare the in-scope variables with the global variables. The query only
+            // provides statements if there is one triple pattern that contains the global
+            // variables in exactly the same order.
+            return !_patternStartsWithTriple && Enumerable.SequenceEqual(GlobalScopeVariables, InScopeVariables);
         }
 
         /// <summary>

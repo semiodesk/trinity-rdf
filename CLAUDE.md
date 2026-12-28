@@ -41,7 +41,7 @@ post-build tooling. Read `doc/adr/README.md` for the decisions and history.
 | `Trinity.Tests` | net8.0 | NUnit in-memory suite (fully generator-driven, no weaver) |
 | `tests/Trinity.Generator.Tests` | net8.0 | Source-generator validation, incl. the TRIN diagnostics |
 | `tests/Trinity.Vocabulary.Tests` | net8.0 | Vocabulary generator + `trinity-vocab`: term classification, all four RDF formats, determinism, sanitization/collisions, manifest reading, the check-mode exit codes, a member-compatibility check against the committed vocabularies, and a round-trip that compiles generated source and asserts `OntologyDiscovery` finds it |
-| `tests/Trinity.Tests.{Virtuoso,Fuseki,Fuseki5,GraphDB,Oxigraph}` | net8.0 | Store integration tests — self-provision the server via Testcontainers/Docker (ADR-0036); run in the `stores` CI matrix job, not the fast `build` job. `Fuseki` runs on Fuseki 6; `Fuseki5` compiles the same sources and differs only in `FusekiContainer.Image.cs`, until Fuseki 5 is dropped (ADR-0055) |
+| `tests/Trinity.Tests.{Virtuoso,Fuseki,Fuseki5,GraphDB,Oxigraph}` | net8.0 | Store integration tests — self-provision the server via Testcontainers/Docker (ADR-0036); run in the `stores` CI matrix job, not the fast `build` job. `Fuseki` runs on Fuseki 6; `Fuseki5` compiles the same sources with its own `FusekiContainer.Image.cs` and without the RDF 1.2 tests, until Fuseki 5 is dropped (ADR-0055) |
 | `benchmarks/Trinity.Benchmarks` | net8.0 | BenchmarkDotNet cross-store harness (ADR-0050) — reuses the store suites' container fixtures; each workload pairs the mapped path with its raw-SPARQL baseline and verifies the work landed. Not a test suite; only a smoke run is in CI |
 | `doc/adr/` | — | Architecture Decision Records |
 
@@ -67,7 +67,7 @@ The **quality gates** and the pre-commit hook need more (ADR-0049):
 
 ```bash
 dotnet build Semiodesk.Trinity.sln -c Release          # whole solution, SDK-only
-dotnet test Trinity.Tests/Trinity.Tests.csproj         # 2221 passed, 3 skipped (quarantined), 0 failed
+dotnet test Trinity.Tests/Trinity.Tests.csproj         # 2340 passed, 3 skipped (quarantined), 0 failed
 dotnet test tests/Trinity.Generator.Tests/Trinity.Generator.Tests.csproj   # 42 passed
 dotnet test tests/Trinity.Vocabulary.Tests/Trinity.Vocabulary.Tests.csproj # 29 passed
 dotnet pack Trinity/Trinity.csproj -c Release          # -> Semiodesk.Trinity.2.0.0.nupkg
@@ -85,8 +85,8 @@ TRINITY_BENCH_BACKENDS=InMemory dotnet run -c Release --project benchmarks/Trini
   with a Docker daemon running. **They run in CI** as the `stores` matrix job (ADR-0044); the ADR-0036
   exclusion no longer applies, because GitHub-hosted runners ship Docker and this repo is public, so
   standard runners are free. The fast `build` job still runs only the in-memory suites, so a Docker
-  hiccup cannot redden it. Current: **all green** — Oxigraph 833/834, Fuseki 828/829 on
-  6.4.0 and on 5.1.0, GraphDB 830/831, Virtuoso 851/852 (0 failed each; the 1 skipped is the shared blank-node-removal
+  hiccup cannot redden it. Current: **all green** — Oxigraph 851/852, Fuseki 846/847 on
+  6.4.0 and 828/829 on 5.1.0, GraphDB 838/839, Virtuoso 859/860 (0 failed each; the 1 skipped is the shared blank-node-removal
   quarantine; the `Assert.Inconclusive` overrides are not counted). CI runs them, and the `build` job,
   with `TZ=Europe/Berlin`: on a UTC runner Virtuoso's `xsd:date` shift read correctly (ADR-0053).
 
@@ -821,6 +821,15 @@ Invariants that surprise newcomers:
   same text is another graph** (a reifier), so never hand such a document on, and never write that form. A new
   read path that parses with dotNetRDF directly needs the first check. A query result is not checked yet: a triple
   term there is `null` in a binding and missing from a resource.
+  **RDF 1.2 syntax in a query or an update passes the preprocessor**, on Fuseki 6 and Oxigraph. dotNetRDF's
+  tokeniser does not know it, so `SparqlPreprocessor` takes the seven pieces of punctuation out of the text first,
+  through `LookaheadTextReader`. That has to stay a `ParsingTextReader`: dotNetRDF wraps any other reader in a buffer,
+  and the text looked ahead at is then not the text it reads. The in-memory store, GraphDB and Virtuoso call
+  `StoreBase.RequireNoTripleTermSyntax` in `ExecuteQuery` and `ExecuteNonQuery`, because two of them store the older
+  model silently and the third reports success for an update it rejected (#50). **A triple inside `<<( )>>` or
+  `<< >>` is named, not stated, and what `{| |}` says is about the reifier**, so `ProvidesStatements()` compares only
+  the variables of the outer triple. `TripleTermSyntaxTest` and
+  `TripleTermSyntaxRefusalTest` are the shared suites; the Fuseki 5 project leaves the first one out.
 - **Fuseki is a first-class backend** (ADR-0043), not the experimental one the older ADRs describe. Covering
   it found three defects the other backends hid. The layered view's `FROM NAMED` dataset clause was emitted
   **twice**, because `SparqlPreprocessor` never recorded a `FROM NAMED` graph and so could not suppress the
